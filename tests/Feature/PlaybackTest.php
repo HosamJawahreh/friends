@@ -1,0 +1,240 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Episode;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Storage;
+use Tests\TestCase;
+
+class PlaybackTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Storage::fake('local');
+    }
+
+    public function test_authenticated_users_can_request_a_video_byte_range(): void
+    {
+        $episode = $this->episodeWithFile('0123456789');
+
+        $this->actingAs(User::factory()->create())
+            ->withHeader('Range', 'bytes=2-5')
+            ->get(route('episodes.stream', $episode))
+            ->assertStatus(206)
+            ->assertHeader('Accept-Ranges', 'bytes')
+            ->assertHeader('Content-Range', 'bytes 2-5/10')
+            ->assertHeader('Content-Length', '4')
+            ->assertStreamedContent('2345');
+    }
+
+    public function test_invalid_video_ranges_return_416(): void
+    {
+        $episode = $this->episodeWithFile('0123456789');
+
+        $this->actingAs(User::factory()->create())
+            ->withHeader('Range', 'bytes=20-30')
+            ->get(route('episodes.stream', $episode))
+            ->assertStatus(416)
+            ->assertHeader('Content-Range', 'bytes */10');
+    }
+
+    public function test_the_video_stream_requires_an_authenticated_session(): void
+    {
+        $episode = $this->episodeWithFile('0123456789');
+
+        $this->get(route('episodes.stream', $episode))
+            ->assertRedirect(route('login'));
+    }
+
+    public function test_authenticated_users_receive_private_episode_posters(): void
+    {
+        $episode = $this->episodeWithFile('0123456789');
+        $posterPath = 'friends/Season 01/Friends.S01E01.sample.poster.webp';
+
+        Storage::disk('local')->put(
+            $posterPath,
+            File::get(public_path('images/hero/central-perk-cafe.webp')),
+        );
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('episodes.poster', $episode))
+            ->assertOk()
+            ->assertHeader('Content-Type', 'image/webp')
+            ->assertHeader('Cache-Control', 'no-store, private')
+            ->assertHeader('X-Content-Type-Options', 'nosniff');
+    }
+
+    public function test_episode_posters_require_an_authenticated_session(): void
+    {
+        $episode = $this->episodeWithFile('0123456789');
+
+        $this->get(route('episodes.poster', $episode))
+            ->assertRedirect(route('login'));
+    }
+
+    public function test_missing_episode_posters_fall_back_to_the_season_artwork(): void
+    {
+        $episode = $this->episodeWithFile('0123456789');
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('episodes.poster', $episode))
+            ->assertRedirect(asset('images/seasons/season-01.jpg'));
+    }
+
+    public function test_unavailable_episode_posters_return_not_found(): void
+    {
+        $episode = $this->episodeWithFile('0123456789');
+        $episode->update(['is_available' => false]);
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('episodes.poster', $episode))
+            ->assertNotFound();
+    }
+
+    public function test_the_player_page_uses_the_private_stream_route(): void
+    {
+        $episode = $this->episodeWithFile('0123456789');
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('episodes.show', $episode))
+            ->assertOk()
+            ->assertSee(route('episodes.stream', $episode))
+            ->assertSee('id="video-frame"', false)
+            ->assertSee('id="tap-backward"', false)
+            ->assertSee('id="tap-forward"', false)
+            ->assertSee('id="video-seek"', false)
+            ->assertDontSee('id="episode-player" controls', false)
+            ->assertSee('id="captions-toggle"', false)
+            ->assertSee('No subtitles available for this episode', false)
+            ->assertSee('disabled', false)
+            ->assertSee('Episode 1');
+    }
+
+    public function test_the_player_lists_only_available_episodes_from_the_current_season(): void
+    {
+        $currentEpisode = $this->episodeWithFile('current', null, 5, 1, 'Current episode');
+        $sameSeasonEpisode = $this->episodeWithFile('same season', null, 5, 3, 'Another Season 5 episode');
+        $otherSeasonEpisode = $this->episodeWithFile('other season', null, 4, 1, 'Episode from another season');
+        $unavailableEpisode = $this->episodeWithFile('unavailable', null, 5, 4, 'Unavailable episode');
+        $unavailableEpisode->update(['is_available' => false]);
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('episodes.show', $currentEpisode))
+            ->assertOk()
+            ->assertSee('Season 05 episodes')
+            ->assertSee('Current episode')
+            ->assertSee('Another Season 5 episode')
+            ->assertDontSee('Episode from another season')
+            ->assertDontSee('Unavailable episode');
+    }
+
+    public function test_season_episode_rows_use_the_private_episode_poster_route(): void
+    {
+        $episode = $this->episodeWithFile('episode content', null, 5, 1, 'Episode with a private poster');
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('seasons.show', 5))
+            ->assertOk()
+            ->assertSee(route('episodes.poster', $episode))
+            ->assertDontSee(asset('images/thumbnails/coffee.webp'));
+    }
+
+    public function test_the_player_shows_a_caption_toggle_when_a_subtitle_is_available(): void
+    {
+        $episode = $this->episodeWithFile('0123456789', 'friends/Season 01/Friends.S01E01.sample.srt');
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('episodes.show', $episode))
+            ->assertOk()
+            ->assertSee('id="captions-toggle"', false)
+            ->assertSee('aria-label="Turn subtitles on"', false)
+            ->assertSee('aria-pressed="false"', false)
+            ->assertSee(route('episodes.subtitle', $episode));
+    }
+
+    public function test_srt_sidecars_are_served_as_webvtt_to_the_authenticated_player(): void
+    {
+        $subtitlePath = 'friends/Season 01/Friends.S01E01.sample.srt';
+        $episode = $this->episodeWithFile('0123456789', $subtitlePath);
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('episodes.subtitle', $episode))
+            ->assertOk()
+            ->assertHeader('Content-Type', 'text/vtt; charset=UTF-8')
+            ->assertSee('WEBVTT')
+            ->assertSee('00:00:01.000 --> 00:00:02.500', false);
+    }
+
+    public function test_playback_progress_is_saved_separately_for_each_user(): void
+    {
+        $episode = $this->episodeWithFile('0123456789');
+        $firstUser = User::factory()->create();
+        $secondUser = User::factory()->create();
+
+        $this->actingAs($firstUser)
+            ->postJson(route('episodes.progress', $episode), ['position' => 12, 'duration' => 60])
+            ->assertOk()
+            ->assertJson(['position' => 12, 'completed' => false]);
+
+        $this->actingAs($secondUser)
+            ->postJson(route('episodes.progress', $episode), ['position' => 35, 'duration' => 60])
+            ->assertOk()
+            ->assertJson(['position' => 35, 'completed' => false]);
+
+        $this->assertDatabaseHas('watch_progress', [
+            'user_id' => $firstUser->id,
+            'episode_id' => $episode->id,
+            'position_seconds' => 12,
+        ]);
+        $this->assertDatabaseHas('watch_progress', [
+            'user_id' => $secondUser->id,
+            'episode_id' => $episode->id,
+            'position_seconds' => 35,
+        ]);
+    }
+
+    public function test_playing_to_the_end_marks_the_episode_complete(): void
+    {
+        $episode = $this->episodeWithFile('0123456789');
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->postJson(route('episodes.progress', $episode), ['position' => 55, 'duration' => 60])
+            ->assertOk()
+            ->assertJson(['position' => 55, 'completed' => true]);
+    }
+
+    private function episodeWithFile(
+        string $contents,
+        ?string $subtitlePath = null,
+        int $seasonNumber = 1,
+        int $episodeNumber = 1,
+        string $title = 'Episode 1',
+    ): Episode {
+        $filename = sprintf('Friends.S%02dE%02d.sample.mp4', $seasonNumber, $episodeNumber);
+        $path = sprintf('friends/Season %02d/%s', $seasonNumber, $filename);
+
+        Storage::disk('local')->put($path, $contents);
+
+        if ($subtitlePath !== null) {
+            Storage::disk('local')->put($subtitlePath, "1\n00:00:01,000 --> 00:00:02,500\nA sample subtitle.\n");
+        }
+
+        return Episode::query()->create([
+            'season_number' => $seasonNumber,
+            'episode_number' => $episodeNumber,
+            'title' => $title,
+            'filename' => basename($path),
+            'disk_path' => $path,
+            'subtitle_path' => $subtitlePath,
+            'is_available' => true,
+        ]);
+    }
+}

@@ -1,0 +1,116 @@
+<?php
+
+namespace App\Support;
+
+use Illuminate\Support\Facades\Storage;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+
+class PrivateMediaLibrary
+{
+    public function path(string $relativePath): ?string
+    {
+        $root = realpath(Storage::disk('local')->path(''));
+        $path = realpath(Storage::disk('local')->path($relativePath));
+
+        if ($root === false || $path === false || ! str_starts_with($path, $root.DIRECTORY_SEPARATOR)) {
+            return null;
+        }
+
+        return $path;
+    }
+
+    public function stream(string $relativePath, ?string $rangeHeader): StreamedResponse
+    {
+        $path = $this->path($relativePath);
+        abort_unless($path !== null && is_file($path) && is_readable($path), 404);
+
+        $size = filesize($path);
+        abort_if($size === false, 404);
+
+        $start = 0;
+        $end = max(0, $size - 1);
+        $status = 200;
+        if ($rangeHeader !== null) {
+            if (! preg_match('/^bytes=(\d*)-(\d*)$/', trim($rangeHeader), $range) || ($range[1] === '' && $range[2] === '') || $size === 0) {
+                return $this->rangeNotSatisfiable($size);
+            }
+
+            if ($range[1] === '') {
+                $suffixLength = (int) $range[2];
+
+                if ($suffixLength < 1) {
+                    return $this->rangeNotSatisfiable($size);
+                }
+
+                $start = max(0, $size - $suffixLength);
+                $end = $size - 1;
+            } else {
+                $start = (int) $range[1];
+                $end = $range[2] === '' ? $size - 1 : min((int) $range[2], $size - 1);
+            }
+
+            if ($start >= $size || $start > $end) {
+                return $this->rangeNotSatisfiable($size);
+            }
+
+            $status = 206;
+        }
+
+        $length = $size === 0 ? 0 : $end - $start + 1;
+        $handle = fopen($path, 'rb');
+        abort_if($handle === false, 404);
+
+        $headers = [
+            'Accept-Ranges' => 'bytes',
+            'Cache-Control' => 'private, no-store, max-age=0',
+            'Content-Length' => (string) $length,
+            'Content-Type' => 'video/mp4',
+            'X-Content-Type-Options' => 'nosniff',
+        ];
+
+        if ($status === 206) {
+            $headers['Content-Range'] = "bytes {$start}-{$end}/{$size}";
+        }
+
+        return response()->stream(function () use ($handle, $start, $length): void {
+            try {
+                if ($start > 0) {
+                    fseek($handle, $start);
+                }
+
+                $remaining = $length;
+
+                while ($remaining > 0 && ! feof($handle)) {
+                    $chunk = fread($handle, min(1024 * 1024, $remaining));
+
+                    if ($chunk === false) {
+                        throw new \RuntimeException('Unable to read the requested video range.');
+                    }
+
+                    if ($chunk === '') {
+                        break;
+                    }
+
+                    echo $chunk;
+                    $remaining -= strlen($chunk);
+                    flush();
+
+                    if (connection_aborted()) {
+                        break;
+                    }
+                }
+            } finally {
+                fclose($handle);
+            }
+        }, $status, $headers);
+    }
+
+    private function rangeNotSatisfiable(int $size): StreamedResponse
+    {
+        return response()->stream(fn () => null, 416, [
+            'Accept-Ranges' => 'bytes',
+            'Content-Range' => "bytes */{$size}",
+            'Content-Length' => '0',
+        ]);
+    }
+}

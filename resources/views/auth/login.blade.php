@@ -1,0 +1,48 @@
+@extends('layouts.app')
+
+@section('title', 'Sign in')
+
+@section('content')
+    <div class="login-shell">
+        <section class="login-card">
+            <a class="brand login-brand" href="{{ route('login') }}" aria-label="Friends Library">
+                <picture class="brand-picture">
+                    <source media="(max-width: 700px)" srcset="{{ asset('images/branding/friends-tv-logo-compact.webp') }}" type="image/webp">
+                    <img class="brand-logo" src="{{ asset('images/branding/friends-tv-logo.webp') }}" alt="Friends TV" width="1200" height="400">
+                </picture>
+            </a>
+            <div class="login-kicker"><span></span> YOUR PRIVATE LITTLE CORNER</div>
+            <h1>Good to see<br>you <em>again.</em></h1>
+            <p class="login-copy">Sign in to pick up right where your last episode left off.</p>
+
+            <form method="POST" action="{{ route('login.store') }}" class="login-form">
+                @csrf
+                <label for="email">Email address</label>
+                <input id="email" name="email" type="email" value="{{ old('email') }}" autocomplete="username" required autofocus>
+                @error('email')
+                    <p class="field-error">{{ $message }}</p>
+                @enderror
+
+                <label for="password">Password</label>
+                <input id="password" name="password" type="password" autocomplete="current-password" required>
+                @error('password')
+                    <p class="field-error">{{ $message }}</p>
+                @enderror
+
+                <label class="remember-option">
+                    <input type="checkbox" name="remember" value="1">
+                    <span>Keep me signed in</span>
+                </label>
+
+                <button class="button button-primary button-wide" type="submit">Come on in <span aria-hidden="true">→</span></button>
+            </form>
+            <p class="login-footnote">A private library for your people. No public sign-ups.</p>
+        </section>
+        <aside class="login-art" aria-label="The Friends apartment and Central Perk">
+            <img class="login-art-photo" src="{{ asset('images/backgrounds/apartment-couch.webp') }}" alt="">
+            <div class="login-art-vignette"></div>
+            <img class="login-art-perk" src="{{ asset('images/hero/central-perk-cafe.webp') }}" alt="Central Perk">
+            <div class="art-caption"><span>NEW YORK CITY · EST. 1994</span><strong>Where every story<br>feels like coming home.</strong></div>
+        </aside>
+    </div>
+@endsection

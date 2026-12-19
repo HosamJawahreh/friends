@@ -1,0 +1,99 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Episode;
+use App\Support\PrivateMediaLibrary;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\File;
+use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+
+class PlayerController extends Controller
+{
+    public function show(Request $request, Episode $episode): View
+    {
+        abort_unless($episode->is_available, 404);
+
+        $progress = $request->user()->watchProgress()
+            ->where('episode_id', $episode->id)
+            ->first();
+
+        $nextEpisode = Episode::query()
+            ->where('is_available', true)
+            ->where(function ($query) use ($episode): void {
+                $query->where('season_number', '>', $episode->season_number)
+                    ->orWhere(function ($query) use ($episode): void {
+                        $query->where('season_number', $episode->season_number)
+                            ->where('episode_number', '>', $episode->episode_number);
+                    });
+            })
+            ->orderBy('season_number')
+            ->orderBy('episode_number')
+            ->first();
+
+        $seasonEpisodes = Episode::query()
+            ->where('is_available', true)
+            ->where('season_number', $episode->season_number)
+            ->select(['id', 'season_number', 'episode_number', 'title'])
+            ->with(['watchProgress' => fn ($query) => $query->where('user_id', $request->user()->id)])
+            ->orderBy('episode_number')
+            ->get();
+
+        return view('player.show', [
+            'episode' => $episode,
+            'progress' => $progress,
+            'nextEpisode' => $nextEpisode,
+            'seasonEpisodes' => $seasonEpisodes,
+        ]);
+    }
+
+    public function poster(Episode $episode, PrivateMediaLibrary $mediaLibrary): BinaryFileResponse|RedirectResponse
+    {
+        abort_unless($episode->is_available, 404);
+
+        $videoPath = pathinfo($episode->disk_path);
+        $posterRelativePath = $videoPath['dirname'].'/'.$videoPath['filename'].'.poster.webp';
+        $posterPath = $mediaLibrary->path($posterRelativePath);
+
+        if ($posterPath === null || ! is_file($posterPath) || ! is_readable($posterPath)) {
+            $season = str_pad((string) $episode->season_number, 2, '0', STR_PAD_LEFT);
+
+            return redirect(asset('images/seasons/season-'.$season.'.jpg'));
+        }
+
+        return response()->file($posterPath, [
+            'Cache-Control' => 'private, no-store',
+            'X-Content-Type-Options' => 'nosniff',
+        ])->setPrivate();
+    }
+
+    public function stream(Request $request, Episode $episode, PrivateMediaLibrary $mediaLibrary): StreamedResponse
+    {
+        abort_unless($episode->is_available, 404);
+
+        return $mediaLibrary->stream($episode->disk_path, $request->header('Range'));
+    }
+
+    public function subtitle(Episode $episode, PrivateMediaLibrary $mediaLibrary)
+    {
+        abort_unless($episode->is_available && $episode->subtitle_path, 404);
+        $path = $mediaLibrary->path($episode->subtitle_path);
+        abort_unless($path !== null && is_file($path) && is_readable($path), 404);
+
+        $contents = File::get($path);
+
+        if (strtolower(pathinfo($path, PATHINFO_EXTENSION)) === 'srt') {
+            $contents = preg_replace('/^(\d{2}:\d{2}:\d{2}),(\d{3}) --> (\d{2}:\d{2}:\d{2}),(\d{3})/m', '$1.$2 --> $3.$4', $contents) ?? $contents;
+            $contents = "WEBVTT\n\n".ltrim($contents, "\xEF\xBB\xBF \t\n\r\0\x0B");
+        }
+
+        return response($contents, 200, [
+            'Cache-Control' => 'private, no-store',
+            'Content-Type' => 'text/vtt; charset=UTF-8',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+}

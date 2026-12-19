@@ -1,0 +1,156 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Movie;
+use App\Models\MovieWatchProgress;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
+use Tests\TestCase;
+
+class MovieTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_the_movie_catalog_requires_authentication(): void
+    {
+        $this->get(route('movies.index'))
+            ->assertRedirect(route('login'));
+    }
+
+    public function test_authenticated_users_can_search_only_available_movies(): void
+    {
+        $user = User::factory()->create();
+        $matchingMovie = $this->createMovie('The Grand Adventure', 'The.Grand.Adventure.2024.mp4');
+        $otherMovie = $this->createMovie('Quiet Night', 'Quiet.Night.mp4');
+        $unavailableMovie = $this->createMovie('Hidden Adventure', 'Hidden.Adventure.mp4', false);
+
+        $this->actingAs($user)
+            ->get(route('movies.index', ['q' => 'Adventure']))
+            ->assertOk()
+            ->assertSee($matchingMovie->title)
+            ->assertDontSee($otherMovie->title)
+            ->assertDontSee($unavailableMovie->title);
+    }
+
+    public function test_movie_player_restores_progress_for_the_current_user_only(): void
+    {
+        $movie = $this->createMovie('A Family Favorite', 'A.Family.Favorite.mp4');
+        $firstUser = User::factory()->create();
+        $secondUser = User::factory()->create();
+        $this->createProgress($firstUser, $movie, 145.25, 600);
+        $this->createProgress($secondUser, $movie, 18.5, 600);
+
+        $this->actingAs($firstUser)
+            ->get(route('movies.show', $movie))
+            ->assertOk()
+            ->assertSee('data-resume="145.25"', false);
+
+        $this->actingAs($secondUser)
+            ->get(route('movies.show', $movie))
+            ->assertOk()
+            ->assertSee('data-resume="18.5"', false)
+            ->assertSee(route('movies.stream', $movie));
+    }
+
+    public function test_movie_progress_is_saved_separately_for_each_user_and_capped_to_duration(): void
+    {
+        $movie = $this->createMovie('Movie Night', 'Movie.Night.mp4');
+        $firstUser = User::factory()->create();
+        $secondUser = User::factory()->create();
+
+        $this->actingAs($firstUser)
+            ->postJson(route('movies.progress', $movie), ['position' => 130, 'duration' => 120])
+            ->assertOk()
+            ->assertJson(['position' => 120, 'completed' => true]);
+
+        $this->actingAs($secondUser)
+            ->postJson(route('movies.progress', $movie), ['position' => 40, 'duration' => 120])
+            ->assertOk()
+            ->assertJson(['position' => 40, 'completed' => false]);
+
+        $this->assertDatabaseHas('movie_watch_progress', [
+            'user_id' => $firstUser->id,
+            'movie_id' => $movie->id,
+            'position_seconds' => 120,
+        ]);
+        $this->assertDatabaseHas('movie_watch_progress', [
+            'user_id' => $secondUser->id,
+            'movie_id' => $movie->id,
+            'position_seconds' => 40,
+        ]);
+    }
+
+    public function test_invalid_movie_progress_is_rejected_without_saving(): void
+    {
+        $movie = $this->createMovie('Movie Night', 'Movie.Night.mp4');
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->postJson(route('movies.progress', $movie), ['position' => -1, 'duration' => 120])
+            ->assertUnprocessable()
+            ->assertInvalid(['position' => 'The position field must be at least 0.']);
+
+        $this->assertDatabaseCount('movie_watch_progress', 0);
+    }
+
+    public function test_authenticated_users_can_request_a_movie_byte_range(): void
+    {
+        Storage::fake('local');
+        $path = 'movies/a-family-favorite.mp4';
+        Storage::disk('local')->put($path, '0123456789');
+        $movie = $this->createMovie('A Family Favorite', basename($path), true, $path);
+
+        $this->actingAs(User::factory()->create())
+            ->withHeader('Range', 'bytes=2-5')
+            ->get(route('movies.stream', $movie))
+            ->assertStatus(206)
+            ->assertHeader('Accept-Ranges', 'bytes')
+            ->assertHeader('Content-Range', 'bytes 2-5/10')
+            ->assertHeader('Content-Length', '4')
+            ->assertStreamedContent('2345');
+    }
+
+    public function test_movie_stream_requires_an_authenticated_session(): void
+    {
+        $movie = $this->createMovie('A Family Favorite', 'A.Family.Favorite.mp4');
+
+        $this->get(route('movies.stream', $movie))
+            ->assertRedirect(route('login'));
+    }
+
+    public function test_unavailable_movies_return_not_found(): void
+    {
+        $movie = $this->createMovie('Unavailable Movie', 'Unavailable.Movie.mp4', false);
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('movies.show', $movie))
+            ->assertNotFound();
+    }
+
+    private function createMovie(
+        string $title,
+        string $filename,
+        bool $isAvailable = true,
+        ?string $diskPath = null,
+    ): Movie {
+        return Movie::query()->create([
+            'title' => $title,
+            'filename' => $filename,
+            'disk_path' => $diskPath ?? 'movies/'.$filename,
+            'file_size_bytes' => 10,
+            'is_available' => $isAvailable,
+        ]);
+    }
+
+    private function createProgress(User $user, Movie $movie, float $position, float $duration): MovieWatchProgress
+    {
+        return MovieWatchProgress::query()->create([
+            'user_id' => $user->id,
+            'movie_id' => $movie->id,
+            'position_seconds' => $position,
+            'duration_seconds' => $duration,
+        ]);
+    }
+}

@@ -1,0 +1,31 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+#[Fillable([
+    'title',
+    'filename',
+    'disk_path',
+    'poster_path',
+    'file_size_bytes',
+    'is_available',
+])]
+class Movie extends Model
+{
+    protected function casts(): array
+    {
+        return [
+            'file_size_bytes' => 'integer',
+            'is_available' => 'boolean',
+        ];
+    }
+
+    public function watchProgress(): HasMany
+    {
+        return $this->hasMany(MovieWatchProgress::class);
+    }
+}
