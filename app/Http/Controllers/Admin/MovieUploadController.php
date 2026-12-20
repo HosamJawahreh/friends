@@ -7,10 +7,12 @@ use App\Models\Movie;
 use App\Support\PosterArtworkGenerator;
 use App\Support\PrivatePosterManager;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rules\File as FileRule;
+use Illuminate\Validation\ValidationException;
 use RuntimeException;
 
 class MovieUploadController extends Controller
@@ -19,7 +21,7 @@ class MovieUploadController extends Controller
         Request $request,
         PrivatePosterManager $posterManager,
         PosterArtworkGenerator $artworkGenerator,
-    ): JsonResponse {
+    ): JsonResponse|RedirectResponse {
         $data = $request->validate([
             'title' => ['required', 'string', 'max:255'],
             'description' => ['required', 'string', 'max:2000'],
@@ -49,9 +51,9 @@ class MovieUploadController extends Controller
         $filename = basename(str_replace('\\', '/', $file->getClientOriginalName()));
 
         if (mb_strlen($filename) > 255) {
-            return response()->json([
-                'message' => 'The movie filename must be 255 characters or fewer.',
-            ], 422);
+            throw ValidationException::withMessages([
+                'movie' => 'The movie filename must be 255 characters or fewer.',
+            ]);
         }
 
         $posterContents = null;
@@ -123,6 +125,16 @@ class MovieUploadController extends Controller
                 'filename' => $filename,
                 'error' => $poster['error'],
             ]);
+        }
+
+        if (! $request->expectsJson()) {
+            $statusMessage = $poster['error'] === null
+                ? 'Movie uploaded successfully.'
+                : 'Movie uploaded successfully, but its poster needs attention: '.$poster['error'];
+
+            return redirect()
+                ->route('admin.library.index')
+                ->with('status', $statusMessage);
         }
 
         return response()->json([

@@ -52,13 +52,59 @@ class MovieUploadTest extends TestCase
         $this->actingAs($admin)
             ->get(route('admin.library.index'))
             ->assertOk()
-            ->assertSee('Add a title and description for each movie, upload a poster if you have one')
+            ->assertSee('Enter a title and description, choose an optional poster, then upload one MP4')
             ->assertSee('accept=".mp4,video/mp4"', false)
+            ->assertSee('name="title"', false)
+            ->assertSee('name="description"', false)
+            ->assertSee('name="poster"', false)
+            ->assertSee('name="movie"', false)
             ->assertSee('Create a series')
             ->assertSee('name="season_count"', false)
             ->assertSee('Library Studio')
             ->assertDontSee('Friends Episodes')
             ->assertDontSee('Add Movies');
+    }
+
+    public function test_administrators_can_upload_a_movie_from_the_browser_form(): void
+    {
+        Storage::fake('local');
+        $admin = User::factory()->create(['is_admin' => true]);
+        $this->mock(ExecutableFinder::class)
+            ->shouldReceive('find')
+            ->once()
+            ->with('ffmpeg')
+            ->andReturn(null);
+
+        $this->actingAs($admin)
+            ->post(route('admin.library.movies.store'), [
+                'title' => 'The Matrix',
+                'description' => 'A computer hacker learns the world is not what it seems.',
+                'movie' => UploadedFile::fake()->create('The.Matrix.1999.mp4', 1, 'video/mp4'),
+            ])
+            ->assertRedirect(route('admin.library.index'))
+            ->assertSessionHas('status', 'Movie uploaded successfully.');
+
+        $movie = Movie::query()->sole();
+        $this->assertSame('The Matrix', $movie->title);
+        $this->assertSame('A computer hacker learns the world is not what it seems.', $movie->description);
+        Storage::disk('local')->assertExists($movie->disk_path);
+    }
+
+    public function test_browser_movie_upload_requires_a_title_and_description(): void
+    {
+        Storage::fake('local');
+        $admin = User::factory()->create(['is_admin' => true]);
+
+        $this->actingAs($admin)
+            ->from(route('admin.library.index'))
+            ->post(route('admin.library.movies.store'), [
+                'movie' => UploadedFile::fake()->create('The.Matrix.1999.mp4', 1, 'video/mp4'),
+            ])
+            ->assertRedirect(route('admin.library.index'))
+            ->assertSessionHasErrors(['title', 'description']);
+
+        Storage::disk('local')->assertEmpty();
+        $this->assertDatabaseCount('movies', 0);
     }
 
     public function test_administrators_get_a_branded_poster_when_ffmpeg_is_unavailable(): void

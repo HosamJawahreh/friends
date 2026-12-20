@@ -621,6 +621,10 @@ document.querySelectorAll('[data-series-upload], [data-movie-upload]').forEach((
     const isSeriesUpload = panel.hasAttribute('data-series-upload');
     const uploadType = isMovieUpload ? 'movie' : 'episode';
     const uploadLabel = isMovieUpload ? 'movies' : 'episodes';
+    const movieForm = panel.querySelector('[data-movie-upload-form]');
+    const movieTitleInput = movieForm?.querySelector('[name="title"]');
+    const movieDescriptionInput = movieForm?.querySelector('[name="description"]');
+    const posterInput = movieForm?.querySelector('[name="poster"]');
     const seriesSelect = panel.querySelector('[data-series-select]');
     const fileInput = panel.querySelector('[data-upload-files]');
     const dropzone = panel.querySelector('[data-upload-dropzone]');
@@ -643,6 +647,7 @@ document.querySelectorAll('[data-series-upload], [data-movie-upload]').forEach((
     let running = false;
     let cursor = 0;
     let activeUploads = 0;
+    let posterError = null;
 
     const formatSize = (bytes) => {
         if (bytes >= 1024 * 1024) {
@@ -679,15 +684,15 @@ document.querySelectorAll('[data-series-upload], [data-movie-upload]').forEach((
             return;
         }
 
-        if (item.posterError) {
-            setStatus(item, item.posterError, 'invalid');
+        if (posterError) {
+            setStatus(item, posterError, 'invalid');
             updateQueueControls();
 
             return;
         }
 
-        const hasTitle = item.titleInput.value.trim() !== '';
-        const hasDescription = item.descriptionInput.value.trim() !== '';
+        const hasTitle = movieTitleInput.value.trim() !== '';
+        const hasDescription = movieDescriptionInput.value.trim() !== '';
 
         setStatus(
             item,
@@ -762,7 +767,7 @@ document.querySelectorAll('[data-series-upload], [data-movie-upload]').forEach((
             ? 'No files selected'
             : `${items.length} file${items.length === 1 ? '' : 's'} selected · ${readyCount} ready`;
         if (incompleteMovieDetails) {
-            queueHelpText = 'Every movie needs its own title and description before it can be uploaded. A poster is optional.';
+            queueHelpText = 'Enter a title and description for this movie before uploading. A poster is optional.';
         } else if (isSeriesUpload && !seriesSelect.value) {
             queueHelpText = 'Choose the TV series before uploading its episodes.';
         } else if (incompleteEpisodeDetails) {
@@ -828,55 +833,8 @@ document.querySelectorAll('[data-series-upload], [data-movie-upload]').forEach((
             progress.append(progressBar);
             row.append(info, status, progress);
 
-            let titleInput = null;
-            let descriptionInput = null;
-            let posterInput = null;
             let seasonInput = null;
             let episodeInput = null;
-
-            if (isMovieUpload) {
-                const metadata = document.createElement('div');
-                metadata.className = 'movie-upload-fields';
-
-                const titleLabel = document.createElement('label');
-                titleLabel.className = 'movie-upload-field';
-                titleLabel.htmlFor = `movie-title-${index}`;
-                titleLabel.textContent = 'Movie title';
-                titleInput = document.createElement('input');
-                titleInput.id = titleLabel.htmlFor;
-                titleInput.type = 'text';
-                titleInput.maxLength = 255;
-                titleInput.required = true;
-                titleInput.placeholder = 'Enter the movie name';
-                titleInput.autocomplete = 'off';
-                titleLabel.append(titleInput);
-
-                const posterLabel = document.createElement('label');
-                posterLabel.className = 'movie-upload-field';
-                posterLabel.htmlFor = `movie-poster-${index}`;
-                posterLabel.textContent = 'Poster (optional · JPG, PNG, WebP · 10 MB max)';
-                posterInput = document.createElement('input');
-                posterInput.id = posterLabel.htmlFor;
-                posterInput.type = 'file';
-                posterInput.accept = '.jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp';
-                posterLabel.append(posterInput);
-
-                const descriptionLabel = document.createElement('label');
-                descriptionLabel.className = 'movie-upload-field';
-                descriptionLabel.classList.add('movie-upload-field--wide');
-                descriptionLabel.htmlFor = `movie-description-${index}`;
-                descriptionLabel.textContent = 'Description';
-                descriptionInput = document.createElement('textarea');
-                descriptionInput.id = descriptionLabel.htmlFor;
-                descriptionInput.maxLength = 2000;
-                descriptionInput.required = true;
-                descriptionInput.rows = 3;
-                descriptionInput.placeholder = 'Write a short summary for your family';
-                descriptionLabel.append(descriptionInput);
-
-                metadata.append(titleLabel, posterLabel, descriptionLabel);
-                row.append(metadata);
-            }
 
             if (isSeriesUpload) {
                 const episodeFields = document.createElement('div');
@@ -919,10 +877,7 @@ document.querySelectorAll('[data-series-upload], [data-movie-upload]').forEach((
                 progressBar,
                 transferred: 0,
                 fileError: error,
-                titleInput,
-                descriptionInput,
-                posterInput,
-                posterError: null,
+                formData: null,
                 seasonInput,
                 episodeInput,
             };
@@ -933,23 +888,6 @@ document.querySelectorAll('[data-series-upload], [data-movie-upload]').forEach((
                     ? 'Choose a series, season, and episode number'
                     : 'Ready to upload');
             setStatus(item, initialStatus, initialState);
-
-            if (isMovieUpload) {
-                titleInput.addEventListener('input', () => updateMovieDetails(item));
-                descriptionInput.addEventListener('input', () => updateMovieDetails(item));
-                posterInput.addEventListener('change', () => {
-                    const poster = posterInput.files?.[0];
-                    item.posterError = null;
-
-                    if (poster && !/\.(jpe?g|png|webp)$/i.test(poster.name)) {
-                        item.posterError = 'Choose a JPG, PNG, or WebP poster.';
-                    } else if (poster && poster.size > 10 * 1024 * 1024) {
-                        item.posterError = 'Movie posters must be 10 MB or smaller.';
-                    }
-
-                    updateMovieDetails(item);
-                });
-            }
 
             if (isSeriesUpload) {
                 seasonInput.addEventListener('change', () => {
@@ -969,11 +907,14 @@ document.querySelectorAll('[data-series-upload], [data-movie-upload]').forEach((
             items.forEach(updateSeasonOptions);
             updateSeriesEpisodeDetails();
         }
+        if (isMovieUpload) {
+            items.forEach(updateMovieDetails);
+        }
 
         overall.hidden = items.length === 0;
         refreshButton.hidden = true;
         if (!running) {
-            startButton.textContent = `Upload ${uploadLabel}`;
+            startButton.textContent = `Upload ${isMovieUpload ? 'movie' : 'episodes'}`;
         }
         updateQueueControls();
         updateProgress();
@@ -981,14 +922,9 @@ document.querySelectorAll('[data-series-upload], [data-movie-upload]').forEach((
 
     const upload = (item) => new Promise((resolve) => {
         const request = new XMLHttpRequest();
-        const body = new FormData();
-        body.append(uploadType, item.file, item.file.name);
-        if (isMovieUpload) {
-            body.append('title', item.titleInput.value.trim());
-            body.append('description', item.descriptionInput.value.trim());
-            if (item.posterInput.files?.[0]) {
-                body.append('poster', item.posterInput.files[0], item.posterInput.files[0].name);
-            }
+        const body = isMovieUpload ? item.formData : new FormData();
+        if (!isMovieUpload) {
+            body.append(uploadType, item.file, item.file.name);
         }
         if (isSeriesUpload) {
             body.append('series_id', seriesSelect.value);
@@ -1068,6 +1004,11 @@ document.querySelectorAll('[data-series-upload], [data-movie-upload]').forEach((
         startButton.textContent = needsAttention ? 'Review upload results' : 'Uploads complete';
         clearButton.disabled = false;
         fileInput.disabled = false;
+        if (movieForm) {
+            movieForm.querySelectorAll('input, textarea').forEach((input) => {
+                input.disabled = false;
+            });
+        }
         if (seriesSelect) {
             seriesSelect.disabled = false;
         }
@@ -1076,11 +1017,6 @@ document.querySelectorAll('[data-series-upload], [data-movie-upload]').forEach((
             ? 'Some files need attention. Correct movie details or resolve the listed file and server issues, then retry or clear the queue.'
             : `All selected ${uploadLabel} are in your private library. Refresh to see the updated library.`;
         items.forEach((item) => {
-            if (item.titleInput && !['complete', 'warning'].includes(item.state)) {
-                item.titleInput.disabled = false;
-                item.descriptionInput.disabled = false;
-                item.posterInput.disabled = false;
-            }
             if (item.seasonInput && !['complete', 'warning'].includes(item.state)) {
                 item.seasonInput.disabled = false;
                 item.episodeInput.disabled = false;
@@ -1115,6 +1051,26 @@ document.querySelectorAll('[data-series-upload], [data-movie-upload]').forEach((
     };
 
     fileInput.addEventListener('change', () => renderQueue(Array.from(fileInput.files || [])));
+    if (movieForm) {
+        const updateMovieQueue = () => items.forEach(updateMovieDetails);
+        movieTitleInput.addEventListener('input', updateMovieQueue);
+        movieDescriptionInput.addEventListener('input', updateMovieQueue);
+        posterInput.addEventListener('change', () => {
+            const poster = posterInput.files?.[0];
+            posterError = null;
+
+            if (poster && !/\.(jpe?g|png|webp)$/i.test(poster.name)) {
+                posterError = 'Choose a JPG, PNG, or WebP poster.';
+            } else if (poster && poster.size > 10 * 1024 * 1024) {
+                posterError = 'Movie posters must be 10 MB or smaller.';
+            }
+
+            updateMovieQueue();
+            if (posterError && items.length === 0) {
+                helpText.textContent = posterError;
+            }
+        });
+    }
     if (seriesSelect) {
         seriesSelect.addEventListener('change', () => {
             items.forEach(updateSeasonOptions);
@@ -1123,7 +1079,8 @@ document.querySelectorAll('[data-series-upload], [data-movie-upload]').forEach((
         });
     }
 
-    startButton.addEventListener('click', () => {
+    const startUpload = (event) => {
+        event?.preventDefault();
         if (
             running
             || !items.some((item) => item.state === 'ready')
@@ -1131,6 +1088,15 @@ document.querySelectorAll('[data-series-upload], [data-movie-upload]').forEach((
             || (isSeriesUpload && (!seriesSelect.value || items.some((item) => item.state === 'needs-details')))
         ) {
             return;
+        }
+
+        if (isMovieUpload) {
+            items.forEach((item) => {
+                item.formData = new FormData(movieForm);
+            });
+            movieTitleInput.disabled = true;
+            movieDescriptionInput.disabled = true;
+            posterInput.disabled = true;
         }
 
         running = true;
@@ -1147,11 +1113,6 @@ document.querySelectorAll('[data-series-upload], [data-movie-upload]').forEach((
         items.forEach((item) => {
             if (item.state === 'ready') {
                 item.transferred = 0;
-                if (item.titleInput) {
-                    item.titleInput.disabled = true;
-                    item.descriptionInput.disabled = true;
-                    item.posterInput.disabled = true;
-                }
                 if (item.seasonInput) {
                     item.seasonInput.disabled = true;
                     item.episodeInput.disabled = true;
@@ -1160,10 +1121,19 @@ document.querySelectorAll('[data-series-upload], [data-movie-upload]').forEach((
             }
         });
         pumpQueue();
-    });
+    };
+    if (movieForm) {
+        movieForm.addEventListener('submit', startUpload);
+    } else {
+        startButton.addEventListener('click', startUpload);
+    }
     clearButton.addEventListener('click', () => {
         if (!running) {
             fileInput.value = '';
+            if (movieForm) {
+                movieForm.reset();
+                posterError = null;
+            }
             renderQueue([]);
             helpText.textContent = defaultHelpText;
         }
@@ -1195,8 +1165,20 @@ document.querySelectorAll('[data-series-upload], [data-movie-upload]').forEach((
         event.preventDefault();
         dropzone.classList.remove('is-dragging');
         if (!running && event.dataTransfer?.files.length) {
+            if (isMovieUpload && event.dataTransfer.files.length > 1) {
+                fileList.replaceChildren();
+                items = [];
+                overall.hidden = true;
+                summary.textContent = 'Choose one movie at a time';
+                helpText.textContent = 'Upload one movie MP4 at a time so each file gets its own title, description, and poster.';
+                updateQueueControls();
+
+                return;
+            }
+
             fileInput.files = event.dataTransfer.files;
             renderQueue(Array.from(fileInput.files));
         }
     });
+    updateQueueControls();
 });
