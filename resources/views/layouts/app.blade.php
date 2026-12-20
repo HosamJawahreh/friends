@@ -20,9 +20,7 @@
             </a>
             <nav class="header-nav" aria-label="Main navigation">
                 <a href="{{ route('home') }}" class="{{ request()->routeIs('home') ? 'is-active' : '' }}">Home</a>
-                <a href="{{ route('home') }}#seasons" class="{{ request()->routeIs('seasons.*') ? 'is-active' : '' }}">Seasons</a>
-                <a href="{{ route('movies.index') }}" class="{{ request()->routeIs('movies.*') ? 'is-active' : '' }}">Movies</a>
-                <a href="{{ route('home') }}#continue"><span class="nav-full">Continue Watching</span><span class="nav-compact">Continue</span></a>
+                <a href="{{ route('movies.index') }}" class="{{ request()->routeIs('movies.*') ? 'is-active' : '' }}">Friends TV</a>
                 @can('manage-users')
                     <a href="{{ route('admin.episodes.uploads.index') }}" class="{{ request()->routeIs('admin.episodes.uploads.*') ? 'is-active' : '' }}"><span class="nav-full">Friends Episodes</span><span class="nav-compact">Episodes</span></a>
                     <a href="{{ route('admin.movies.index') }}" class="{{ request()->routeIs('admin.movies.*') ? 'is-active' : '' }}"><span class="nav-full">Add Movies</span><span class="nav-compact">Add Movie</span></a>

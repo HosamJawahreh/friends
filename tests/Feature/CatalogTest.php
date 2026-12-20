@@ -12,6 +12,17 @@ class CatalogTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_the_header_uses_friends_tv_without_season_or_continue_links(): void
+    {
+        $this->actingAs(User::factory()->create())
+            ->get(route('home'))
+            ->assertOk()
+            ->assertSee('href="'.route('movies.index').'"', false)
+            ->assertSee('>Friends TV</a>', false)
+            ->assertDontSee('>Seasons</a>', false)
+            ->assertDontSee('href="'.route('home').'#continue"', false);
+    }
+
     public function test_an_authenticated_user_sees_friends_seasons_without_home_search_or_movie_sections(): void
     {
         $response = $this->actingAs(User::factory()->create())

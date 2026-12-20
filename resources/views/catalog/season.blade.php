@@ -41,30 +41,11 @@
             </div>
 
             @if ($episodes->isNotEmpty())
-                <div class="season-episode-grid">
-                    @foreach ($episodes as $episode)
-                        @php
-                            $progress = $episode->watchProgress->first();
-                            $duration = (float) ($progress?->duration_seconds ?? 0);
-                            $percent = $duration > 0 ? min(100, (int) round($progress->position_seconds / $duration * 100)) : 0;
-                        @endphp
-                        <a class="season-episode-card" href="{{ route('episodes.show', $episode) }}">
-                            <span class="season-episode-art">
-                                <img src="{{ route('episodes.poster', $episode) }}" alt="" loading="lazy">
-                                <span class="season-episode-code" aria-hidden="true">S{{ $seasonLabel }}E{{ str_pad((string) $episode->episode_number, 2, '0', STR_PAD_LEFT) }}</span>
-                                <span class="season-episode-play" aria-hidden="true">▶</span>
-                            </span>
-                            <span class="season-episode-copy">
-                                <span class="season-episode-heading">
-                                    <strong>{{ $episode->episode_number }}. {{ $episode->title }}</strong>
-                                </span>
-                                @if ($percent > 0 && $progress?->completed_at === null)
-                                    <span class="progress-track"><span style="width: {{ $percent }}%"></span></span>
-                                @endif
-                            </span>
-                        </a>
-                    @endforeach
-                </div>
+                @include('catalog.partials.season-episode-grid', [
+                    'episodes' => $episodes,
+                    'seasonNumber' => $season,
+                    'currentEpisodeId' => null,
+                ])
             @else
                 <div class="empty-state season-empty">
                     <div class="empty-icon" aria-hidden="true">✳</div>

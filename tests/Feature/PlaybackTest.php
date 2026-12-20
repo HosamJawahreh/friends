@@ -144,13 +144,18 @@ class PlaybackTest extends TestCase
             ->get(route('episodes.show', $currentEpisode))
             ->assertOk()
             ->assertSee('Season 05 episodes')
+            ->assertSee('class="season-episode-grid"', false)
+            ->assertSee('class="season-episode-card is-current"', false)
+            ->assertSee('aria-current="page"', false)
+            ->assertSee(route('episodes.poster', $currentEpisode), false)
+            ->assertSee(route('episodes.poster', $sameSeasonEpisode), false)
             ->assertSee('Current episode')
             ->assertSee('Another Season 5 episode')
             ->assertDontSee('Episode from another season')
             ->assertDontSee('Unavailable episode');
     }
 
-    public function test_season_episode_rows_use_the_private_episode_poster_route(): void
+    public function test_season_episode_cards_use_the_private_episode_poster_route(): void
     {
         $episode = $this->episodeWithFile('episode content', null, 5, 1, 'Episode with a private poster');
 

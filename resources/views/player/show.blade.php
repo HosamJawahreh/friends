@@ -5,7 +5,6 @@
 @section('content')
     @php
         $playerSeasonLabel = str_pad((string) $episode->season_number, 2, '0', STR_PAD_LEFT);
-        $episodeThumbnails = ['coffee.webp', 'guitar.webp', 'pizza.webp', 'foosball.webp', 'duck.webp', 'purple-frame.webp'];
     @endphp
 
     <div class="player-page"
@@ -105,39 +104,11 @@
                         </div>
                         <a class="player-season-view-all" href="{{ route('seasons.show', $episode->season_number) }}">View season <span aria-hidden="true">→</span></a>
                     </div>
-                    <div class="player-season-list">
-                        @foreach ($seasonEpisodes as $seasonEpisode)
-                            @php
-                                $seasonProgress = $seasonEpisode->watchProgress->first();
-                                $progressDuration = (float) ($seasonProgress?->duration_seconds ?? 0);
-                                $progressPercent = $progressDuration > 0
-                                    ? min(100, (int) round($seasonProgress->position_seconds / $progressDuration * 100))
-                                    : 0;
-                                $isCurrentEpisode = $seasonEpisode->is($episode);
-                                $episodeThumbnail = $episodeThumbnails[($seasonEpisode->episode_number - 1) % count($episodeThumbnails)];
-                            @endphp
-                            <a class="player-season-item {{ $isCurrentEpisode ? 'is-current' : '' }}"
-                               href="{{ route('episodes.show', $seasonEpisode) }}"
-                               @if ($isCurrentEpisode) aria-current="page" @endif>
-                                <span class="player-season-item-art">
-                                    <img src="{{ asset('images/thumbnails/'.$episodeThumbnail) }}" alt="" loading="lazy">
-                                    <span aria-hidden="true">▶</span>
-                                </span>
-                                <span class="player-season-item-copy">
-                                    <strong>{{ $seasonEpisode->episode_number }}. {{ $seasonEpisode->title }}</strong>
-                                    <small>S{{ $playerSeasonLabel }} · E{{ str_pad((string) $seasonEpisode->episode_number, 2, '0', STR_PAD_LEFT) }}</small>
-                                    @if ($progressPercent > 0 && $seasonProgress?->completed_at === null)
-                                        <span class="progress-track"><span style="width: {{ $progressPercent }}%"></span></span>
-                                    @endif
-                                </span>
-                                @if ($isCurrentEpisode)
-                                    <span class="player-season-item-status">NOW PLAYING</span>
-                                @else
-                                    <span class="player-season-item-status" aria-hidden="true">▶</span>
-                                @endif
-                            </a>
-                        @endforeach
-                    </div>
+                    @include('catalog.partials.season-episode-grid', [
+                        'episodes' => $seasonEpisodes,
+                        'seasonNumber' => $episode->season_number,
+                        'currentEpisodeId' => $episode->id,
+                    ])
                 </section>
             </section>
             <aside class="up-next-panel">
