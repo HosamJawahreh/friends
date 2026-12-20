@@ -536,9 +536,146 @@ const moviePage = document.querySelector('[data-movie-player-page]');
 const movieVideo = document.querySelector('#movie-player');
 
 if (moviePage && movieVideo) {
+    const movieFrame = document.querySelector('#movie-video-frame');
+    const movieLoading = document.querySelector('#movie-video-loading');
     const progressStatus = document.querySelector('#movie-progress-status');
+    const movieSeek = document.querySelector('#movie-video-seek');
+    const movieCurrentTime = document.querySelector('#movie-current-time');
+    const movieDuration = document.querySelector('#movie-duration-time');
+    const movieVolume = document.querySelector('#movie-volume-level');
+    const movieMuteToggle = document.querySelector('#movie-mute-toggle');
+    const movieSpeed = document.querySelector('#movie-playback-speed');
+    const movieFullscreenToggle = document.querySelector('#movie-fullscreen-toggle');
+    const movieSkipFeedback = document.querySelector('#movie-skip-feedback');
+    const resumeAt = Number(moviePage.dataset.resume || 0);
     let lastSavedPosition = -1;
     let pendingSave = null;
+    let movieHideControlsTimer;
+    let movieSkipFeedbackTimer;
+
+    const formatMovieTime = (seconds) => {
+        if (!Number.isFinite(seconds) || seconds < 0) {
+            return '00:00';
+        }
+
+        const totalSeconds = Math.floor(seconds);
+        const hours = Math.floor(totalSeconds / 3600);
+        const minutes = Math.floor((totalSeconds % 3600) / 60);
+        const remainingSeconds = totalSeconds % 60;
+
+        return hours > 0
+            ? `${hours}:${String(minutes).padStart(2, '0')}:${String(remainingSeconds).padStart(2, '0')}`
+            : `${String(minutes).padStart(2, '0')}:${String(remainingSeconds).padStart(2, '0')}`;
+    };
+
+    const updateMovieTime = () => {
+        const duration = Number.isFinite(movieVideo.duration) ? movieVideo.duration : 0;
+        const currentTime = Number.isFinite(movieVideo.currentTime) ? movieVideo.currentTime : 0;
+        if (movieCurrentTime) {
+            movieCurrentTime.textContent = formatMovieTime(currentTime);
+        }
+        if (movieDuration) {
+            movieDuration.textContent = formatMovieTime(duration);
+        }
+        if (movieSeek) {
+            const percentage = duration > 0 ? (currentTime / duration) * 100 : 0;
+            movieSeek.value = String(Math.round(percentage * 10));
+            movieSeek.style.setProperty('--range-progress', `${percentage}%`);
+            movieSeek.setAttribute('aria-valuetext', `${formatMovieTime(currentTime)} of ${formatMovieTime(duration)}`);
+        }
+    };
+
+    const updateMoviePlaybackState = () => {
+        const isPlaying = !movieVideo.paused && !movieVideo.ended;
+        movieFrame?.classList.toggle('is-playing', isPlaying);
+        movieFrame?.classList.toggle('is-paused', !isPlaying);
+        document.querySelector('#movie-play-toggle')?.setAttribute('aria-label', isPlaying ? 'Pause' : 'Play');
+        document.querySelector('#movie-center-play')?.setAttribute('aria-label', isPlaying ? 'Pause movie' : 'Play movie');
+    };
+
+    const showMovieControls = (hideAfterDelay = true) => {
+        if (!movieFrame) {
+            return;
+        }
+
+        window.clearTimeout(movieHideControlsTimer);
+        movieFrame.classList.remove('controls-hidden');
+        if (hideAfterDelay && !movieVideo.paused) {
+            movieHideControlsTimer = window.setTimeout(() => {
+                if (!document.activeElement?.matches(':focus-visible')) {
+                    movieFrame.classList.add('controls-hidden');
+                }
+            }, 2800);
+        }
+    };
+
+    const playOrPauseMovie = () => {
+        if (movieVideo.paused || movieVideo.ended) {
+            movieVideo.play().catch((error) => {
+                console.error(error);
+                if (progressStatus) {
+                    progressStatus.textContent = 'Playback could not start. Press play to try again.';
+                }
+            });
+        } else {
+            movieVideo.pause();
+        }
+    };
+
+    const seekMovieBy = (seconds) => {
+        if (!Number.isFinite(movieVideo.duration) || movieVideo.duration <= 0) {
+            return;
+        }
+
+        const previousTime = movieVideo.currentTime;
+        movieVideo.currentTime = Math.max(0, Math.min(movieVideo.duration, previousTime + seconds));
+        updateMovieTime();
+        showMovieControls();
+        if (movieSkipFeedback) {
+            const sign = seconds > 0 ? '+' : '−';
+            movieSkipFeedback.textContent = `${sign}${Math.abs(seconds)} seconds`;
+            movieSkipFeedback.classList.add('is-visible');
+            window.clearTimeout(movieSkipFeedbackTimer);
+            movieSkipFeedbackTimer = window.setTimeout(() => {
+                movieSkipFeedback.classList.remove('is-visible');
+            }, 700);
+        }
+        void saveMovieProgress(false, true);
+    };
+
+    const updateMovieVolume = () => {
+        if (movieVolume) {
+            movieVolume.value = String(movieVideo.muted ? 0 : movieVideo.volume);
+            movieVolume.style.setProperty('--range-progress', `${(movieVideo.muted ? 0 : movieVideo.volume) * 100}%`);
+        }
+        const isMuted = movieVideo.muted || movieVideo.volume === 0;
+        movieMuteToggle?.setAttribute('aria-label', isMuted ? 'Unmute' : 'Mute');
+    };
+
+    const toggleMovieFullscreen = async () => {
+        try {
+            if (document.fullscreenElement || document.webkitFullscreenElement) {
+                if (document.exitFullscreen) {
+                    await document.exitFullscreen();
+                } else {
+                    document.webkitExitFullscreen?.();
+                }
+            } else if (movieFrame?.requestFullscreen) {
+                await movieFrame.requestFullscreen();
+            } else if (movieFrame?.webkitRequestFullscreen) {
+                movieFrame.webkitRequestFullscreen();
+            } else if (movieVideo.webkitEnterFullscreen) {
+                movieVideo.webkitEnterFullscreen();
+            } else if (progressStatus) {
+                progressStatus.textContent = 'Fullscreen is not supported by this browser.';
+            }
+        } catch (error) {
+            console.error(error);
+            if (progressStatus) {
+                progressStatus.textContent = 'Fullscreen could not be opened.';
+            }
+        }
+    };
 
     const saveMovieProgress = async (keepalive = false, force = false) => {
         if (!Number.isFinite(movieVideo.duration) || movieVideo.duration <= 0) {
@@ -600,14 +737,131 @@ if (moviePage && movieVideo) {
         return pendingSave;
     };
 
-    movieVideo.addEventListener('loadedmetadata', () => {
-        const resumePosition = Number(moviePage.dataset.resume || 0);
-        if (resumePosition > 3 && resumePosition < movieVideo.duration - 3) {
-            movieVideo.currentTime = resumePosition;
+    document.querySelector('#movie-play-toggle')?.addEventListener('click', playOrPauseMovie);
+    document.querySelector('#movie-center-play')?.addEventListener('click', playOrPauseMovie);
+    document.querySelector('#movie-skip-backward')?.addEventListener('click', () => seekMovieBy(-10));
+    document.querySelector('#movie-skip-forward')?.addEventListener('click', () => seekMovieBy(10));
+    document.querySelector('#movie-tap-backward')?.addEventListener('click', () => seekMovieBy(-10));
+    document.querySelector('#movie-tap-forward')?.addEventListener('click', () => seekMovieBy(10));
+    movieSeek?.addEventListener('input', () => {
+        if (Number.isFinite(movieVideo.duration) && movieVideo.duration > 0) {
+            movieVideo.currentTime = (Number(movieSeek.value) / Number(movieSeek.max)) * movieVideo.duration;
+            updateMovieTime();
+        }
+        showMovieControls();
+    });
+    movieSeek?.addEventListener('change', () => void saveMovieProgress(false, true));
+    movieVolume?.addEventListener('input', () => {
+        movieVideo.volume = Number(movieVolume.value);
+        movieVideo.muted = movieVideo.volume === 0;
+        updateMovieVolume();
+        showMovieControls();
+    });
+    movieMuteToggle?.addEventListener('click', () => {
+        if (movieVideo.muted || movieVideo.volume === 0) {
+            movieVideo.muted = false;
+            if (movieVideo.volume === 0) {
+                movieVideo.volume = 0.5;
+            }
+        } else {
+            movieVideo.muted = true;
+        }
+        updateMovieVolume();
+    });
+    movieSpeed?.addEventListener('change', () => {
+        movieVideo.playbackRate = Number(movieSpeed.value);
+        showMovieControls();
+    });
+    movieFullscreenToggle?.addEventListener('click', toggleMovieFullscreen);
+    document.addEventListener('fullscreenchange', () => {
+        const isFullscreen = document.fullscreenElement === movieFrame;
+        movieFullscreenToggle?.setAttribute('aria-label', isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen');
+    });
+    movieFrame?.addEventListener('pointerenter', () => showMovieControls());
+    movieFrame?.addEventListener('pointermove', () => showMovieControls());
+    movieFrame?.addEventListener('pointerleave', (event) => {
+        if ((event.pointerType === 'mouse' || event.pointerType === 'pen') && !movieVideo.paused) {
+            if (document.activeElement?.matches(':focus-visible')) {
+                return;
+            }
+            window.clearTimeout(movieHideControlsTimer);
+            movieFrame.classList.add('controls-hidden');
         }
     });
-    movieVideo.addEventListener('timeupdate', () => saveMovieProgress());
+    movieVideo.addEventListener('click', playOrPauseMovie);
+
+    document.addEventListener('keydown', (event) => {
+        if (event.altKey || event.ctrlKey || event.metaKey || event.target.closest?.('input, select, textarea, [contenteditable="true"]')) {
+            return;
+        }
+        const key = event.key.toLowerCase();
+        if (event.code === 'Space' || key === 'k') {
+            event.preventDefault();
+            playOrPauseMovie();
+        } else if (key === 'arrowleft') {
+            event.preventDefault();
+            seekMovieBy(-10);
+        } else if (key === 'arrowright') {
+            event.preventDefault();
+            seekMovieBy(10);
+        } else if (key === 'm') {
+            movieVideo.muted = !movieVideo.muted;
+            updateMovieVolume();
+        } else if (key === 'f') {
+            toggleMovieFullscreen();
+        }
+        showMovieControls();
+    });
+
+    movieVideo.addEventListener('loadedmetadata', () => {
+        if (resumeAt > 3 && resumeAt < movieVideo.duration - 3) {
+            movieVideo.currentTime = resumeAt;
+        }
+        updateMovieTime();
+        updateMovieVolume();
+        updateMoviePlaybackState();
+        if (movieLoading) {
+            movieLoading.hidden = true;
+        }
+    });
+    movieVideo.addEventListener('canplay', () => {
+        if (movieLoading) {
+            movieLoading.hidden = true;
+        }
+    });
+    movieVideo.addEventListener('waiting', () => {
+        if (movieLoading && movieVideo.currentTime > 0) {
+            movieLoading.textContent = 'Buffering movie…';
+            movieLoading.hidden = false;
+        }
+    });
+    movieVideo.addEventListener('error', () => {
+        if (movieLoading) {
+            const code = movieVideo.error?.code;
+            movieLoading.textContent = typeof MediaError !== 'undefined' && code === MediaError.MEDIA_ERR_DECODE
+                ? 'This MP4 uses a codec this browser cannot decode.'
+                : 'This video could not be loaded. Check the file and try again.';
+            movieLoading.hidden = false;
+        }
+        showMovieControls(false);
+    });
+    movieVideo.addEventListener('timeupdate', () => {
+        updateMovieTime();
+        void saveMovieProgress();
+    });
+    movieVideo.addEventListener('play', updateMoviePlaybackState);
+    movieVideo.addEventListener('playing', () => {
+        if (movieLoading) {
+            movieLoading.hidden = true;
+        }
+        updateMoviePlaybackState();
+        showMovieControls();
+    });
+    movieVideo.addEventListener('durationchange', updateMovieTime);
+    movieVideo.addEventListener('volumechange', updateMovieVolume);
     movieVideo.addEventListener('pause', () => {
+        updateMoviePlaybackState();
+        showMovieControls(false);
         if (!movieVideo.ended) {
             saveMovieProgress(false, true);
         }

@@ -127,7 +127,7 @@ class SeriesLibraryTest extends TestCase
             ->get(route('movies.index', ['type' => 'series']))
             ->assertOk()
             ->assertSee(route('episodes.show', $episode), false)
-            ->assertSee('Continue watching');
+            ->assertSee('aria-label="Resume The Sample Show"', false);
 
         $this->actingAs($secondUser)
             ->get(route('movies.index', ['type' => 'series']))

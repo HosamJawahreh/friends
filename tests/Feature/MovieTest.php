@@ -42,7 +42,7 @@ class MovieTest extends TestCase
             ->assertDontSee($unavailableMovie->title);
     }
 
-    public function test_movie_descriptions_appear_in_the_catalog_and_player(): void
+    public function test_movie_descriptions_appear_in_the_player_but_not_library_cards(): void
     {
         $movie = $this->createMovie(
             'A Family Favorite',
@@ -56,14 +56,14 @@ class MovieTest extends TestCase
         $this->actingAs($user)
             ->get(route('movies.index'))
             ->assertOk()
-            ->assertSee($movie->description);
+            ->assertDontSee($movie->description);
 
         $this->get(route('movies.show', $movie))
             ->assertOk()
             ->assertSee($movie->description);
     }
 
-    public function test_movie_descriptions_are_escaped_in_the_catalog_and_player(): void
+    public function test_movie_descriptions_are_escaped_in_the_player(): void
     {
         $movie = $this->createMovie(
             'Safe Movie Title',
@@ -77,7 +77,6 @@ class MovieTest extends TestCase
         $this->actingAs($user)
             ->get(route('movies.index'))
             ->assertOk()
-            ->assertSee('&lt;script&gt;', false)
             ->assertDontSee('<script>', false);
 
         $this->get(route('movies.show', $movie))
@@ -162,6 +161,24 @@ class MovieTest extends TestCase
             ->assertHeader('Content-Range', 'bytes 2-5/10')
             ->assertHeader('Content-Length', '4')
             ->assertStreamedContent('2345');
+    }
+
+    public function test_the_movie_player_uses_the_private_premium_controls(): void
+    {
+        Storage::fake('local');
+        $path = 'movies/a-family-favorite.mp4';
+        Storage::disk('local')->put($path, '0123456789');
+        $movie = $this->createMovie('A Family Favorite', basename($path), true, $path);
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('movies.show', $movie))
+            ->assertOk()
+            ->assertSee('id="movie-video-frame"', false)
+            ->assertSee('id="movie-play-toggle"', false)
+            ->assertSee('id="movie-video-seek"', false)
+            ->assertSee('id="movie-fullscreen-toggle"', false)
+            ->assertSee(route('movies.stream', $movie), false)
+            ->assertDontSee('controls=""', false);
     }
 
     public function test_movie_stream_requires_an_authenticated_session(): void

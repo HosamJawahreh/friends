@@ -67,6 +67,7 @@ class PrivateMediaLibrary
             'Content-Type' => 'video/mp4',
             'X-Accel-Buffering' => 'no',
             'X-Content-Type-Options' => 'nosniff',
+            'Last-Modified' => gmdate('D, d M Y H:i:s', (int) filemtime($path)).' GMT',
         ];
 
         if ($status === 206) {
