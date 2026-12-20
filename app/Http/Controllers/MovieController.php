@@ -134,6 +134,9 @@ class MovieController extends Controller
     {
         abort_unless($movie->is_available, 404);
 
-        return $mediaLibrary->stream($movie->disk_path, $request->header('Range'));
+        $direct = $request->boolean('direct');
+        $rangeHeader = $direct ? null : $request->header('Range');
+
+        return $mediaLibrary->stream($movie->disk_path, $rangeHeader, ! $direct);
     }
 }

@@ -163,6 +163,21 @@ class MovieTest extends TestCase
             ->assertStreamedContent('2345');
     }
 
+    public function test_movie_direct_fallback_returns_a_full_single_stream(): void
+    {
+        Storage::fake('local');
+        $path = 'movies/a-family-favorite.mp4';
+        Storage::disk('local')->put($path, '0123456789');
+        $movie = $this->createMovie('A Family Favorite', basename($path), true, $path);
+
+        $this->actingAs(User::factory()->create())
+            ->withHeader('Range', 'bytes=2-5')
+            ->get(route('movies.stream', ['movie' => $movie, 'direct' => 1]))
+            ->assertOk()
+            ->assertHeader('Content-Length', '10')
+            ->assertStreamedContent('0123456789');
+    }
+
     public function test_the_movie_player_uses_the_private_premium_controls(): void
     {
         Storage::fake('local');

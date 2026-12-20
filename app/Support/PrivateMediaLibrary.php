@@ -28,7 +28,7 @@ class PrivateMediaLibrary
         return $path;
     }
 
-    public function stream(string $relativePath, ?string $rangeHeader): StreamedResponse
+    public function stream(string $relativePath, ?string $rangeHeader, bool $allowRanges = true): StreamedResponse
     {
         $path = $this->path($relativePath);
         abort_unless($path !== null && is_file($path) && is_readable($path), 404);
@@ -75,13 +75,16 @@ class PrivateMediaLibrary
         abort_if($handle === false, 404);
 
         $headers = [
-            'Accept-Ranges' => 'bytes',
             'Cache-Control' => 'private, no-store, max-age=0',
             'Content-Length' => (string) $length,
             'Content-Type' => 'video/mp4',
             'X-Accel-Buffering' => 'no',
             'X-Content-Type-Options' => 'nosniff',
         ];
+
+        if ($allowRanges) {
+            $headers['Accept-Ranges'] = 'bytes';
+        }
 
         if ($status === 206) {
             $headers['Content-Range'] = "bytes {$start}-{$end}/{$size}";

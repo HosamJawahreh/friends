@@ -1,6 +1,10 @@
 <div class="video-frame" id="video-frame" style="--player-poster: url('{{ $posterUrl }}')">
     <video id="episode-player" aria-label="{{ $title }}" playsinline preload="metadata" poster="{{ $posterUrl }}">
-        <source src="{{ $streamUrl }}" type="video/mp4">
+        @if ($mediaLabel === 'MOVIE')
+            <source src="{{ $streamUrl }}?direct=1" type="video/mp4">
+        @else
+            <source src="{{ $streamUrl }}" type="video/mp4">
+        @endif
         @if ($subtitleAvailable && $subtitleUrl)
             <track kind="subtitles" src="{{ $subtitleUrl }}" srclang="en" label="Subtitles">
         @endif
