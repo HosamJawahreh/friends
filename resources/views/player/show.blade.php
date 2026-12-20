@@ -8,6 +8,7 @@
         $playerSeasonUrl = $series->slug === 'friends'
             ? route('seasons.show', $episode->season_number)
             : route('series.seasons.show', ['series' => $series, 'season' => $episode->season_number]);
+        $episodePosterUrl = route('episodes.poster', $episode);
     @endphp
 
     <div class="player-page"
@@ -18,8 +19,8 @@
         <a class="back-link" href="{{ $series->slug === 'friends' ? route('home') : route('series.show', $series) }}"><span aria-hidden="true">←</span> Back to {{ $series->slug === 'friends' ? 'Friends episodes' : $series->title }}</a>
         <div class="player-layout">
             <section class="watch-column">
-                <div class="video-frame" id="video-frame" style="--player-poster: url('{{ asset('images/backgrounds/player-poster.webp') }}')">
-                    <video id="episode-player" aria-label="{{ $episode->title }}" playsinline preload="metadata" poster="{{ asset('images/backgrounds/player-poster.webp') }}">
+                <div class="video-frame" id="video-frame" style="--player-poster: url('{{ $episodePosterUrl }}')">
+                    <video id="episode-player" aria-label="{{ $episode->title }}" playsinline preload="metadata" poster="{{ $episodePosterUrl }}">
                         <source src="{{ route('episodes.stream', $episode) }}" type="video/mp4">
                         @if ($episode->subtitle_path)
                             <track kind="subtitles" src="{{ route('episodes.subtitle', $episode) }}" srclang="en" label="Subtitles">

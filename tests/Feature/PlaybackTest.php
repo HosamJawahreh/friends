@@ -119,6 +119,7 @@ class PlaybackTest extends TestCase
             ->get(route('episodes.show', $episode))
             ->assertOk()
             ->assertSee(route('episodes.stream', $episode))
+            ->assertSee('poster="'.route('episodes.poster', $episode).'"', false)
             ->assertSee('id="video-frame"', false)
             ->assertSee('id="tap-backward"', false)
             ->assertSee('id="tap-forward"', false)
