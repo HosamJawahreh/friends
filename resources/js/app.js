@@ -901,6 +901,12 @@ if (moviePage && movieVideo) {
         }
         showMovieControls(false);
     });
+    movieVideo.addEventListener('stalled', () => {
+        if (movieLoading && movieVideo.readyState < 2) {
+            movieLoading.textContent = 'Still waiting for the movie. Checking file compatibility…';
+            movieLoading.hidden = false;
+        }
+    });
     movieVideo.addEventListener('timeupdate', () => {
         updateMovieTime();
         void saveMovieProgress();
