@@ -2,7 +2,6 @@
 
 namespace App\Support;
 
-use finfo;
 use RuntimeException;
 
 class Mp4EmbeddedCoverExtractor
@@ -98,7 +97,9 @@ class Mp4EmbeddedCoverExtractor
                     $imageContents = fread($handle, $payloadLength - 8);
 
                     if (is_string($imageContents) && strlen($imageContents) === $payloadLength - 8) {
-                        $mimeType = (new finfo(FILEINFO_MIME_TYPE))->buffer($imageContents);
+                        $mimeType = WebpImageValidator::isValidContents($imageContents)
+                            ? 'image/webp'
+                            : (new \finfo(FILEINFO_MIME_TYPE))->buffer($imageContents);
                         $extension = match ($mimeType) {
                             'image/jpeg' => 'jpg',
                             'image/png' => 'png',

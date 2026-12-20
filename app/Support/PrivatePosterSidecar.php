@@ -2,7 +2,6 @@
 
 namespace App\Support;
 
-use finfo;
 use Illuminate\Support\Facades\Storage;
 
 class PrivatePosterSidecar
@@ -16,7 +15,7 @@ class PrivatePosterSidecar
             return null;
         }
 
-        return (new finfo(FILEINFO_MIME_TYPE))->file($absolutePath) === 'image/webp'
+        return WebpImageValidator::isValidFile($absolutePath)
             ? $posterPath
             : null;
     }

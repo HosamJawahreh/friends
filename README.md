@@ -41,7 +41,7 @@ Image assets are kept in the owner's deployment workspace under `public/images/`
 - Keep `storage/app/private/friends` outside the public document root. Videos are served only through authenticated routes and support single HTTP byte ranges for seeking.
 - Configure MySQL credentials in `.env`, set `APP_ENV=production`, `APP_DEBUG=false`, `APP_URL=https://your-domain`, and enable HTTPS. Set `SESSION_SECURE_COOKIE=true` when serving exclusively over HTTPS.
 - Install production dependencies with `composer install --no-dev --optimize-autoloader`, build assets with `npm ci && npm run build`, and run `php artisan migrate --force`.
-- Upload the generated `public/build/` directory, but never upload `public/hot`; that development marker makes production pages request assets from the local Vite server.
+- After any CSS or JavaScript change, rebuild and upload/replace the entire `public/build/` directory, including `manifest.json`. Git ignores this generated directory, so `git pull` alone does not update the site's compiled frontend. Never upload `public/hot`; that development marker makes production pages request assets from the local Vite server.
 - Ensure `storage/` and `bootstrap/cache/` are writable by the PHP process. Do not run `storage:link` for private videos.
 - Movie uploads allow files up to 2 GB. `public/.user.ini` requests `upload_max_filesize=2G`, `post_max_size=2100M`, and 30-minute input/execution limits; confirm DirectAdmin and the InterServer plan honor these values and do not impose a lower request-body limit.
 - Create accounts and discover MP4s using the commands above after uploading files. No scheduled task or public file URL is required.

@@ -4,6 +4,7 @@ namespace Tests\Feature\Admin;
 
 use App\Models\Episode;
 use App\Models\User;
+use App\Support\WebpImageValidator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -99,7 +100,7 @@ class EpisodeUploadTest extends TestCase
         ]);
         Storage::disk('local')->assertExists('friends/Season 05/Friends.S05E02.720p.NF.WEB-DL.mp4');
         $poster = Storage::disk('local')->get('friends/Season 05/Friends.S05E02.720p.NF.WEB-DL.poster.webp');
-        self::assertSame('image/webp', (new \finfo(FILEINFO_MIME_TYPE))->buffer($poster));
+        self::assertTrue(WebpImageValidator::isValidContents($poster));
     }
 
     public function test_uploads_reject_non_mp4_content_with_a_clear_validation_error(): void

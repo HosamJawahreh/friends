@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Episode;
 use App\Support\EpisodePosterGenerator;
+use App\Support\WebpImageValidator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\Process\ExecutableFinder;
@@ -58,7 +59,7 @@ class DiscoverEpisodesTest extends TestCase
                     Storage::disk('local')->path($thirdPosterPath),
                     Storage::disk('local')->path($fourthPosterPath),
                 ]);
-                self::assertSame('image/webp', (new \finfo(FILEINFO_MIME_TYPE))->buffer($frameCover));
+                self::assertTrue(WebpImageValidator::isValidContents($frameCover));
                 self::assertNotFalse(file_put_contents($posterPath, $frameCover));
 
                 return true;
@@ -73,7 +74,7 @@ class DiscoverEpisodesTest extends TestCase
 
         self::assertSame(4, Episode::query()->count());
         self::assertSame($existingCover, Storage::disk('local')->get($firstPosterPath));
-        self::assertSame('image/webp', (new \finfo(FILEINFO_MIME_TYPE))->buffer(Storage::disk('local')->get($secondPosterPath)));
+        self::assertTrue(WebpImageValidator::isValidContents(Storage::disk('local')->get($secondPosterPath)));
         self::assertSame($frameCover, Storage::disk('local')->get($thirdPosterPath));
         self::assertSame($frameCover, Storage::disk('local')->get($fourthPosterPath));
     }

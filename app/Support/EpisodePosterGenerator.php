@@ -2,7 +2,6 @@
 
 namespace App\Support;
 
-use finfo;
 use Symfony\Component\Process\Exception\ProcessStartFailedException;
 use Symfony\Component\Process\Exception\ProcessTimedOutException;
 use Symfony\Component\Process\Process;
@@ -86,9 +85,7 @@ class EpisodePosterGenerator
 
     private function isWebp(string $path): bool
     {
-        return is_file($path)
-            && is_readable($path)
-            && (new finfo(FILEINFO_MIME_TYPE))->file($path) === 'image/webp';
+        return WebpImageValidator::isValidFile($path);
     }
 
     private function discardTemporaryFile(string $path): ?string

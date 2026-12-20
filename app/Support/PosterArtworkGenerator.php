@@ -71,7 +71,9 @@ class PosterArtworkGenerator
                 $image = $resized;
             }
 
-            $mimeType = (new \finfo(FILEINFO_MIME_TYPE))->buffer($contents);
+            $mimeType = WebpImageValidator::isValidContents($contents)
+                ? 'image/webp'
+                : (new \finfo(FILEINFO_MIME_TYPE))->buffer($contents);
             $extension = match ($mimeType) {
                 'image/jpeg' => 'jpg',
                 'image/png' => 'png',
@@ -360,10 +362,11 @@ class PosterArtworkGenerator
             return 'Unable to encode the branded poster as WebP.'.($cleanupError === null ? '' : ' '.$cleanupError);
         }
 
-        if ((new \finfo(FILEINFO_MIME_TYPE))->file($temporaryPath) !== 'image/webp') {
+        if (! WebpImageValidator::isValidFile($temporaryPath)) {
             $cleanupError = $this->discardTemporaryFile($temporaryPath);
 
-            return 'Branded poster generation did not produce a valid WebP image.'.($cleanupError === null ? '' : ' '.$cleanupError);
+            return 'GD reported success but the branded poster does not have a valid WebP signature.'.
+                ($cleanupError === null ? '' : ' '.$cleanupError);
         }
 
         if (! rename($temporaryPath, $posterPath)) {

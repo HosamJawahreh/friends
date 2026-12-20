@@ -3,6 +3,7 @@
 namespace Tests\Unit\Support;
 
 use App\Support\EpisodePosterGenerator;
+use App\Support\WebpImageValidator;
 use FilesystemIterator;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
@@ -23,7 +24,7 @@ class EpisodePosterGeneratorTest extends TestCase
         $error = (new EpisodePosterGenerator)->generate($binary, $directory.'/episode file.mp4', $posterPath);
 
         self::assertNull($error);
-        self::assertSame('image/webp', (new \finfo(FILEINFO_MIME_TYPE))->file($posterPath));
+        self::assertTrue(WebpImageValidator::isValidFile($posterPath));
     }
 
     public function test_ffmpeg_failures_are_reported_and_temporary_files_are_removed(): void

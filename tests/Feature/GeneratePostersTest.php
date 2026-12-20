@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Episode;
 use App\Models\Movie;
+use App\Support\WebpImageValidator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\Process\ExecutableFinder;
@@ -56,7 +57,7 @@ class GeneratePostersTest extends TestCase
 
         foreach ($posterPaths as $posterPath) {
             $poster = Storage::disk('local')->get($posterPath);
-            self::assertSame('image/webp', (new \finfo(FILEINFO_MIME_TYPE))->buffer($poster));
+            self::assertTrue(WebpImageValidator::isValidContents($poster));
         }
     }
 }

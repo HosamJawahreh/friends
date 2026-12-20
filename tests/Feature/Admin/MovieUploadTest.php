@@ -4,6 +4,7 @@ namespace Tests\Feature\Admin;
 
 use App\Models\Movie;
 use App\Models\User;
+use App\Support\WebpImageValidator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -91,7 +92,7 @@ class MovieUploadTest extends TestCase
             $movie->poster_path,
         );
         $poster = Storage::disk('local')->get($movie->poster_path);
-        self::assertSame('image/webp', (new \finfo(FILEINFO_MIME_TYPE))->buffer($poster));
+        self::assertTrue(WebpImageValidator::isValidContents($poster));
 
         $this->actingAs($admin)
             ->get(route('admin.movies.index'))
