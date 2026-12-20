@@ -108,8 +108,14 @@ class DiscoverEpisodes extends Command
             if ($poster['error'] !== null) {
                 $this->components->error("Could not generate a poster for {$entry['filename']}: {$poster['error']}");
                 $posterCounts['failed']++;
-            } elseif ($poster['source'] !== null && isset($posterCounts[$poster['source']])) {
-                $posterCounts[$poster['source']]++;
+            } else {
+                if ($poster['warning'] !== null) {
+                    $this->components->warn("Generated a fallback poster for {$entry['filename']}: {$poster['warning']}");
+                }
+
+                if ($poster['source'] !== null && isset($posterCounts[$poster['source']])) {
+                    $posterCounts[$poster['source']]++;
+                }
             }
 
             $indexed++;

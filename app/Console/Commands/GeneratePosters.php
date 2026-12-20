@@ -69,7 +69,7 @@ class GeneratePosters extends Command
     }
 
     /**
-     * @param  array{path: string|null, source: 'existing'|'embedded'|'frame'|'branded'|null, error: string|null}  $result
+     * @param  array{path: string|null, source: 'existing'|'embedded'|'frame'|'branded'|null, error: string|null, warning: string|null}  $result
      * @param  array{existing: int, embedded: int, frame: int, branded: int, failed: int}  $counts
      */
     private function recordResult(string $filename, array $result, array &$counts): void
@@ -79,6 +79,10 @@ class GeneratePosters extends Command
             $this->components->error("Could not generate a poster for {$filename}: {$result['error']}");
 
             return;
+        }
+
+        if ($result['warning'] !== null) {
+            $this->components->warn("Generated a fallback poster for {$filename}: {$result['warning']}");
         }
 
         if ($result['source'] === null) {

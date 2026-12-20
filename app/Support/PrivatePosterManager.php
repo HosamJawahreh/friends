@@ -19,7 +19,7 @@ class PrivatePosterManager
 
     /**
      * @param  array{type: 'episode'|'movie', title: string, season_number?: int, episode_number?: int}  $details
-     * @return array{path: string|null, source: 'existing'|'embedded'|'frame'|'branded'|null, error: string|null}
+     * @return array{path: string|null, source: 'existing'|'embedded'|'frame'|'branded'|null, error: string|null, warning: string|null}
      */
     public function ensure(string $videoPath, array $details): array
     {
@@ -32,18 +32,29 @@ class PrivatePosterManager
         $videoAbsolutePath = $this->mediaLibrary->path($videoPath);
 
         if ($videoAbsolutePath === null || ! is_file($videoAbsolutePath) || ! is_readable($videoAbsolutePath)) {
-            return $this->failed('The private video file is missing or unreadable.');
+            $videoAbsolutePath = null;
         }
 
         $posterRelativePath = $this->sidecars->path($videoPath);
+        $posterDirectory = dirname($posterRelativePath);
+
+        if ($posterDirectory !== '.') {
+            Storage::disk('local')->makeDirectory($posterDirectory);
+        }
+
         $posterAbsolutePath = Storage::disk('local')->path($posterRelativePath);
         $errors = [];
 
-        try {
-            $embeddedCover = $this->embeddedCoverExtractor->extract($videoAbsolutePath);
-        } catch (RuntimeException $exception) {
+        if ($videoAbsolutePath === null) {
+            $errors[] = 'The private video file is missing or unreadable.';
             $embeddedCover = null;
-            $errors[] = $exception->getMessage();
+        } else {
+            try {
+                $embeddedCover = $this->embeddedCoverExtractor->extract($videoAbsolutePath);
+            } catch (RuntimeException $exception) {
+                $embeddedCover = null;
+                $errors[] = $exception->getMessage();
+            }
         }
 
         if ($embeddedCover !== null) {
@@ -69,24 +80,30 @@ class PrivatePosterManager
             }
         }
 
-        $ffmpegBinary = $this->executableFinder->find('ffmpeg');
+        if ($videoAbsolutePath !== null) {
+            $ffmpegBinary = $this->executableFinder->find('ffmpeg');
 
-        if ($ffmpegBinary === null) {
-            $errors[] = 'FFmpeg is unavailable for frame-based poster generation.';
-        } else {
-            $frameError = $this->frameGenerator->generate($ffmpegBinary, $videoAbsolutePath, $posterAbsolutePath);
+            if ($ffmpegBinary === null) {
+                $errors[] = 'FFmpeg is unavailable for frame-based poster generation.';
+            } else {
+                $frameError = $this->frameGenerator->generate($ffmpegBinary, $videoAbsolutePath, $posterAbsolutePath);
 
-            if ($frameError === null && $this->sidecars->find($videoPath) !== null) {
-                return $this->result($posterRelativePath, 'frame');
+                if ($frameError === null && $this->sidecars->find($videoPath) !== null) {
+                    return $this->result($posterRelativePath, 'frame');
+                }
+
+                $errors[] = $frameError ?? 'FFmpeg did not leave a valid private poster.';
             }
-
-            $errors[] = $frameError ?? 'FFmpeg did not leave a valid private poster.';
         }
 
         $brandedError = $this->artworkGenerator->generateBranded($posterAbsolutePath, $details);
 
         if ($brandedError === null && $this->sidecars->find($videoPath) !== null) {
-            return $this->result($posterRelativePath, 'branded');
+            $warning = $videoAbsolutePath === null
+                ? 'The private video file is missing or unreadable.'
+                : null;
+
+            return $this->result($posterRelativePath, 'branded', $warning);
         }
 
         $errors[] = $brandedError ?? 'Branded poster generation did not leave a valid private poster.';
@@ -96,19 +113,20 @@ class PrivatePosterManager
 
     /**
      * @param  'existing'|'embedded'|'frame'|'branded'  $source
-     * @return array{path: string, source: 'existing'|'embedded'|'frame'|'branded', error: null}
+     * @return array{path: string, source: 'existing'|'embedded'|'frame'|'branded', error: null, warning: string|null}
      */
-    private function result(string $path, string $source): array
+    private function result(string $path, string $source, ?string $warning = null): array
     {
         return [
             'path' => $path,
             'source' => $source,
             'error' => null,
+            'warning' => $warning,
         ];
     }
 
     /**
-     * @return array{path: null, source: null, error: string}
+     * @return array{path: null, source: null, error: string, warning: null}
      */
     private function failed(string $error): array
     {
@@ -116,6 +134,7 @@ class PrivatePosterManager
             'path' => null,
             'source' => null,
             'error' => $error,
+            'warning' => null,
         ];
     }
 }

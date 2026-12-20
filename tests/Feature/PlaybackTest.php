@@ -212,20 +212,19 @@ class PlaybackTest extends TestCase
             ->assertSee('<span class="season-episode-number" aria-hidden="true">03</span>', false)
             ->assertSee('aria-current="page"', false)
             ->assertSee(route('episodes.poster', $currentEpisode), false)
+            ->assertSee(route('episodes.poster', $sameSeasonEpisode), false)
             ->assertSee('aria-label="Season 5, Episode 1: Current episode"', false)
             ->assertSee('Current episode')
             ->assertSee('Another Season 5 episode')
             ->assertDontSee('Episode from another season')
             ->assertDontSee('Unavailable episode')
-            ->assertDontSee('season-episode-art', false)
-            ->assertDontSee('season-episode-heading', false)
             ->assertSee('id="player-season-navigation-heading"', false)
             ->assertSee('class="season-grid"', false)
             ->assertSee('Browse Season 4, 1 available episodes', false)
             ->assertSee(route('seasons.show', 4), false);
     }
 
-    public function test_season_episode_cards_show_only_episode_numbers_and_link_to_playback(): void
+    public function test_season_episode_cards_show_private_posters_and_numbered_playback_links(): void
     {
         $episode = $this->episodeWithFile('episode content', null, 5, 1, 'Episode with a private poster');
 
@@ -234,11 +233,11 @@ class PlaybackTest extends TestCase
             ->assertOk()
             ->assertSee('class="season-episode-grid"', false)
             ->assertSee('class="season-episode-card"', false)
+            ->assertSee('class="season-episode-poster"', false)
+            ->assertSee('src="'.route('episodes.poster', $episode).'"', false)
             ->assertSee('<span class="season-episode-number" aria-hidden="true">01</span>', false)
             ->assertSee('aria-label="Season 5, Episode 1: Episode with a private poster"', false)
             ->assertSee('href="'.route('episodes.show', $episode).'"', false)
-            ->assertDontSee(route('episodes.poster', $episode))
-            ->assertDontSee('season-episode-art', false)
             ->assertDontSee('season-episode-heading', false);
     }
 
