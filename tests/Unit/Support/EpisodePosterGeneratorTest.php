@@ -57,6 +57,29 @@ class EpisodePosterGeneratorTest extends TestCase
         self::assertSame($existingPoster, file_get_contents($posterPath));
     }
 
+    public function test_force_refresh_replaces_an_existing_webp_poster(): void
+    {
+        $directory = $this->createTemporaryDirectory();
+        $binary = $this->createFakeFfmpeg(
+            $directory,
+            '$poster = end($argv); $image = imagecreatetruecolor(12, 12); $color = imagecolorallocate($image, 0, 255, 0); imagefill($image, 0, 0, $color); imagewebp($image, $poster); imagedestroy($image);',
+        );
+        $posterPath = $directory.'/episode.poster.webp';
+        $existingPoster = base64_decode('UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEAAUAmJaQAA3AA/v89WAAAAA==', true);
+        file_put_contents($posterPath, $existingPoster);
+
+        $error = (new EpisodePosterGenerator)->generate(
+            $binary,
+            $directory.'/episode.mp4',
+            $posterPath,
+            true,
+        );
+
+        self::assertNull($error);
+        self::assertTrue(WebpImageValidator::isValidFile($posterPath));
+        self::assertNotSame($existingPoster, file_get_contents($posterPath));
+    }
+
     protected function tearDown(): void
     {
         foreach ($this->temporaryDirectories as $directory) {

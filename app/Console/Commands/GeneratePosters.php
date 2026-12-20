@@ -11,12 +11,13 @@ use Illuminate\Console\Command;
 use Illuminate\Database\Eloquent\Collection;
 use LogicException;
 
-#[Signature('friends:generate-posters')]
-#[Description('Generate missing private posters for available episodes and movies')]
+#[Signature('friends:generate-posters {--force : Refresh existing posters where possible}')]
+#[Description('Generate or refresh private posters for available episodes and movies')]
 class GeneratePosters extends Command
 {
     public function handle(PrivatePosterManager $posterManager): int
     {
+        $force = (bool) $this->option('force');
         $counts = [
             'existing' => 0,
             'embedded' => 0,
@@ -27,14 +28,14 @@ class GeneratePosters extends Command
 
         Episode::query()
             ->where('is_available', true)
-            ->chunkById(100, function (Collection $episodes) use ($posterManager, &$counts): void {
+            ->chunkById(100, function (Collection $episodes) use ($posterManager, &$counts, $force): void {
                 foreach ($episodes as $episode) {
                     $result = $posterManager->ensure($episode->disk_path, [
                         'type' => 'episode',
                         'title' => $episode->title,
                         'season_number' => $episode->season_number,
                         'episode_number' => $episode->episode_number,
-                    ]);
+                    ], $force);
 
                     $this->recordResult($episode->filename, $result, $counts);
                 }
@@ -42,12 +43,12 @@ class GeneratePosters extends Command
 
         Movie::query()
             ->where('is_available', true)
-            ->chunkById(100, function (Collection $movies) use ($posterManager, &$counts): void {
+            ->chunkById(100, function (Collection $movies) use ($posterManager, &$counts, $force): void {
                 foreach ($movies as $movie) {
                     $result = $posterManager->ensure($movie->disk_path, [
                         'type' => 'movie',
                         'title' => $movie->title,
-                    ]);
+                    ], $force);
 
                     $this->recordResult($movie->filename, $result, $counts);
                 }
@@ -82,7 +83,7 @@ class GeneratePosters extends Command
         }
 
         if ($result['warning'] !== null) {
-            $this->components->warn("Generated a fallback poster for {$filename}: {$result['warning']}");
+            $this->components->warn("Poster note for {$filename}: {$result['warning']}");
         }
 
         if ($result['source'] === null) {

@@ -21,11 +21,11 @@ class PrivatePosterManager
      * @param  array{type: 'episode'|'movie', title: string, season_number?: int, episode_number?: int}  $details
      * @return array{path: string|null, source: 'existing'|'embedded'|'frame'|'branded'|null, error: string|null, warning: string|null}
      */
-    public function ensure(string $videoPath, array $details): array
+    public function ensure(string $videoPath, array $details, bool $force = false): array
     {
         $existingPath = $this->sidecars->find($videoPath);
 
-        if ($existingPath !== null) {
+        if ($existingPath !== null && ! $force) {
             return $this->result($existingPath, 'existing');
         }
 
@@ -44,9 +44,15 @@ class PrivatePosterManager
 
         $posterAbsolutePath = Storage::disk('local')->path($posterRelativePath);
         $errors = [];
+        $fallbackWarning = null;
 
         if ($videoAbsolutePath === null) {
+            if ($existingPath !== null) {
+                return $this->result($existingPath, 'existing');
+            }
+
             $errors[] = 'The private video file is missing or unreadable.';
+            $fallbackWarning = 'The private video file is missing or unreadable; a branded fallback poster was generated.';
             $embeddedCover = null;
         } else {
             try {
@@ -66,10 +72,12 @@ class PrivatePosterManager
             }
 
             if ($webpCover !== null) {
-                $existingPath = $this->sidecars->find($videoPath);
+                if (! $force) {
+                    $existingPath = $this->sidecars->find($videoPath);
 
-                if ($existingPath !== null) {
-                    return $this->result($existingPath, 'existing');
+                    if ($existingPath !== null) {
+                        return $this->result($existingPath, 'existing');
+                    }
                 }
 
                 if (Storage::disk('local')->put($posterRelativePath, $webpCover['contents'])) {
@@ -81,29 +89,52 @@ class PrivatePosterManager
         }
 
         if ($videoAbsolutePath !== null) {
-            $ffmpegBinary = $this->executableFinder->find('ffmpeg');
+            $configuredFfmpegBinary = config('services.ffmpeg_binary');
+            $hasConfiguredFfmpegBinary = \is_string($configuredFfmpegBinary) && trim($configuredFfmpegBinary) !== '';
+            $ffmpegBinary = $hasConfiguredFfmpegBinary
+                ? (is_file($configuredFfmpegBinary) && is_executable($configuredFfmpegBinary)
+                    ? $configuredFfmpegBinary
+                    : null)
+                : $this->executableFinder->find('ffmpeg');
+            $ffmpegUnavailableError = $hasConfiguredFfmpegBinary
+                ? 'The configured FFmpeg binary is missing or not executable.'
+                : 'FFmpeg is unavailable for frame-based poster generation.';
 
             if ($ffmpegBinary === null) {
-                $errors[] = 'FFmpeg is unavailable for frame-based poster generation.';
+                $errors[] = $ffmpegUnavailableError;
+
+                if ($existingPath !== null) {
+                    return $this->result($existingPath, 'existing');
+                }
+
+                $fallbackWarning = $ffmpegUnavailableError.' A branded fallback poster was generated.';
             } else {
-                $frameError = $this->frameGenerator->generate($ffmpegBinary, $videoAbsolutePath, $posterAbsolutePath);
+                $frameError = $this->frameGenerator->generate(
+                    $ffmpegBinary,
+                    $videoAbsolutePath,
+                    $posterAbsolutePath,
+                    $force,
+                );
 
                 if ($frameError === null && $this->sidecars->find($videoPath) !== null) {
                     return $this->result($posterRelativePath, 'frame');
                 }
 
-                $errors[] = $frameError ?? 'FFmpeg did not leave a valid private poster.';
+                $frameError ??= 'FFmpeg did not leave a valid private poster.';
+                $errors[] = $frameError;
+
+                if ($existingPath !== null) {
+                    return $this->result($existingPath, 'existing');
+                }
+
+                $fallbackWarning = $frameError.' A branded fallback poster was generated.';
             }
         }
 
         $brandedError = $this->artworkGenerator->generateBranded($posterAbsolutePath, $details);
 
         if ($brandedError === null && $this->sidecars->find($videoPath) !== null) {
-            $warning = $videoAbsolutePath === null
-                ? 'The private video file is missing or unreadable.'
-                : null;
-
-            return $this->result($posterRelativePath, 'branded', $warning);
+            return $this->result($posterRelativePath, 'branded', $fallbackWarning);
         }
 
         $errors[] = $brandedError ?? 'Branded poster generation did not leave a valid private poster.';
