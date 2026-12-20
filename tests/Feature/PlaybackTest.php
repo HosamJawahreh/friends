@@ -32,6 +32,7 @@ class PlaybackTest extends TestCase
             ->assertHeader('Accept-Ranges', 'bytes')
             ->assertHeader('Content-Range', 'bytes 2-5/10')
             ->assertHeader('Content-Length', '4')
+            ->assertHeader('X-Accel-Buffering', 'no')
             ->assertStreamedContent('2345');
     }
 

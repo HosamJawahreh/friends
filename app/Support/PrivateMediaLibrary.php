@@ -65,6 +65,7 @@ class PrivateMediaLibrary
             'Cache-Control' => 'private, no-store, max-age=0',
             'Content-Length' => (string) $length,
             'Content-Type' => 'video/mp4',
+            'X-Accel-Buffering' => 'no',
             'X-Content-Type-Options' => 'nosniff',
         ];
 
@@ -93,6 +94,11 @@ class PrivateMediaLibrary
 
                     echo $chunk;
                     $remaining -= strlen($chunk);
+
+                    if (ob_get_level() > 0) {
+                        ob_flush();
+                    }
+
                     flush();
 
                     if (connection_aborted()) {
