@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\File;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class PlayerController extends Controller
 {
@@ -84,7 +85,7 @@ class PlayerController extends Controller
         ])->setPrivate();
     }
 
-    public function stream(Request $request, Episode $episode, PrivateMediaLibrary $mediaLibrary): BinaryFileResponse
+    public function stream(Request $request, Episode $episode, PrivateMediaLibrary $mediaLibrary): StreamedResponse
     {
         abort_unless($episode->is_available && $episode->series?->is_available, 404);
 

@@ -159,7 +159,8 @@ class MovieTest extends TestCase
             ->assertStatus(206)
             ->assertHeader('Accept-Ranges', 'bytes')
             ->assertHeader('Content-Range', 'bytes 2-5/10')
-            ->assertHeader('Content-Length', '4');
+            ->assertHeader('Content-Length', '4')
+            ->assertStreamedContent('2345');
     }
 
     public function test_the_movie_player_uses_the_private_premium_controls(): void

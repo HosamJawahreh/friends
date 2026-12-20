@@ -32,7 +32,8 @@ class PlaybackTest extends TestCase
             ->assertHeader('Accept-Ranges', 'bytes')
             ->assertHeader('Content-Range', 'bytes 2-5/10')
             ->assertHeader('Content-Length', '4')
-            ->assertHeader('X-Accel-Buffering', 'no');
+            ->assertHeader('X-Accel-Buffering', 'no')
+            ->assertStreamedContent('2345');
     }
 
     public function test_invalid_video_ranges_return_416(): void
