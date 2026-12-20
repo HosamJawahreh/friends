@@ -907,6 +907,47 @@ if (moviePage && movieVideo) {
             movieLoading.hidden = false;
         }
     });
+
+    window.setTimeout(() => {
+        if (!movieLoading || movieLoading.hidden || movieVideo.readyState >= 2) {
+            return;
+        }
+
+        const source = movieVideo.currentSrc || movieVideo.querySelector('source')?.src;
+        if (!source) {
+            movieLoading.textContent = 'The movie source is missing.';
+            return;
+        }
+
+        fetch(source, {
+            method: 'GET',
+            headers: {
+                Range: 'bytes=0-65535',
+                Accept: 'video/mp4',
+            },
+            cache: 'no-store',
+            credentials: 'same-origin',
+            signal: AbortSignal.timeout ? AbortSignal.timeout(15000) : undefined,
+        }).then((response) => {
+            if (!response.ok && response.status !== 206) {
+                movieLoading.textContent = `Movie stream returned HTTP ${response.status}.`;
+                return;
+            }
+
+            const contentRange = response.headers.get('Content-Range');
+            const acceptRanges = response.headers.get('Accept-Ranges');
+            if (response.status === 206 && contentRange && acceptRanges === 'bytes') {
+                movieLoading.textContent = 'The MP4 stream is reachable. This browser may not support the movie codec.';
+                return;
+            }
+
+            movieLoading.textContent = 'The server did not return a valid MP4 byte range.';
+        }).catch((error) => {
+            movieLoading.textContent = error.name === 'TimeoutError'
+                ? 'The movie range request timed out on the server.'
+                : 'The movie stream could not be reached.';
+        });
+    }, 10000);
     movieVideo.addEventListener('timeupdate', () => {
         updateMovieTime();
         void saveMovieProgress();
