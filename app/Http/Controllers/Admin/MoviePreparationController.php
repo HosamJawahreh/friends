@@ -34,8 +34,10 @@ class MoviePreparationController extends Controller
                 ]);
             }
 
+            $published = $preparer->publish($movie, $absolutePath);
+
             return redirect()->route('admin.library.index')
-                ->with('status', $result['message']);
+                ->with('status', $published['message']);
         } catch (RuntimeException|ProcessFailedException $exception) {
             return redirect()->route('admin.library.index')
                 ->with('status', 'Movie preparation failed: '.$exception->getMessage());

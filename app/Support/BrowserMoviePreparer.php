@@ -2,6 +2,8 @@
 
 namespace App\Support;
 
+use App\Models\Movie;
+use Illuminate\Support\Str;
 use RuntimeException;
 use Symfony\Component\Process\Exception\ProcessFailedException;
 use Symfony\Component\Process\ExecutableFinder;
@@ -113,6 +115,103 @@ class BrowserMoviePreparer
             'video_codec' => $needsVideoConversion ? 'h264' : $videoCodec,
             'audio_codec' => $needsAudioConversion ? 'aac' : $audioCodec,
             'message' => 'The movie was converted and is ready for browser playback.',
+        ];
+    }
+
+    /**
+     * @return array{published: bool, path: string, url: string, token: string, message: string}
+     */
+    public function publish(Movie $movie, string $videoPath): array
+    {
+        $absolutePath = realpath($videoPath);
+
+        if ($absolutePath === false || ! is_file($absolutePath) || ! is_readable($absolutePath)) {
+            throw new RuntimeException('The private movie file is missing or unreadable.');
+        }
+
+        $sourceSize = filesize($absolutePath);
+
+        if ($sourceSize === false) {
+            throw new RuntimeException('The private movie size could not be read.');
+        }
+
+        if (
+            $movie->public_stream_token !== null
+            && $movie->public_stream_path !== null
+        ) {
+            $existingPath = public_path($movie->public_stream_path);
+
+            if (is_file($existingPath) && is_readable($existingPath) && filesize($existingPath) === $sourceSize) {
+                return [
+                    'published' => false,
+                    'path' => $movie->public_stream_path,
+                    'url' => asset($movie->public_stream_path),
+                    'token' => $movie->public_stream_token,
+                    'message' => 'The browser-stream copy is already published.',
+                ];
+            }
+        }
+
+        do {
+            $token = Str::random(64);
+        } while (Movie::query()->where('public_stream_token', $token)->exists());
+
+        $filename = basename($absolutePath);
+        $relativeDirectory = 'media/movies/'.$token;
+        $relativePath = $relativeDirectory.'/'.$filename;
+        $directory = public_path($relativeDirectory);
+        $destination = $directory.'/'.$filename;
+        $temporary = $directory.'/'.Str::random(32).'.uploading';
+
+        if (! is_dir($directory) && ! mkdir($directory, 0755, true) && ! is_dir($directory)) {
+            throw new RuntimeException('Unable to create the public browser-stream directory.');
+        }
+
+        $sourceHandle = fopen($absolutePath, 'rb');
+        $destinationHandle = fopen($temporary, 'xb');
+
+        if ($sourceHandle === false || $destinationHandle === false) {
+            if (is_resource($sourceHandle)) {
+                fclose($sourceHandle);
+            }
+
+            if (is_resource($destinationHandle)) {
+                fclose($destinationHandle);
+            }
+
+            throw new RuntimeException('Unable to open the private movie for browser publishing.');
+        }
+
+        try {
+            $copied = stream_copy_to_stream($sourceHandle, $destinationHandle);
+
+            if (! fflush($destinationHandle) || $copied !== $sourceSize) {
+                throw new RuntimeException('The browser-stream copy did not finish completely.');
+            }
+        } finally {
+            fclose($sourceHandle);
+            fclose($destinationHandle);
+        }
+
+        if (! chmod($temporary, 0644)) {
+            throw new RuntimeException('Unable to set browser-stream file permissions.');
+        }
+
+        if (! rename($temporary, $destination)) {
+            throw new RuntimeException('Unable to publish the browser-stream MP4.');
+        }
+
+        $movie->update([
+            'public_stream_token' => $token,
+            'public_stream_path' => $relativePath,
+        ]);
+
+        return [
+            'published' => true,
+            'path' => $relativePath,
+            'url' => asset($relativePath),
+            'token' => $token,
+            'message' => 'The browser-stream copy is published and ready.',
         ];
     }
 

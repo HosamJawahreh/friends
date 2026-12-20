@@ -4,9 +4,11 @@ namespace Tests\Feature\Admin;
 
 use App\Models\Movie;
 use App\Models\User;
+use App\Support\BrowserMoviePreparer;
 use App\Support\WebpImageValidator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\Process\ExecutableFinder;
 use Tests\TestCase;
@@ -81,6 +83,35 @@ class MovieUploadTest extends TestCase
             ->post(route('admin.library.movies.prepare', $movie))
             ->assertRedirect(route('admin.library.index'))
             ->assertSessionHas('status', 'The private movie file is missing.');
+    }
+
+    public function test_administrators_can_publish_a_random_browser_stream_mirror(): void
+    {
+        Storage::fake('local');
+        Storage::disk('local')->put('movies/private-movie.mp4', '0123456789');
+        $movie = Movie::query()->create([
+            'title' => 'Private Movie',
+            'description' => 'A browser-stream test.',
+            'filename' => 'private-movie.mp4',
+            'disk_path' => 'movies/private-movie.mp4',
+            'file_size_bytes' => 10,
+            'is_available' => true,
+        ]);
+
+        $absolutePath = Storage::disk('local')->path($movie->disk_path);
+        $result = app(BrowserMoviePreparer::class)->publish($movie, $absolutePath);
+
+        try {
+            self::assertTrue($result['published']);
+            self::assertSame(64, mb_strlen((string) $movie->public_stream_token));
+            self::assertSame($result['path'], $movie->public_stream_path);
+            self::assertFileExists(public_path($result['path']));
+            self::assertSame('0123456789', file_get_contents(public_path($result['path'])));
+        } finally {
+            if ($movie->public_stream_token !== null) {
+                File::deleteDirectory(public_path('media/movies/'.$movie->public_stream_token));
+            }
+        }
     }
 
     public function test_administrators_can_open_the_upload_manager_with_title_and_description_fields(): void
