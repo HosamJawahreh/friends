@@ -532,8 +532,8 @@ if (playerPage && video) {
     updateTimeAndSeek();
 }
 
-const moviePage = document.querySelector('[data-movie-player-page]');
-const movieVideo = document.querySelector('#movie-player');
+const moviePage = null;
+const movieVideo = null;
 
 if (moviePage && movieVideo) {
     const movieFrame = document.querySelector('#movie-video-frame');
