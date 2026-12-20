@@ -73,6 +73,7 @@ class CatalogController extends Controller
                         ->orWhere('filename', 'like', "%{$search}%");
                 });
             })
+            ->select(['id', 'season_number', 'episode_number', 'title'])
             ->with(['watchProgress' => fn ($query) => $query->where('user_id', $request->user()->id)])
             ->orderBy('episode_number')
             ->get();

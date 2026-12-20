@@ -212,7 +212,7 @@ class PlaybackTest extends TestCase
             ->assertSee('<span class="season-episode-number" aria-hidden="true">03</span>', false)
             ->assertSee('aria-current="page"', false)
             ->assertSee(route('episodes.poster', $currentEpisode), false)
-            ->assertSee(route('episodes.poster', $sameSeasonEpisode), false)
+            ->assertDontSee(route('episodes.poster', $sameSeasonEpisode), false)
             ->assertSee('aria-label="Season 5, Episode 1: Current episode"', false)
             ->assertSee('Current episode')
             ->assertSee('Another Season 5 episode')
@@ -224,7 +224,7 @@ class PlaybackTest extends TestCase
             ->assertSee(route('seasons.show', 4), false);
     }
 
-    public function test_season_episode_cards_show_private_posters_and_numbered_playback_links(): void
+    public function test_season_episode_cards_render_numbers_without_requesting_posters(): void
     {
         $episode = $this->episodeWithFile('episode content', null, 5, 1, 'Episode with a private poster');
 
@@ -233,11 +233,11 @@ class PlaybackTest extends TestCase
             ->assertOk()
             ->assertSee('class="season-episode-grid"', false)
             ->assertSee('class="season-episode-card"', false)
-            ->assertSee('class="season-episode-poster"', false)
-            ->assertSee('src="'.route('episodes.poster', $episode).'"', false)
             ->assertSee('<span class="season-episode-number" aria-hidden="true">01</span>', false)
             ->assertSee('aria-label="Season 5, Episode 1: Episode with a private poster"', false)
             ->assertSee('href="'.route('episodes.show', $episode).'"', false)
+            ->assertDontSee(route('episodes.poster', $episode), false)
+            ->assertDontSee('season-episode-poster', false)
             ->assertDontSee('season-episode-heading', false);
     }
 

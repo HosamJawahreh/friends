@@ -10,7 +10,6 @@
            href="{{ route('episodes.show', $episode) }}"
            aria-label="Season {{ $seasonNumber }}, Episode {{ $episode->episode_number }}: {{ $episode->title }}"
            @if ($isCurrentEpisode) aria-current="page" @endif>
-            <img class="season-episode-poster" src="{{ route('episodes.poster', $episode) }}" alt="" loading="lazy" decoding="async">
             <span class="season-episode-number" aria-hidden="true">{{ str_pad((string) $episode->episode_number, 2, '0', STR_PAD_LEFT) }}</span>
             @if ($percent > 0 && $progress?->completed_at === null)
                 <span class="progress-track" aria-hidden="true"><span style="width: {{ $percent }}%"></span></span>
