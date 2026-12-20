@@ -891,27 +891,6 @@ if (moviePage && movieVideo) {
             movieLoading.hidden = false;
         }
     });
-    window.setTimeout(() => {
-        if (movieLoading && !movieLoading.hidden && movieVideo.readyState < 2) {
-            const source = movieVideo.currentSrc || movieVideo.querySelector('source')?.src;
-            if (source) {
-                fetch(source, {
-                    method: 'GET',
-                    headers: { Range: 'bytes=0-0', Accept: 'video/mp4' },
-                    cache: 'no-store',
-                    credentials: 'same-origin',
-                }).then((response) => {
-                    if (!response.ok && response.status !== 206) {
-                        movieLoading.textContent = `Movie stream returned HTTP ${response.status}.`;
-                    } else if (movieVideo.readyState < 2) {
-                        movieLoading.textContent = 'The file is reachable. The MP4 codec or browser may require another format.';
-                    }
-                }).catch(() => {
-                    movieLoading.textContent = 'The movie stream could not be reached. Check your connection.';
-                });
-            }
-        }
-    }, 12000);
     movieVideo.addEventListener('error', () => {
         if (movieLoading) {
             const code = movieVideo.error?.code;
