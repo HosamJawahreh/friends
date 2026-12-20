@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Episode;
 use App\Support\EpisodeFilename;
-use App\Support\PrivatePosterManager;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -69,10 +68,8 @@ class EpisodeUploadController extends Controller
         ]);
     }
 
-    public function store(
-        Request $request,
-        PrivatePosterManager $posterManager,
-    ): JsonResponse {
+    public function store(Request $request): JsonResponse
+    {
         $data = $request->validate([
             'episode' => [
                 'required',
@@ -181,19 +178,6 @@ class EpisodeUploadController extends Controller
             ],
         );
 
-        $poster = $posterManager->ensure($storedPath);
-        $posterWarning = $poster['path'] === null
-            ? 'The episode was uploaded, but no usable cover could be extracted or generated. Check the MP4 cover art and FFmpeg availability.'
-            : null;
-
-        if ($poster['error'] !== null) {
-            Log::warning('Episode cover could not be prepared after upload.', [
-                'episode_id' => $episode->id,
-                'filename' => $filename,
-                'error' => $poster['error'],
-            ]);
-        }
-
         return response()->json([
             'message' => 'Episode uploaded.',
             'episode' => [
@@ -201,8 +185,6 @@ class EpisodeUploadController extends Controller
                 'number' => $metadata['episode'],
                 'title' => $metadata['title'],
             ],
-            'cover_ready' => $posterWarning === null,
-            'warning' => $posterWarning,
         ], 201);
     }
 }

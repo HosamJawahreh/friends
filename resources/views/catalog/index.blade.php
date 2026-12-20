@@ -42,9 +42,7 @@
                     $duration = (float) ($progress->duration_seconds ?? 0);
                     $percent = $duration > 0 ? min(100, (int) round($progress->position_seconds / $duration * 100)) : 0;
                     $continueUrl = $isMovie ? route('movies.show', $media) : route('episodes.show', $media);
-                    $posterUrl = $isMovie
-                        ? ($media->poster_path ? route('movies.poster', $media) : asset('images/thumbnails/coffee.webp'))
-                        : route('episodes.poster', $media);
+                    $posterUrl = $isMovie ? route('movies.poster', $media) : route('episodes.poster', $media);
                 @endphp
                 <div class="episode-grid continue-grid">
                     <a class="episode-card continue-card" href="{{ $continueUrl }}">

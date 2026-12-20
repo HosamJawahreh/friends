@@ -24,7 +24,7 @@
                    playsinline
                    controls
                    preload="metadata"
-                   @if ($movie->poster_path) poster="{{ route('movies.poster', $movie) }}" @endif>
+                   poster="{{ route('movies.poster', $movie) }}">
                 <source src="{{ route('movies.stream', $movie) }}" type="video/mp4">
                 Your browser does not support HTML video.
             </video>

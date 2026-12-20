@@ -170,9 +170,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .movie-card-art { position: relative; display: block; aspect-ratio: 16 / 9; overflow: hidden; background: radial-gradient(ellipse at 70% 20%, rgba(105,60,37,.55), transparent 55%), linear-gradient(135deg, #30251f, #101010); }
 .movie-card-art > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform .35s ease; }
 .movie-card:hover .movie-card-art > img { transform: scale(1.035); }
-.movie-poster-fallback { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; gap: 8px; padding: 16px; background: linear-gradient(0deg, rgba(0,0,0,.78), transparent 78%); }
-.movie-poster-fallback > span { color: var(--orange-light); font-size: 7px; letter-spacing: .2em; }
-.movie-poster-fallback strong { font-family: Georgia, serif; font-size: clamp(16px, 1.8vw, 24px); font-weight: 400; }
 .movie-card-play { position: absolute; top: 50%; left: 50%; display: flex; flex-direction: column; align-items: center; gap: 6px; color: #fff; font-size: 20px; opacity: 0; text-shadow: 0 2px 8px #000; transform: translate(-50%,-42%); transition: opacity .2s ease, transform .2s ease; }
 .movie-card:hover .movie-card-play, .movie-card:focus-visible .movie-card-play { opacity: 1; transform: translate(-50%,-50%); }
 .movie-card-play small { font-size: 7px; letter-spacing: .16em; }
@@ -534,8 +531,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
     .movie-card-meta { padding: 10px; }
     .movie-card-meta strong { font-size: 10px; }
     .movie-card-description { font-size: 8px; }
-    .movie-poster-fallback { gap: 5px; padding: 10px; }
-    .movie-poster-fallback strong { font-size: 15px; }
     .movie-watch-page { padding-top: 15px; }
     .movie-watch-heading { margin: 16px 0 18px; }
     .movie-watch-heading h1 { font-size: clamp(30px, 8vw, 38px); }

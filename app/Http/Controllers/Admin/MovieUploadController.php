@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Movie;
-use App\Support\PrivatePosterManager;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -23,10 +22,8 @@ class MovieUploadController extends Controller
         ]);
     }
 
-    public function store(
-        Request $request,
-        PrivatePosterManager $posterManager,
-    ): JsonResponse {
+    public function store(Request $request): JsonResponse
+    {
         $data = $request->validate([
             'title' => ['required', 'string', 'max:255'],
             'description' => ['required', 'string', 'max:2000'],
@@ -68,18 +65,8 @@ class MovieUploadController extends Controller
             ], 500);
         }
 
-        $poster = $posterManager->ensure($storedPath);
-        $posterPath = $poster['path'];
-        $posterWarning = $posterPath === null
-            ? 'The movie was uploaded, but no usable cover could be extracted or generated. Check the MP4 cover art and FFmpeg availability.'
-            : null;
-
-        if ($poster['error'] !== null) {
-            Log::warning('Movie cover could not be prepared after upload.', [
-                'filename' => $filename,
-                'error' => $poster['error'],
-            ]);
-        }
+        $videoPath = pathinfo($storedPath);
+        $posterPath = $videoPath['dirname'].'/'.$videoPath['filename'].'.poster.webp';
 
         $movie = Movie::query()->create([
             'title' => trim($data['title']),
@@ -97,8 +84,6 @@ class MovieUploadController extends Controller
                 'id' => $movie->id,
                 'title' => $movie->title,
             ],
-            'poster_ready' => $posterWarning === null,
-            'warning' => $posterWarning,
         ], 201);
     }
 }

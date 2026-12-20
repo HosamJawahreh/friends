@@ -23,11 +23,11 @@ This project uses Laravel 13. Confirm that your DirectAdmin PHP selector support
 8. Run `php artisan friends:discover-episodes` to index MP4 files whose names contain a season/episode tag, such as `Friends.S05E01.720p.NF.WEB-DL.mp4`.
 
 The scanner creates no episode rows unless matching MP4s exist. It marks removed files unavailable and skips ambiguous duplicate files for the same season and episode; resolve duplicates and run it again.
-Episode covers reuse same-basename private `.poster.webp`, `.poster.jpg`, `.poster.jpeg`, or `.poster.png` sidecars. When no sidecar exists, the scanner extracts embedded JPEG/PNG MP4 cover art; FFmpeg frame generation is the fallback.
+Episode covers use only same-basename private `.poster.webp` sidecars. When a sidecar is missing, the season artwork is shown; discovery does not inspect MP4 cover metadata or generate thumbnails.
 
 Administrators can create accounts, assign administrator access, edit account names/emails, and remove other accounts from the **Accounts** page. The last administrator cannot be demoted or deleted. New passwords must be at least 12 characters.
 
-Administrators can upload MP4 movies from **Movies → Add movies**. Each movie requires an explicit title and description; embedded JPEG/PNG cover art is used before FFmpeg frame generation is attempted. Movie files and covers stay in private storage; the application does not seed sample movies.
+Administrators can upload MP4 movies from **Movies → Add movies**. Each movie requires an explicit title and description; only existing same-basename `.poster.webp` files are used as covers. Movie files and covers stay in private storage; the application does not seed sample movies.
 
 ## Visual assets
 

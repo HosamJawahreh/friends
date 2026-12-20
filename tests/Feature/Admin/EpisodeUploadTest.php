@@ -4,11 +4,9 @@ namespace Tests\Feature\Admin;
 
 use App\Models\Episode;
 use App\Models\User;
-use App\Support\EpisodePosterGenerator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
-use Symfony\Component\Process\ExecutableFinder;
 use Tests\TestCase;
 
 class EpisodeUploadTest extends TestCase
@@ -67,27 +65,10 @@ class EpisodeUploadTest extends TestCase
         $this->assertDatabaseCount('episodes', 1);
     }
 
-    public function test_administrators_can_upload_a_real_episode_to_private_storage(): void
+    public function test_administrators_can_upload_an_episode_without_generating_a_cover(): void
     {
         Storage::fake('local');
         $admin = User::factory()->create(['is_admin' => true]);
-        $this->mock(ExecutableFinder::class)
-            ->shouldReceive('find')
-            ->once()
-            ->with('ffmpeg')
-            ->andReturn('/fake/ffmpeg');
-        $this->mock(EpisodePosterGenerator::class)
-            ->shouldReceive('generate')
-            ->once()
-            ->andReturnUsing(static function (string $binary, string $videoPath, string $posterPath): ?string {
-                if ($binary !== '/fake/ffmpeg' || ! is_file($videoPath)) {
-                    return 'The upload was not available to the cover generator.';
-                }
-
-                file_put_contents($posterPath, 'generated cover');
-
-                return null;
-            });
 
         $this->actingAs($admin)
             ->post(route('admin.episodes.uploads.store'), [
@@ -98,8 +79,7 @@ class EpisodeUploadTest extends TestCase
             ->assertCreated()
             ->assertJsonPath('episode.season', 5)
             ->assertJsonPath('episode.number', 2)
-            ->assertJsonPath('cover_ready', true)
-            ->assertJsonPath('warning', null);
+            ->assertJsonPath('episode.title', 'Episode 2');
 
         $this->assertDatabaseHas('episodes', [
             'season_number' => 5,
@@ -108,10 +88,8 @@ class EpisodeUploadTest extends TestCase
             'disk_path' => 'friends/Season 05/Friends.S05E02.720p.NF.WEB-DL.mp4',
             'is_available' => true,
         ]);
-        Storage::disk('local')->assertExists([
-            'friends/Season 05/Friends.S05E02.720p.NF.WEB-DL.mp4',
-            'friends/Season 05/Friends.S05E02.720p.NF.WEB-DL.poster.webp',
-        ]);
+        Storage::disk('local')->assertExists('friends/Season 05/Friends.S05E02.720p.NF.WEB-DL.mp4');
+        self::assertFalse(Storage::disk('local')->exists('friends/Season 05/Friends.S05E02.720p.NF.WEB-DL.poster.webp'));
     }
 
     public function test_uploads_reject_non_mp4_content_with_a_clear_validation_error(): void

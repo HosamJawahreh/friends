@@ -5,31 +5,32 @@ namespace Tests\Feature;
 use App\Models\Episode;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
-use Symfony\Component\Process\ExecutableFinder;
 use Tests\TestCase;
 
 class DiscoverEpisodesTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_episode_discovery_extracts_embedded_png_cover_art_without_ffmpeg(): void
+    public function test_discovery_indexes_mp4_files_without_extracting_or_generating_covers(): void
     {
         Storage::fake('local');
-        $videoPath = 'friends/Season 05/Friends.S05E01.720p.NF.WEB-DL.mp4';
-        $posterPath = 'friends/Season 05/Friends.S05E01.720p.NF.WEB-DL.poster.png';
-        $cover = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l0cAAAAASUVORK5CYII=', true);
-        Storage::disk('local')->put($videoPath, $this->mp4WithCover($cover));
-        $this->mock(ExecutableFinder::class)->shouldNotReceive('find');
+        $embeddedCover = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l0cAAAAASUVORK5CYII=', true);
+        $existingCover = 'existing webp cover';
+        $firstVideoPath = 'friends/Season 05/Friends.S05E01.720p.NF.WEB-DL.mp4';
+        $firstPosterPath = 'friends/Season 05/Friends.S05E01.720p.NF.WEB-DL.poster.webp';
+        $secondVideoPath = 'friends/Season 05/Friends.S05E02.720p.NF.WEB-DL.mp4';
+        $secondPosterPath = 'friends/Season 05/Friends.S05E02.720p.NF.WEB-DL.poster.webp';
+        Storage::disk('local')->put($firstVideoPath, 'video without cover metadata');
+        Storage::disk('local')->put($firstPosterPath, $existingCover);
+        Storage::disk('local')->put($secondVideoPath, $this->mp4WithCover($embeddedCover));
 
         $this->artisan('friends:discover-episodes')
-            ->expectsOutputToContain('extracted 1 embedded cover(s)')
+            ->expectsOutputToContain('Indexed 2 actual episode file(s).')
             ->assertExitCode(0);
 
-        $episode = Episode::query()->sole();
-        self::assertSame('Friends.S05E01.720p.NF.WEB-DL.mp4', $episode->filename);
-        self::assertTrue($episode->is_available);
-        Storage::disk('local')->assertExists($posterPath);
-        self::assertSame($cover, Storage::disk('local')->get($posterPath));
+        self::assertSame(2, Episode::query()->count());
+        self::assertSame($existingCover, Storage::disk('local')->get($firstPosterPath));
+        self::assertFalse(Storage::disk('local')->exists($secondPosterPath));
     }
 
     private function mp4WithCover(string $cover): string

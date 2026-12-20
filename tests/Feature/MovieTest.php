@@ -172,6 +172,43 @@ class MovieTest extends TestCase
             ->assertRedirect(route('login'));
     }
 
+    public function test_movie_poster_serves_an_existing_private_webp_sidecar(): void
+    {
+        Storage::fake('local');
+        $posterPath = 'movies/A.Family.Favorite.poster.webp';
+        Storage::disk('local')->put(
+            $posterPath,
+            base64_decode('UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEAAUAmJaQAA3AA/v89WAAAAA==', true),
+        );
+        $movie = $this->createMovie('A Family Favorite', 'A.Family.Favorite.mp4');
+        $movie->update(['poster_path' => $posterPath]);
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('movies.poster', $movie))
+            ->assertOk()
+            ->assertHeader('Content-Type', 'image/webp')
+            ->assertHeader('Cache-Control', 'no-store, private')
+            ->assertHeader('X-Content-Type-Options', 'nosniff');
+    }
+
+    public function test_movie_poster_falls_back_when_the_webp_sidecar_is_missing(): void
+    {
+        Storage::fake('local');
+        $movie = $this->createMovie('A Family Favorite', 'A.Family.Favorite.mp4');
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('movies.poster', $movie))
+            ->assertRedirect(asset('images/backgrounds/player-poster.webp'));
+    }
+
+    public function test_movie_poster_requires_an_authenticated_session(): void
+    {
+        $movie = $this->createMovie('A Family Favorite', 'A.Family.Favorite.mp4');
+
+        $this->get(route('movies.poster', $movie))
+            ->assertRedirect(route('login'));
+    }
+
     public function test_unavailable_movies_return_not_found(): void
     {
         $movie = $this->createMovie('Unavailable Movie', 'Unavailable.Movie.mp4', false);

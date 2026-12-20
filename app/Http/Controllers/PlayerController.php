@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Models\Episode;
 use App\Support\PrivateMediaLibrary;
-use App\Support\PrivatePosterSidecar;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\File;
@@ -51,18 +50,18 @@ class PlayerController extends Controller
         ]);
     }
 
-    public function poster(
-        Episode $episode,
-        PrivateMediaLibrary $mediaLibrary,
-        PrivatePosterSidecar $posterSidecar,
-    ): BinaryFileResponse|RedirectResponse {
+    public function poster(Episode $episode, PrivateMediaLibrary $mediaLibrary): BinaryFileResponse|RedirectResponse
+    {
         abort_unless($episode->is_available, 404);
 
-        $posterRelativePath = $posterSidecar->find($episode->disk_path);
-        $posterPath = $posterRelativePath === null ? null : $mediaLibrary->path($posterRelativePath);
+        $videoPath = pathinfo($episode->disk_path);
+        $posterRelativePath = $videoPath['dirname'].'/'.$videoPath['filename'].'.poster.webp';
+        $posterPath = $mediaLibrary->path($posterRelativePath);
 
         if ($posterPath === null || ! is_file($posterPath) || ! is_readable($posterPath)) {
-            return redirect(asset('images/backgrounds/player-poster.webp'));
+            $season = str_pad((string) $episode->season_number, 2, '0', STR_PAD_LEFT);
+
+            return redirect(asset('images/seasons/season-'.$season.'.jpg'));
         }
 
         return response()->file($posterPath, [

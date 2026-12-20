@@ -9,14 +9,7 @@
 
 <a class="movie-card" href="{{ route('movies.show', $movie) }}" aria-label="{{ $canResume ? 'Resume' : 'Play' }} {{ $movie->title }}">
     <span class="movie-card-art">
-        @if ($movie->poster_path)
-            <img src="{{ route('movies.poster', $movie) }}" alt="" loading="lazy">
-        @else
-            <span class="movie-poster-fallback" aria-hidden="true">
-                <span>YOUR MOVIE NIGHT</span>
-                <strong>{{ $movie->title }}</strong>
-            </span>
-        @endif
+        <img src="{{ route('movies.poster', $movie) }}" alt="" loading="lazy">
         <span class="movie-card-play" aria-hidden="true">▶ <small>{{ $canResume ? 'RESUME' : 'PLAY' }}</small></span>
     </span>
     <span class="movie-card-meta">

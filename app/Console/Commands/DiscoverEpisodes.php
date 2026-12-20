@@ -4,7 +4,6 @@ namespace App\Console\Commands;
 
 use App\Models\Episode;
 use App\Support\EpisodeFilename;
-use App\Support\PrivatePosterManager;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Storage;
 
@@ -12,9 +11,9 @@ class DiscoverEpisodes extends Command
 {
     protected $signature = 'friends:discover-episodes';
 
-    protected $description = 'Index actual MP4 files and prepare private episode covers';
+    protected $description = 'Index actual MP4 episode files';
 
-    public function handle(PrivatePosterManager $posterManager): int
+    public function handle(): int
     {
         $disk = Storage::disk('local');
 
@@ -60,10 +59,6 @@ class DiscoverEpisodes extends Command
 
         Episode::query()->update(['is_available' => false]);
         $indexed = 0;
-        $existingPosters = 0;
-        $embeddedPosters = 0;
-        $generatedPosters = 0;
-        $posterFailures = 0;
 
         foreach ($matches as $entries) {
             if (count($entries) > 1) {
@@ -92,19 +87,6 @@ class DiscoverEpisodes extends Command
                 ],
             );
 
-            $poster = $posterManager->ensure($entry['disk_path']);
-
-            if ($poster['path'] === null) {
-                $this->components->warn("Could not prepare a cover for {$entry['filename']}: {$poster['error']}");
-                $posterFailures++;
-            } elseif ($poster['source'] === 'existing') {
-                $existingPosters++;
-            } elseif ($poster['source'] === 'embedded') {
-                $embeddedPosters++;
-            } elseif ($poster['source'] === 'generated') {
-                $generatedPosters++;
-            }
-
             $indexed++;
         }
 
@@ -114,16 +96,7 @@ class DiscoverEpisodes extends Command
             return self::SUCCESS;
         }
 
-        $this->components->info(
-            "Indexed {$indexed} actual episode file(s), reused {$existingPosters} existing cover(s), ".
-            "extracted {$embeddedPosters} embedded cover(s), and generated {$generatedPosters} cover(s).",
-        );
-
-        if ($posterFailures > 0) {
-            $this->components->error("Failed to prepare {$posterFailures} episode cover(s). Check the reported errors.");
-
-            return self::FAILURE;
-        }
+        $this->components->info("Indexed {$indexed} actual episode file(s).");
 
         return self::SUCCESS;
     }

@@ -8,7 +8,7 @@
             <div>
                 <div class="eyebrow"><span class="eyebrow-dot"></span> PRIVATE LIBRARY · ADMIN</div>
                 <h1>Movie <em>library.</em></h1>
-                <p>Give every movie a title and description, then upload its MP4. Embedded cover art is used when available; FFmpeg generates a fallback cover otherwise.</p>
+                <p>Give every movie a title and description, then upload its MP4. Existing same-basename .poster.webp files are used as covers; covers are never generated automatically.</p>
             </div>
             <a class="button button-secondary" href="{{ route('movies.index') }}">View movies <span aria-hidden="true">→</span></a>
         </div>
@@ -34,11 +34,7 @@
                     @foreach ($movies as $movie)
                         <li class="movie-upload-row">
                             <span class="movie-upload-art">
-                                @if ($movie->poster_path)
-                                    <img src="{{ route('movies.poster', $movie) }}" alt="" loading="lazy">
-                                @else
-                                    <span aria-hidden="true">▶</span>
-                                @endif
+                                <img src="{{ route('movies.poster', $movie) }}" alt="" loading="lazy">
                             </span>
                             <span class="movie-upload-copy">
                                 <strong>{{ $movie->title }}</strong>

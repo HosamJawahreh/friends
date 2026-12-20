@@ -71,7 +71,7 @@ class PlaybackTest extends TestCase
             ->assertHeader('X-Content-Type-Options', 'nosniff');
     }
 
-    public function test_embedded_png_cover_sidecars_are_served_as_private_png_images(): void
+    public function test_episode_poster_route_uses_only_existing_webp_sidecars(): void
     {
         $episode = $this->episodeWithFile('0123456789');
         $posterPath = 'friends/Season 01/Friends.S01E01.sample.poster.png';
@@ -80,10 +80,7 @@ class PlaybackTest extends TestCase
 
         $this->actingAs(User::factory()->create())
             ->get(route('episodes.poster', $episode))
-            ->assertOk()
-            ->assertHeader('Content-Type', 'image/png')
-            ->assertHeader('Cache-Control', 'no-store, private')
-            ->assertHeader('X-Content-Type-Options', 'nosniff');
+            ->assertRedirect(asset('images/seasons/season-01.jpg'));
     }
 
     public function test_episode_posters_require_an_authenticated_session(): void
@@ -94,13 +91,13 @@ class PlaybackTest extends TestCase
             ->assertRedirect(route('login'));
     }
 
-    public function test_missing_episode_posters_fall_back_to_landscape_artwork(): void
+    public function test_missing_episode_posters_fall_back_to_the_season_artwork(): void
     {
         $episode = $this->episodeWithFile('0123456789');
 
         $this->actingAs(User::factory()->create())
             ->get(route('episodes.poster', $episode))
-            ->assertRedirect(asset('images/backgrounds/player-poster.webp'));
+            ->assertRedirect(asset('images/seasons/season-01.jpg'));
     }
 
     public function test_unavailable_episode_posters_return_not_found(): void

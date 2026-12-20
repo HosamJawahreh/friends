@@ -54,7 +54,7 @@
                         <p>Try a different title or filename.</p>
                     @else
                         <h3>This season is waiting for its episodes.</h3>
-                        <p>Place your MP4 files in <b>storage/app/private/friends/Season {{ $seasonLabel }}</b>, then run discovery to index them. Embedded or sidecar covers are reused; FFmpeg is only needed for generated fallback covers.</p>
+                        <p>Place MP4 files and any same-basename <b>.poster.webp</b> covers in <b>storage/app/private/friends/Season {{ $seasonLabel }}</b>, then run discovery to index them. Covers are not extracted or generated.</p>
                         <code>php artisan friends:discover-episodes</code>
                     @endif
                 </div>
