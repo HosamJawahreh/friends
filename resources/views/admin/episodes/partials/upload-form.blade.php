@@ -16,10 +16,10 @@
             <h2>{{ $isMovieUpload ? 'Add movies' : (isset($season) && $season ? 'Add episode files' : 'Upload across seasons') }}</h2>
             <p class="admin-panel-copy">
                 {{ $isMovieUpload
-                    ? 'Add a title and description for each movie, then upload its MP4. Existing same-basename .poster.webp files are used; covers are not generated.'
+                    ? 'Add a title and description for each movie, then upload its MP4. Existing .poster.webp artwork is kept; missing posters are generated automatically.'
                     : (isset($season) && $season
-                        ? sprintf('Choose Season %02d MP4 files. Each filename must include its S%02dE## episode code. Existing .poster.webp covers are displayed; no cover is generated.', $season, $season)
-                        : 'Season and episode numbers are detected from each filename, such as Friends.S05E01.720p.NF.WEB-DL.mp4. Existing .poster.webp covers are displayed; no cover is generated.') }}
+                        ? sprintf('Choose Season %02d MP4 files. Each filename must include its S%02dE## episode code. Existing .poster.webp artwork is kept; missing posters are generated automatically.', $season, $season)
+                        : 'Season and episode numbers are detected from filenames such as Friends.S05E01.720p.NF.WEB-DL.mp4. Existing .poster.webp artwork is kept; missing posters are generated automatically.') }}
             </p>
         </div>
         <span class="upload-size-badge">{{ $isMovieUpload ? 'UP TO 2 GB / MOVIE' : 'UP TO 500 MB / FILE' }}</span>

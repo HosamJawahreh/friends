@@ -1,0 +1,62 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Episode;
+use App\Models\Movie;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
+use Symfony\Component\Process\ExecutableFinder;
+use Tests\TestCase;
+
+class GeneratePostersTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_existing_available_episodes_and_movies_receive_branded_posters(): void
+    {
+        Storage::fake('local');
+        $episodePath = 'friends/Season 05/Friends.S05E01.mp4';
+        $moviePath = 'movies/Private.Movie.mp4';
+        Storage::disk('local')->put($episodePath, 'video without cover metadata');
+        Storage::disk('local')->put($moviePath, 'video without cover metadata');
+        Episode::query()->create([
+            'season_number' => 5,
+            'episode_number' => 1,
+            'title' => 'The One with the Test',
+            'filename' => basename($episodePath),
+            'disk_path' => $episodePath,
+            'is_available' => true,
+        ]);
+        Movie::query()->create([
+            'title' => 'Private Movie',
+            'description' => 'A private movie for the poster backfill test.',
+            'filename' => basename($moviePath),
+            'disk_path' => $moviePath,
+            'poster_path' => 'movies/Private.Movie.poster.webp',
+            'file_size_bytes' => 10,
+            'is_available' => true,
+        ]);
+        $this->mock(ExecutableFinder::class)
+            ->shouldReceive('find')
+            ->twice()
+            ->with('ffmpeg')
+            ->andReturn(null);
+
+        $this->artisan('friends:generate-posters')
+            ->expectsOutputToContain(
+                'Generated 2 new poster(s) (0 embedded, 0 video frame, 2 branded); reused 0 existing poster(s).',
+            )
+            ->assertExitCode(0);
+
+        $posterPaths = [
+            'friends/Season 05/Friends.S05E01.poster.webp',
+            'movies/Private.Movie.poster.webp',
+        ];
+
+        foreach ($posterPaths as $posterPath) {
+            $poster = Storage::disk('local')->get($posterPath);
+            self::assertSame('image/webp', (new \finfo(FILEINFO_MIME_TYPE))->buffer($poster));
+        }
+    }
+}

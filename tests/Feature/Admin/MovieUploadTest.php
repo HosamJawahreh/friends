@@ -7,6 +7,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Symfony\Component\Process\ExecutableFinder;
 use Tests\TestCase;
 
 class MovieUploadTest extends TestCase
@@ -55,10 +56,15 @@ class MovieUploadTest extends TestCase
             ->assertSee('Add Movies');
     }
 
-    public function test_administrators_can_upload_movies_without_generating_a_cover(): void
+    public function test_administrators_get_a_branded_poster_when_ffmpeg_is_unavailable(): void
     {
         Storage::fake('local');
         $admin = User::factory()->create(['is_admin' => true]);
+        $this->mock(ExecutableFinder::class)
+            ->shouldReceive('find')
+            ->once()
+            ->with('ffmpeg')
+            ->andReturn(null);
 
         $this->actingAs($admin)
             ->post(route('admin.movies.store'), [
@@ -69,7 +75,10 @@ class MovieUploadTest extends TestCase
                     ->size(500_000),
             ], ['Accept' => 'application/json'])
             ->assertCreated()
-            ->assertJsonPath('movie.title', 'The Matrix');
+            ->assertJsonPath('movie.title', 'The Matrix')
+            ->assertJsonPath('poster_ready', true)
+            ->assertJsonPath('poster_source', 'branded')
+            ->assertJsonPath('warning', null);
 
         $movie = Movie::query()->sole();
         $this->assertModelExists($movie);
@@ -81,7 +90,8 @@ class MovieUploadTest extends TestCase
             pathinfo($movie->disk_path, PATHINFO_DIRNAME).'/'.pathinfo($movie->disk_path, PATHINFO_FILENAME).'.poster.webp',
             $movie->poster_path,
         );
-        self::assertFalse(Storage::disk('local')->exists($movie->poster_path));
+        $poster = Storage::disk('local')->get($movie->poster_path);
+        self::assertSame('image/webp', (new \finfo(FILEINFO_MIME_TYPE))->buffer($poster));
 
         $this->actingAs($admin)
             ->get(route('admin.movies.index'))

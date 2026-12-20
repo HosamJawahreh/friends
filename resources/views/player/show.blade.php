@@ -95,21 +95,6 @@
                     <h1>{{ $episode->title }}</h1>
                     <p>Season {{ $episode->season_number }} <span>·</span> Episode {{ $episode->episode_number }}</p>
                 </div>
-                <section class="player-season-episodes" aria-labelledby="player-season-heading">
-                    <div class="player-season-heading">
-                        <div>
-                            <div class="eyebrow">YOUR PRIVATE LIBRARY</div>
-                            <h2 id="player-season-heading">Season {{ $playerSeasonLabel }} episodes</h2>
-                            <p>{{ $seasonEpisodes->count() }} {{ $seasonEpisodes->count() === 1 ? 'episode' : 'episodes' }} available</p>
-                        </div>
-                        <a class="player-season-view-all" href="{{ route('seasons.show', $episode->season_number) }}">View season <span aria-hidden="true">→</span></a>
-                    </div>
-                    @include('catalog.partials.season-episode-grid', [
-                        'episodes' => $seasonEpisodes,
-                        'seasonNumber' => $episode->season_number,
-                        'currentEpisodeId' => $episode->id,
-                    ])
-                </section>
             </section>
             <aside class="up-next-panel">
                 <div class="eyebrow">YOUR LITTLE WATCH PARTY</div>
@@ -135,5 +120,20 @@
                 @endif
             </aside>
         </div>
+        <section class="player-season-episodes" aria-labelledby="player-season-heading">
+            <div class="player-season-heading">
+                <div>
+                    <div class="eyebrow">YOUR PRIVATE LIBRARY</div>
+                    <h2 id="player-season-heading">Season {{ $playerSeasonLabel }} episodes</h2>
+                    <p>{{ $seasonEpisodes->count() }} {{ $seasonEpisodes->count() === 1 ? 'episode' : 'episodes' }} available</p>
+                </div>
+                <a class="player-season-view-all" href="{{ route('seasons.show', $episode->season_number) }}">View season <span aria-hidden="true">→</span></a>
+            </div>
+            @include('catalog.partials.season-episode-grid', [
+                'episodes' => $seasonEpisodes,
+                'seasonNumber' => $episode->season_number,
+                'currentEpisodeId' => $episode->id,
+            ])
+        </section>
     </div>
 @endsection

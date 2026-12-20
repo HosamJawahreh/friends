@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Models\Episode;
 use App\Support\EpisodeFilename;
+use App\Support\PrivatePosterManager;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Storage;
 
@@ -11,9 +12,9 @@ class DiscoverEpisodes extends Command
 {
     protected $signature = 'friends:discover-episodes';
 
-    protected $description = 'Index actual MP4 episode files';
+    protected $description = 'Index actual MP4 episode files and generate missing posters';
 
-    public function handle(): int
+    public function handle(PrivatePosterManager $posterManager): int
     {
         $disk = Storage::disk('local');
 
@@ -59,6 +60,13 @@ class DiscoverEpisodes extends Command
 
         Episode::query()->update(['is_available' => false]);
         $indexed = 0;
+        $posterCounts = [
+            'existing' => 0,
+            'embedded' => 0,
+            'frame' => 0,
+            'branded' => 0,
+            'failed' => 0,
+        ];
 
         foreach ($matches as $entries) {
             if (count($entries) > 1) {
@@ -87,6 +95,20 @@ class DiscoverEpisodes extends Command
                 ],
             );
 
+            $poster = $posterManager->ensure($entry['disk_path'], [
+                'type' => 'episode',
+                'title' => $metadata['title'],
+                'season_number' => $metadata['season'],
+                'episode_number' => $metadata['episode'],
+            ]);
+
+            if ($poster['error'] !== null) {
+                $this->components->error("Could not generate a poster for {$entry['filename']}: {$poster['error']}");
+                $posterCounts['failed']++;
+            } elseif ($poster['source'] !== null && isset($posterCounts[$poster['source']])) {
+                $posterCounts[$poster['source']]++;
+            }
+
             $indexed++;
         }
 
@@ -96,7 +118,18 @@ class DiscoverEpisodes extends Command
             return self::SUCCESS;
         }
 
-        $this->components->info("Indexed {$indexed} actual episode file(s).");
+        $generated = $posterCounts['embedded'] + $posterCounts['frame'] + $posterCounts['branded'];
+        $this->components->info(
+            "Indexed {$indexed} actual episode file(s); generated {$generated} poster(s) ".
+            "({$posterCounts['embedded']} embedded, {$posterCounts['frame']} video frame, ".
+            "{$posterCounts['branded']} branded), reused {$posterCounts['existing']} existing poster(s).",
+        );
+
+        if ($posterCounts['failed'] > 0) {
+            $this->components->error("Failed to generate {$posterCounts['failed']} poster(s).");
+
+            return self::FAILURE;
+        }
 
         return self::SUCCESS;
     }

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Movie;
+use App\Support\PrivatePosterManager;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -22,7 +23,7 @@ class MovieUploadController extends Controller
         ]);
     }
 
-    public function store(Request $request): JsonResponse
+    public function store(Request $request, PrivatePosterManager $posterManager): JsonResponse
     {
         $data = $request->validate([
             'title' => ['required', 'string', 'max:255'],
@@ -78,12 +79,28 @@ class MovieUploadController extends Controller
             'is_available' => true,
         ]);
 
+        $poster = $posterManager->ensure($storedPath, [
+            'type' => 'movie',
+            'title' => $movie->title,
+        ]);
+
+        if ($poster['error'] !== null) {
+            Log::warning('Movie poster could not be generated after upload.', [
+                'movie_id' => $movie->id,
+                'filename' => $filename,
+                'error' => $poster['error'],
+            ]);
+        }
+
         return response()->json([
             'message' => 'Movie uploaded.',
             'movie' => [
                 'id' => $movie->id,
                 'title' => $movie->title,
             ],
+            'poster_ready' => $poster['path'] !== null,
+            'poster_source' => $poster['source'],
+            'warning' => $poster['error'],
         ], 201);
     }
 }

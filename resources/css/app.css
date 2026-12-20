@@ -473,14 +473,13 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
     .season-grid { grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 12px; }
 }
 
-@media (max-width: 1280px) {
+@media (max-width: 1023px) {
     .season-episode-grid { grid-template-columns: repeat(8, minmax(0, 1fr)); }
 }
 
 @media (max-width: 960px) {
     .hero { grid-template-columns: .9fr 1.1fr; min-height: 370px; }
     .episode-grid, .continue-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    .season-episode-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
     .season-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     .movie-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .moments-strip { grid-template-columns: repeat(4, minmax(0, 1fr)); }

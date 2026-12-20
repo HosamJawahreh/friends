@@ -7,6 +7,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Symfony\Component\Process\ExecutableFinder;
 use Tests\TestCase;
 
 class EpisodeUploadTest extends TestCase
@@ -65,10 +66,15 @@ class EpisodeUploadTest extends TestCase
         $this->assertDatabaseCount('episodes', 1);
     }
 
-    public function test_administrators_can_upload_an_episode_without_generating_a_cover(): void
+    public function test_administrators_get_a_branded_poster_when_ffmpeg_is_unavailable(): void
     {
         Storage::fake('local');
         $admin = User::factory()->create(['is_admin' => true]);
+        $this->mock(ExecutableFinder::class)
+            ->shouldReceive('find')
+            ->once()
+            ->with('ffmpeg')
+            ->andReturn(null);
 
         $this->actingAs($admin)
             ->post(route('admin.episodes.uploads.store'), [
@@ -79,7 +85,10 @@ class EpisodeUploadTest extends TestCase
             ->assertCreated()
             ->assertJsonPath('episode.season', 5)
             ->assertJsonPath('episode.number', 2)
-            ->assertJsonPath('episode.title', 'Episode 2');
+            ->assertJsonPath('episode.title', 'Episode 2')
+            ->assertJsonPath('poster_ready', true)
+            ->assertJsonPath('poster_source', 'branded')
+            ->assertJsonPath('warning', null);
 
         $this->assertDatabaseHas('episodes', [
             'season_number' => 5,
@@ -89,7 +98,8 @@ class EpisodeUploadTest extends TestCase
             'is_available' => true,
         ]);
         Storage::disk('local')->assertExists('friends/Season 05/Friends.S05E02.720p.NF.WEB-DL.mp4');
-        self::assertFalse(Storage::disk('local')->exists('friends/Season 05/Friends.S05E02.720p.NF.WEB-DL.poster.webp'));
+        $poster = Storage::disk('local')->get('friends/Season 05/Friends.S05E02.720p.NF.WEB-DL.poster.webp');
+        self::assertSame('image/webp', (new \finfo(FILEINFO_MIME_TYPE))->buffer($poster));
     }
 
     public function test_uploads_reject_non_mp4_content_with_a_clear_validation_error(): void

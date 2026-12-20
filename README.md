@@ -4,7 +4,7 @@ A private Laravel library for streaming MP4 episode files supplied by the owner.
 
 ## Requirements
 
-- PHP 8.3 or newer with `pdo_mysql`, `fileinfo`, `mbstring`, `openssl`, and `xml`
+- PHP 8.3 or newer with `pdo_mysql`, `fileinfo`, `gd` with WebP support, `mbstring`, `openssl`, and `xml`
 - Composer 2
 - Node.js and npm for building frontend assets
 - MySQL 8 or a compatible MySQL database
@@ -20,14 +20,15 @@ This project uses Laravel 13. Confirm that your DirectAdmin PHP selector support
 5. Create the first administrator from a terminal with `php artisan friends:create-user owner@example.com --admin`. Enter a strong password of at least 12 characters when prompted. Public registration is not available.
 6. Put MP4 files in `storage/app/private/friends/Season 01` through `Season 10`.
 7. Optionally add a same-basename `.vtt` or `.srt` subtitle beside each video.
-8. Run `php artisan friends:discover-episodes` to index MP4 files whose names contain a season/episode tag, such as `Friends.S05E01.720p.NF.WEB-DL.mp4`.
+8. Run `php artisan friends:discover-episodes` to index MP4 files whose names contain a season/episode tag, such as `Friends.S05E01.720p.NF.WEB-DL.mp4`; it also creates posters when they are missing.
 
 The scanner creates no episode rows unless matching MP4s exist. It marks removed files unavailable and skips ambiguous duplicate files for the same season and episode; resolve duplicates and run it again.
-Episode covers use only same-basename private `.poster.webp` sidecars. When a sidecar is missing, the season artwork is shown; discovery does not inspect MP4 cover metadata or generate thumbnails.
+Existing same-basename private `.poster.webp` sidecars are preserved. Missing episode or movie posters use embedded MP4 cover art first, then an FFmpeg video frame when FFmpeg is installed, and finally a branded poster built from the library artwork. Generated posters are stored beside their videos in private storage as `.poster.webp`; FFmpeg is optional, but PHP GD must support WebP.
+Run `php artisan friends:generate-posters` to backfill posters for episodes and movies already in the database. The command keeps valid existing sidecars and reports any files that could not be processed.
 
 Administrators can create accounts, assign administrator access, edit account names/emails, and remove other accounts from the **Accounts** page. The last administrator cannot be demoted or deleted. New passwords must be at least 12 characters.
 
-Administrators can upload MP4 movies from **Movies → Add movies**. Each movie requires an explicit title and description; only existing same-basename `.poster.webp` files are used as covers. Movie files and covers stay in private storage; the application does not seed sample movies.
+Administrators can upload MP4 movies from **Movies → Add movies**. Each movie requires an explicit title and description. Existing sidecar artwork is preferred; missing posters are generated automatically. Movie files and covers stay in private storage; the application does not seed sample movies.
 
 ## Visual assets
 

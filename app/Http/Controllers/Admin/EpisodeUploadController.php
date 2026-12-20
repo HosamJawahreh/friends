@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Episode;
 use App\Support\EpisodeFilename;
+use App\Support\PrivatePosterManager;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -68,7 +69,7 @@ class EpisodeUploadController extends Controller
         ]);
     }
 
-    public function store(Request $request): JsonResponse
+    public function store(Request $request, PrivatePosterManager $posterManager): JsonResponse
     {
         $data = $request->validate([
             'episode' => [
@@ -178,6 +179,21 @@ class EpisodeUploadController extends Controller
             ],
         );
 
+        $poster = $posterManager->ensure($storedPath, [
+            'type' => 'episode',
+            'title' => $episode->title,
+            'season_number' => $episode->season_number,
+            'episode_number' => $episode->episode_number,
+        ]);
+
+        if ($poster['error'] !== null) {
+            Log::warning('Episode poster could not be generated after upload.', [
+                'episode_id' => $episode->id,
+                'filename' => $filename,
+                'error' => $poster['error'],
+            ]);
+        }
+
         return response()->json([
             'message' => 'Episode uploaded.',
             'episode' => [
@@ -185,6 +201,9 @@ class EpisodeUploadController extends Controller
                 'number' => $metadata['episode'],
                 'title' => $metadata['title'],
             ],
+            'poster_ready' => $poster['path'] !== null,
+            'poster_source' => $poster['source'],
+            'warning' => $poster['error'],
         ], 201);
     }
 }
