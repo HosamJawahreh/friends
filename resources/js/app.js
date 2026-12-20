@@ -611,6 +611,40 @@ document.querySelectorAll('[data-episode-upload], [data-movie-upload]').forEach(
         updateProgress();
     };
 
+    const updateMovieDetails = (item) => {
+        if (item.fileError || ['complete', 'warning'].includes(item.state)) {
+            return;
+        }
+
+        const hasTitle = item.titleInput.value.trim() !== '';
+        const hasDescription = item.descriptionInput.value.trim() !== '';
+
+        setStatus(
+            item,
+            hasTitle && hasDescription ? 'Ready to upload' : 'Add a title and description',
+            hasTitle && hasDescription ? 'ready' : 'needs-details',
+        );
+        updateQueueControls();
+    };
+
+    const updateQueueControls = () => {
+        const readyCount = items.filter((item) => item.state === 'ready').length;
+        const incompleteMovieDetails = isMovieUpload && items.some((item) => item.state === 'needs-details');
+
+        summary.textContent = items.length === 0
+            ? 'No files selected'
+            : `${items.length} file${items.length === 1 ? '' : 's'} selected · ${readyCount} ready`;
+        helpText.textContent = incompleteMovieDetails
+            ? 'Every movie needs its own title and description before it can be uploaded.'
+            : items.length === 0 || readyCount === items.length
+                ? defaultHelpText
+                : 'Files with filename or size issues will not be sent. Review the messages, then select corrected files.';
+        startButton.disabled = running
+            || readyCount === 0
+            || (isMovieUpload && readyCount !== items.length);
+        clearButton.disabled = running || items.length === 0;
+    };
+
     const validateFile = (file, seenEpisodes) => {
         if (!file.name.toLowerCase().endsWith('.mp4')) {
             return 'Choose a file with the .mp4 extension.';
@@ -659,7 +693,7 @@ document.querySelectorAll('[data-episode-upload], [data-movie-upload]').forEach(
     const renderQueue = (files) => {
         fileList.replaceChildren();
         const seenEpisodes = new Set();
-        items = files.map((file) => {
+        items = files.map((file, index) => {
             const error = validateFile(file, seenEpisodes);
             const row = document.createElement('li');
             row.className = 'upload-file-row';
@@ -684,28 +718,74 @@ document.querySelectorAll('[data-episode-upload], [data-movie-upload]').forEach(
             const progressBar = document.createElement('span');
             progress.append(progressBar);
             row.append(info, status, progress);
+
+            let titleInput = null;
+            let descriptionInput = null;
+
+            if (isMovieUpload) {
+                const metadata = document.createElement('div');
+                metadata.className = 'movie-upload-fields';
+
+                const titleLabel = document.createElement('label');
+                titleLabel.className = 'movie-upload-field';
+                titleLabel.htmlFor = `movie-title-${index}`;
+                titleLabel.textContent = 'Movie title';
+                titleInput = document.createElement('input');
+                titleInput.id = titleLabel.htmlFor;
+                titleInput.type = 'text';
+                titleInput.maxLength = 255;
+                titleInput.required = true;
+                titleInput.placeholder = 'Enter the movie name';
+                titleInput.autocomplete = 'off';
+                titleLabel.append(titleInput);
+
+                const descriptionLabel = document.createElement('label');
+                descriptionLabel.className = 'movie-upload-field';
+                descriptionLabel.htmlFor = `movie-description-${index}`;
+                descriptionLabel.textContent = 'Description';
+                descriptionInput = document.createElement('textarea');
+                descriptionInput.id = descriptionLabel.htmlFor;
+                descriptionInput.maxLength = 2000;
+                descriptionInput.required = true;
+                descriptionInput.rows = 3;
+                descriptionInput.placeholder = 'Write a short summary for your family';
+                descriptionLabel.append(descriptionInput);
+
+                metadata.append(titleLabel, descriptionLabel);
+                row.append(metadata);
+            }
+
             fileList.append(row);
 
-            const item = { file, row, status, progress, progressBar, transferred: 0 };
-            setStatus(item, error || 'Ready to upload', error ? 'invalid' : 'ready');
+            const item = {
+                file,
+                row,
+                status,
+                progress,
+                progressBar,
+                transferred: 0,
+                fileError: error,
+                titleInput,
+                descriptionInput,
+            };
+            const initialState = error ? 'invalid' : (isMovieUpload ? 'needs-details' : 'ready');
+            const initialStatus = error || (isMovieUpload ? 'Add a title and description' : 'Ready to upload');
+            setStatus(item, initialStatus, initialState);
+
+            if (isMovieUpload) {
+                titleInput.addEventListener('input', () => updateMovieDetails(item));
+                descriptionInput.addEventListener('input', () => updateMovieDetails(item));
+            }
 
             return item;
         });
 
-        const readyCount = items.filter((item) => item.state === 'ready').length;
-        summary.textContent = items.length === 0
-            ? 'No files selected'
-            : `${items.length} file${items.length === 1 ? '' : 's'} selected · ${readyCount} ready`;
-        helpText.textContent = items.length === 0 || readyCount === items.length
-            ? defaultHelpText
-            : 'Files with filename or size issues will not be sent. Review the messages, then select corrected files.';
         overall.hidden = items.length === 0;
-        startButton.disabled = running || readyCount === 0;
-        clearButton.disabled = running || items.length === 0;
         refreshButton.hidden = true;
         if (!running) {
             startButton.textContent = `Upload ${uploadLabel}`;
         }
+        updateQueueControls();
         updateProgress();
     };
 
@@ -713,6 +793,10 @@ document.querySelectorAll('[data-episode-upload], [data-movie-upload]').forEach(
         const request = new XMLHttpRequest();
         const body = new FormData();
         body.append(uploadType, item.file, item.file.name);
+        if (isMovieUpload) {
+            body.append('title', item.titleInput.value.trim());
+            body.append('description', item.descriptionInput.value.trim());
+        }
         if (!isMovieUpload && fixedSeason) {
             body.append('season', String(fixedSeason));
         }
@@ -748,11 +832,14 @@ document.querySelectorAll('[data-episode-upload], [data-movie-upload]').forEach(
                     item.status.title = payload.warning;
                 }
             } else {
+                const validationMessage = payload?.errors?.title?.[0]
+                    || payload?.errors?.description?.[0]
+                    || payload?.errors?.movie?.[0];
                 const message = payload?.message === 'The POST data is too large.'
                     ? (isMovieUpload
                         ? 'PHP rejected this request because its post_max_size is too low. Set post_max_size to 2100M and upload_max_filesize to 2G in DirectAdmin.'
                         : 'PHP rejected this request because its post_max_size is too low. Use composer serve:uploads locally, or set post_max_size to 520M and upload_max_filesize to 500M in DirectAdmin.')
-                    : payload?.message
+                    : validationMessage || payload?.message
                         || (request.status === 413
                             ? 'The hosting server rejected this size. Check the DirectAdmin PHP upload limits.'
                             : `Upload failed (${request.status || 'network error'}). Check your connection or server limits.`);
@@ -775,7 +862,7 @@ document.querySelectorAll('[data-episode-upload], [data-movie-upload]').forEach(
 
     const finishQueue = () => {
         running = false;
-        const needsAttention = items.some((item) => ['failed', 'invalid', 'warning'].includes(item.state));
+        const needsAttention = items.some((item) => ['failed', 'invalid', 'needs-details', 'warning'].includes(item.state));
         const uploadedCount = items.filter((item) => ['complete', 'warning'].includes(item.state)).length;
         startButton.disabled = true;
         startButton.textContent = needsAttention ? 'Review upload results' : 'Uploads complete';
@@ -783,8 +870,14 @@ document.querySelectorAll('[data-episode-upload], [data-movie-upload]').forEach(
         fileInput.disabled = false;
         dropzone.classList.remove('is-uploading');
         helpText.textContent = needsAttention
-            ? 'Some files need attention. Correct the listed issue or check hosting limits, then clear the queue and select those files again.'
+            ? 'Some files need attention. Correct movie details or resolve the listed file and server issues, then retry or clear the queue.'
             : `All selected ${uploadLabel} are in your private library. Refresh to see the updated library.`;
+        items.forEach((item) => {
+            if (item.titleInput && !['complete', 'warning'].includes(item.state)) {
+                item.titleInput.disabled = false;
+                item.descriptionInput.disabled = false;
+            }
+        });
         refreshButton.hidden = uploadedCount === 0;
         updateProgress();
     };
@@ -815,7 +908,11 @@ document.querySelectorAll('[data-episode-upload], [data-movie-upload]').forEach(
 
     fileInput.addEventListener('change', () => renderQueue(Array.from(fileInput.files || [])));
     startButton.addEventListener('click', () => {
-        if (running || !items.some((item) => item.state === 'ready')) {
+        if (
+            running
+            || !items.some((item) => item.state === 'ready')
+            || (isMovieUpload && items.some((item) => item.state !== 'ready'))
+        ) {
             return;
         }
 
@@ -830,6 +927,10 @@ document.querySelectorAll('[data-episode-upload], [data-movie-upload]').forEach(
         items.forEach((item) => {
             if (item.state === 'ready') {
                 item.transferred = 0;
+                if (item.titleInput) {
+                    item.titleInput.disabled = true;
+                    item.descriptionInput.disabled = true;
+                }
                 setStatus(item, 'Waiting in queue', 'ready');
             }
         });

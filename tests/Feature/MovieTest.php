@@ -25,13 +25,65 @@ class MovieTest extends TestCase
         $matchingMovie = $this->createMovie('The Grand Adventure', 'The.Grand.Adventure.2024.mp4');
         $otherMovie = $this->createMovie('Quiet Night', 'Quiet.Night.mp4');
         $unavailableMovie = $this->createMovie('Hidden Adventure', 'Hidden.Adventure.mp4', false);
+        $descriptionMatch = $this->createMovie(
+            'A Quiet Evening',
+            'Quiet.Evening.mp4',
+            true,
+            null,
+            'A grand adventure for the whole family.',
+        );
 
         $this->actingAs($user)
             ->get(route('movies.index', ['q' => 'Adventure']))
             ->assertOk()
             ->assertSee($matchingMovie->title)
+            ->assertSee($descriptionMatch->title)
             ->assertDontSee($otherMovie->title)
             ->assertDontSee($unavailableMovie->title);
+    }
+
+    public function test_movie_descriptions_appear_in_the_catalog_and_player(): void
+    {
+        $movie = $this->createMovie(
+            'A Family Favorite',
+            'A.Family.Favorite.mp4',
+            true,
+            null,
+            'A heartfelt story about finding your way home.',
+        );
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->get(route('movies.index'))
+            ->assertOk()
+            ->assertSee($movie->description);
+
+        $this->get(route('movies.show', $movie))
+            ->assertOk()
+            ->assertSee($movie->description);
+    }
+
+    public function test_movie_descriptions_are_escaped_in_the_catalog_and_player(): void
+    {
+        $movie = $this->createMovie(
+            'Safe Movie Title',
+            'Safe.Movie.Title.mp4',
+            true,
+            null,
+            "<script>alert('xss')</script>",
+        );
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->get(route('movies.index'))
+            ->assertOk()
+            ->assertSee('&lt;script&gt;', false)
+            ->assertDontSee('<script>', false);
+
+        $this->get(route('movies.show', $movie))
+            ->assertOk()
+            ->assertSee('&lt;script&gt;', false)
+            ->assertDontSee('<script>', false);
     }
 
     public function test_movie_player_restores_progress_for_the_current_user_only(): void
@@ -134,9 +186,11 @@ class MovieTest extends TestCase
         string $filename,
         bool $isAvailable = true,
         ?string $diskPath = null,
+        ?string $description = null,
     ): Movie {
         return Movie::query()->create([
             'title' => $title,
+            'description' => $description,
             'filename' => $filename,
             'disk_path' => $diskPath ?? 'movies/'.$filename,
             'file_size_bytes' => 10,

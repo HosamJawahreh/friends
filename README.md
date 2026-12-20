@@ -26,7 +26,7 @@ The scanner creates no episode rows unless matching MP4s exist. It marks removed
 
 Administrators can create accounts, assign administrator access, edit account names/emails, and remove other accounts from the **Accounts** page. The last administrator cannot be demoted or deleted. New passwords must be at least 12 characters.
 
-Administrators can upload MP4 movies from **Movies → Add movies**. Titles are derived from filenames and cover art is generated when FFmpeg is available. Movie files stay in private storage; the application does not seed sample movies.
+Administrators can upload MP4 movies from **Movies → Add movies**. Each movie requires an explicit title and description; cover art is generated from the video when FFmpeg is available. Movie files stay in private storage; the application does not seed sample movies.
 
 ## Visual assets
 
@@ -34,10 +34,12 @@ Friends TV brand assets are separated under `public/images/branding/`, `hero/`, 
 
 ## DirectAdmin deployment
 
-- Point the domain document root at the Laravel `public/` directory. Do not expose the project root, `.env`, `vendor/`, or `storage/` through `public_html`.
+- Prefer pointing the domain document root at the Laravel `public/` directory. Do not expose the project root, `.env`, `vendor/`, or `storage/` through `public_html`.
+- If DirectAdmin does not allow changing the document root and the Laravel project is in the domain's web root, the root `.htaccess` internally routes requests into `public/`; keep the `public/.htaccess` file too. This requires LiteSpeed/Apache rewrite support and `.htaccess` overrides to be enabled. Verify the site routes through Laravel before uploading real media.
 - Keep `storage/app/private/friends` outside the public document root. Videos are served only through authenticated routes and support single HTTP byte ranges for seeking.
 - Configure MySQL credentials in `.env`, set `APP_ENV=production`, `APP_DEBUG=false`, `APP_URL=https://your-domain`, and enable HTTPS. Set `SESSION_SECURE_COOKIE=true` when serving exclusively over HTTPS.
 - Install production dependencies with `composer install --no-dev --optimize-autoloader`, build assets with `npm ci && npm run build`, and run `php artisan migrate --force`.
+- Upload the generated `public/build/` directory, but never upload `public/hot`; that development marker makes production pages request assets from the local Vite server.
 - Ensure `storage/` and `bootstrap/cache/` are writable by the PHP process. Do not run `storage:link` for private videos.
 - Movie uploads allow files up to 2 GB. `public/.user.ini` requests `upload_max_filesize=2G`, `post_max_size=2100M`, and 30-minute input/execution limits; confirm DirectAdmin and the InterServer plan honor these values and do not impose a lower request-body limit.
 - Create accounts and discover MP4s using the commands above after uploading files. No scheduled task or public file URL is required.

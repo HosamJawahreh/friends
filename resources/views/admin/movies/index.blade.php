@@ -8,7 +8,7 @@
             <div>
                 <div class="eyebrow"><span class="eyebrow-dot"></span> PRIVATE LIBRARY · ADMIN</div>
                 <h1>Movie <em>library.</em></h1>
-                <p>Upload your MP4 movie files. Titles and cover art are created automatically, so there are no details to fill in.</p>
+                <p>Give every movie a title and description, then upload its MP4. Cover art is generated automatically when FFmpeg is available.</p>
             </div>
             <a class="button button-secondary" href="{{ route('movies.index') }}">View movies <span aria-hidden="true">→</span></a>
         </div>
@@ -42,6 +42,9 @@
                             </span>
                             <span class="movie-upload-copy">
                                 <strong>{{ $movie->title }}</strong>
+                                @if ($movie->description)
+                                    <span class="movie-upload-description">{{ \Illuminate\Support\Str::limit($movie->description, 160) }}</span>
+                                @endif
                                 <small>{{ $movie->filename }}</small>
                             </span>
                             <span class="movie-upload-ready">READY</span>

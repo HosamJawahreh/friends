@@ -12,7 +12,10 @@
         <div class="movie-watch-heading">
             <div class="eyebrow"><span class="eyebrow-dot"></span> YOUR PRIVATE MOVIE NIGHT</div>
             <h1>{{ $movie->title }}</h1>
-            <p>Your place is saved privately, so you can pick up whenever you’re ready.</p>
+            @if ($movie->description)
+                <p class="movie-watch-description">{{ $movie->description }}</p>
+            @endif
+            <p class="movie-watch-note">Your place is saved privately, so you can pick up whenever you’re ready.</p>
         </div>
 
         <div class="movie-player-frame">

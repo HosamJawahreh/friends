@@ -56,6 +56,9 @@
                             </span>
                             <span class="movie-card-meta">
                                 <strong>{{ $movie->title }}</strong>
+                                @if ($movie->description)
+                                    <span class="movie-card-description">{{ \Illuminate\Support\Str::limit($movie->description, 110) }}</span>
+                                @endif
                                 <small>{{ $canResume ? 'Continue watching' : 'Ready when you are' }}</small>
                                 @if ($percent > 0 && $canResume)
                                     <span class="progress-track"><span style="width: {{ $percent }}%"></span></span>
@@ -74,7 +77,7 @@
                     <p>
                         {{ $search !== ''
                             ? 'Try another title or filename.'
-                            : 'Movies added by your family will appear here, with titles and covers created automatically.' }}
+                            : 'Movies added by your family will appear here with their own titles and descriptions.' }}
                     </p>
                     @can('manage-users')
                         @if ($search === '')

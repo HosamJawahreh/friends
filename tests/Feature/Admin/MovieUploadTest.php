@@ -45,19 +45,19 @@ class MovieUploadTest extends TestCase
         $this->assertDatabaseCount('movies', 0);
     }
 
-    public function test_administrators_can_open_the_upload_manager_without_entering_movie_details(): void
+    public function test_administrators_can_open_the_upload_manager_with_title_and_description_fields(): void
     {
         $admin = User::factory()->create(['is_admin' => true]);
 
         $this->actingAs($admin)
             ->get(route('admin.movies.index'))
             ->assertOk()
-            ->assertSee('Titles and cover art are created automatically')
+            ->assertSee('Add a title and description for each movie')
             ->assertSee('accept=".mp4,video/mp4"', false)
-            ->assertDontSee('name="title"', false);
+            ->assertSee('Add Movies');
     }
 
-    public function test_administrators_can_upload_movies_with_filename_derived_titles_and_generated_covers(): void
+    public function test_administrators_can_upload_movies_with_a_title_description_and_generated_cover(): void
     {
         Storage::fake('local');
         $admin = User::factory()->create(['is_admin' => true]);
@@ -81,23 +81,32 @@ class MovieUploadTest extends TestCase
 
         $this->actingAs($admin)
             ->post(route('admin.movies.store'), [
+                'title' => 'The Matrix',
+                'description' => 'A computer hacker learns the world is not what it seems.',
                 'movie' => UploadedFile::fake()
                     ->create('The.Matrix.1999.1080p.WEB-DL.mp4', 1, 'video/mp4')
                     ->size(500_000),
             ], ['Accept' => 'application/json'])
             ->assertCreated()
-            ->assertJsonPath('movie.title', 'The Matrix 1999')
+            ->assertJsonPath('movie.title', 'The Matrix')
             ->assertJsonPath('poster_ready', true)
             ->assertJsonPath('warning', null);
 
         $movie = Movie::query()->sole();
         $this->assertModelExists($movie);
-        $this->assertSame('The Matrix 1999', $movie->title);
+        $this->assertSame('The Matrix', $movie->title);
+        $this->assertSame('A computer hacker learns the world is not what it seems.', $movie->description);
         $this->assertSame('The.Matrix.1999.1080p.WEB-DL.mp4', $movie->filename);
         Storage::disk('local')->assertExists([
             $movie->disk_path,
             $movie->poster_path,
         ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.movies.index'))
+            ->assertOk()
+            ->assertSee($movie->title)
+            ->assertSee($movie->description);
     }
 
     public function test_movies_are_still_uploaded_when_ffmpeg_is_unavailable(): void
@@ -112,10 +121,12 @@ class MovieUploadTest extends TestCase
 
         $this->actingAs($admin)
             ->post(route('admin.movies.store'), [
+                'title' => 'The Matrix',
+                'description' => 'A computer hacker learns the world is not what it seems.',
                 'movie' => UploadedFile::fake()->create('The.Matrix.1999.mp4', 1, 'video/mp4'),
             ], ['Accept' => 'application/json'])
             ->assertCreated()
-            ->assertJsonPath('movie.title', 'The Matrix 1999')
+            ->assertJsonPath('movie.title', 'The Matrix')
             ->assertJsonPath('poster_ready', false)
             ->assertJsonPath('warning', 'The movie was uploaded, but its cover could not be generated. Check FFmpeg availability.');
 
@@ -131,6 +142,8 @@ class MovieUploadTest extends TestCase
 
         $this->actingAs($admin)
             ->post(route('admin.movies.store'), [
+                'title' => 'The Matrix',
+                'description' => 'A computer hacker learns the world is not what it seems.',
                 'movie' => UploadedFile::fake()->create('The.Matrix.mp4', 1, 'application/pdf'),
             ], ['Accept' => 'application/json'])
             ->assertUnprocessable()
@@ -149,6 +162,8 @@ class MovieUploadTest extends TestCase
 
         $this->actingAs($admin)
             ->post(route('admin.movies.store'), [
+                'title' => 'The Matrix',
+                'description' => 'A computer hacker learns the world is not what it seems.',
                 'movie' => UploadedFile::fake()->create('The.Matrix.mov', 1, 'video/mp4'),
             ], ['Accept' => 'application/json'])
             ->assertUnprocessable()
@@ -167,6 +182,8 @@ class MovieUploadTest extends TestCase
 
         $this->actingAs($admin)
             ->post(route('admin.movies.store'), [
+                'title' => 'The Matrix',
+                'description' => 'A computer hacker learns the world is not what it seems.',
                 'movie' => UploadedFile::fake()
                     ->create('The.Matrix.mp4', 1, 'video/mp4')
                     ->size(2_097_153),
@@ -174,6 +191,46 @@ class MovieUploadTest extends TestCase
             ->assertUnprocessable()
             ->assertInvalid([
                 'movie' => 'Each movie must be 2 GB or smaller.',
+            ]);
+
+        Storage::disk('local')->assertEmpty();
+        $this->assertDatabaseCount('movies', 0);
+    }
+
+    public function test_uploads_require_a_title_and_description_before_storing_the_movie(): void
+    {
+        Storage::fake('local');
+        $admin = User::factory()->create(['is_admin' => true]);
+
+        $this->actingAs($admin)
+            ->post(route('admin.movies.store'), [
+                'movie' => UploadedFile::fake()->create('The.Matrix.mp4', 1, 'video/mp4'),
+            ], ['Accept' => 'application/json'])
+            ->assertUnprocessable()
+            ->assertInvalid([
+                'title' => 'Enter a movie title.',
+                'description' => 'Add a description for this movie.',
+            ]);
+
+        Storage::disk('local')->assertEmpty();
+        $this->assertDatabaseCount('movies', 0);
+    }
+
+    public function test_uploads_reject_titles_and_descriptions_over_their_limits(): void
+    {
+        Storage::fake('local');
+        $admin = User::factory()->create(['is_admin' => true]);
+
+        $this->actingAs($admin)
+            ->post(route('admin.movies.store'), [
+                'title' => str_repeat('T', 256),
+                'description' => str_repeat('D', 2001),
+                'movie' => UploadedFile::fake()->create('The.Matrix.mp4', 1, 'video/mp4'),
+            ], ['Accept' => 'application/json'])
+            ->assertUnprocessable()
+            ->assertInvalid([
+                'title' => 'Movie titles must be 255 characters or fewer.',
+                'description' => 'Movie descriptions must be 2,000 characters or fewer.',
             ]);
 
         Storage::disk('local')->assertEmpty();

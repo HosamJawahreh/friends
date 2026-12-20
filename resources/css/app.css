@@ -179,6 +179,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .movie-card-meta { display: flex; min-width: 0; flex-direction: column; gap: 5px; padding: 12px 13px 13px; }
 .movie-card-meta strong { overflow: hidden; color: #f0eae2; font-size: 12px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .movie-card-meta > small { color: #8f8881; font-size: 9px; }
+.movie-card-description { display: -webkit-box; overflow: hidden; color: #aaa29a; font-size: 9px; line-height: 1.5; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .movie-card-meta .progress-track { margin-top: 5px; }
 .movie-empty-state { margin-top: 12px; }
 .movie-empty-state .button { margin-top: 3px; }
@@ -334,6 +335,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .movie-watch-heading { margin: 20px 0 24px; }
 .movie-watch-heading h1 { margin: 12px 0 7px; font-family: Georgia, serif; font-size: clamp(36px, 5vw, 64px); font-weight: 400; letter-spacing: -.04em; }
 .movie-watch-heading p { margin: 0; color: var(--muted); font-size: 11px; }
+.movie-watch-heading .movie-watch-description { max-width: 900px; margin: 10px 0 8px; color: #d0c9c1; font-size: 12px; line-height: 1.75; white-space: pre-line; }
+.movie-watch-heading .movie-watch-note { color: var(--muted); font-size: 10px; }
 .movie-player-frame { position: relative; overflow: hidden; aspect-ratio: 16 / 9; border: 1px solid rgba(255,255,255,.1); border-radius: 4px; background: #050505; box-shadow: 0 20px 60px rgba(0,0,0,.34); }
 .movie-player-frame video { display: block; width: 100%; height: 100%; background: #050505; object-fit: contain; }
 .movie-progress-status { min-height: 18px; margin: 10px 0 0; color: var(--muted); font-size: 10px; }
@@ -422,6 +425,11 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .upload-file-list { display: grid; gap: 7px; margin: 14px 0 0; padding: 0; list-style: none; }
 .upload-file-list:empty { display: none; }
 .upload-file-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(120px, .7fr) 90px; align-items: center; gap: 15px; min-width: 0; padding: 11px 12px; border: 1px solid rgba(255,255,255,.07); border-radius: 2px; background: rgba(11,11,11,.42); }
+.movie-upload-fields { display: grid; grid-column: 1 / -1; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 10px; }
+.movie-upload-field { display: flex; min-width: 0; flex-direction: column; gap: 5px; color: #c9c1b8; font-size: 9px; }
+.movie-upload-field input, .movie-upload-field textarea { width: 100%; min-width: 0; padding: 9px 10px; border: 1px solid rgba(255,255,255,.12); border-radius: 2px; outline: none; background: #0b0b0b; color: #f0eae2; font: inherit; font-size: 10px; }
+.movie-upload-field input:focus, .movie-upload-field textarea:focus { border-color: rgba(247,201,72,.65); }
+.movie-upload-field textarea { min-height: 58px; resize: vertical; line-height: 1.5; }
 .upload-file-info { display: flex; min-width: 0; flex-direction: column; gap: 4px; }
 .upload-file-info strong { overflow: hidden; color: #ded8d0; font-size: 9px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .upload-file-info span { color: #736e68; font-size: 8px; }
@@ -429,6 +437,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .upload-file-row[data-state="complete"] .upload-file-status { color: #a9ddd4; }
 .upload-file-row[data-state="warning"] .upload-file-status, .upload-file-row[data-state="failed"] .upload-file-status, .upload-file-row[data-state="invalid"] .upload-file-status { color: #ffaaa1; }
 .upload-file-row[data-state="uploading"] .upload-file-status { color: var(--orange-light); }
+.upload-file-row[data-state="needs-details"] .upload-file-status { color: var(--orange-light); }
 .upload-file-progress { height: 3px; }
 .upload-file-row[data-state="invalid"] .upload-file-progress > span, .upload-file-row[data-state="failed"] .upload-file-progress > span { background: #e8796d; }
 .upload-help-text { margin: 12px 0 0; color: #817a73; font-size: 9px; line-height: 1.6; }
@@ -465,6 +474,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .movie-upload-copy { display: flex; min-width: 0; flex-direction: column; gap: 5px; }
 .movie-upload-copy strong, .movie-upload-copy small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .movie-upload-copy strong { color: #eee7df; font-size: 11px; font-weight: 550; }
+.movie-upload-copy .movie-upload-description { display: -webkit-box; overflow: hidden; color: #aaa29a; font-size: 9px; line-height: 1.5; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .movie-upload-copy small { color: #817a73; font-size: 8px; }
 .movie-upload-ready { color: #a9ddd4; font-size: 7px; letter-spacing: .12em; }
 .upload-empty-state { display: flex; align-items: center; gap: 12px; padding: 18px 0 3px; border-top: 1px solid var(--line); }
@@ -526,6 +536,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
     .movie-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 11px; }
     .movie-card-meta { padding: 10px; }
     .movie-card-meta strong { font-size: 10px; }
+    .movie-card-description { font-size: 8px; }
     .movie-poster-fallback { gap: 5px; padding: 10px; }
     .movie-poster-fallback strong { font-size: 15px; }
     .movie-watch-page { padding-top: 15px; }
@@ -614,6 +625,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
     .upload-queue-actions { width: 100%; }
     .upload-queue-actions .button-primary { flex: 1; }
     .upload-file-row { grid-template-columns: minmax(0, 1fr) 72px; gap: 7px 10px; }
+    .movie-upload-fields { grid-template-columns: 1fr; }
     .upload-file-status { grid-column: 1; grid-row: 2; }
     .upload-file-progress { grid-column: 2; grid-row: 2; }
     .uploaded-episodes-heading { align-items: flex-start; flex-direction: column; gap: 4px; }

@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Movie;
 use App\Support\EpisodePosterGenerator;
-use App\Support\MovieFilename;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -30,15 +29,20 @@ class MovieUploadController extends Controller
         Request $request,
         EpisodePosterGenerator $posterGenerator,
         ExecutableFinder $executableFinder,
-        MovieFilename $movieFilename,
     ): JsonResponse {
         $data = $request->validate([
+            'title' => ['required', 'string', 'max:255'],
+            'description' => ['required', 'string', 'max:2000'],
             'movie' => [
                 'required',
                 FileRule::types(['mp4'])->max('2048mb'),
                 'extensions:mp4',
             ],
         ], [
+            'title.required' => 'Enter a movie title.',
+            'title.max' => 'Movie titles must be 255 characters or fewer.',
+            'description.required' => 'Add a description for this movie.',
+            'description.max' => 'Movie descriptions must be 2,000 characters or fewer.',
             'movie.required' => 'Choose an MP4 movie file to upload.',
             'movie.file' => 'The selected movie could not be read as an uploaded file.',
             'movie.max' => 'Each movie must be 2 GB or smaller.',
@@ -92,7 +96,8 @@ class MovieUploadController extends Controller
         }
 
         $movie = Movie::query()->create([
-            'title' => $movieFilename->title($filename),
+            'title' => trim($data['title']),
+            'description' => trim($data['description']),
             'filename' => $filename,
             'disk_path' => $storedPath,
             'poster_path' => $posterPath,
