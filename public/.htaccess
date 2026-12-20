@@ -1,9 +1,9 @@
 <IfModule mod_litespeed.c>
-    LimitRequestBody 2147483648
+    LimitRequestBody 0
 </IfModule>
 
 <IfModule mod_apache2.c>
-    LimitRequestBody 2147483648
+    LimitRequestBody 0
 </IfModule>
 
 <IfModule mod_rewrite.c>
