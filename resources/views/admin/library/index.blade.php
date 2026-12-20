@@ -45,6 +45,7 @@
                                             @csrf
                                             <button class="text-button" type="submit">Prepare for browser <span aria-hidden="true">↻</span></button>
                                         </form>
+                                        <a class="text-button" href="{{ route('admin.library.movies.diagnostic', $movie) }}" target="_blank">Diagnose <span aria-hidden="true">↗</span></a>
                                     </span>
                                 </li>
                             @endforeach

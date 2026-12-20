@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\LibraryController;
+use App\Http\Controllers\Admin\MovieDiagnosticController;
 use App\Http\Controllers\Admin\MoviePreparationController;
 use App\Http\Controllers\Admin\MovieUploadController;
 use App\Http\Controllers\Admin\MovieUploadSessionController;
@@ -50,6 +51,9 @@ Route::middleware('auth')->group(function (): void {
         Route::post('/movies/{movie}/prepare', [MoviePreparationController::class, 'store'])
             ->middleware('throttle:10,1')
             ->name('movies.prepare');
+        Route::get('/movies/{movie}/diagnostic', [MovieDiagnosticController::class, 'show'])
+            ->middleware('throttle:30,1')
+            ->name('movies.diagnostic');
         Route::post('/movies/uploads', [MovieUploadSessionController::class, 'store'])
             ->middleware('throttle:10,1')
             ->name('movies.uploads.store');
