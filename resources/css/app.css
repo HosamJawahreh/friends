@@ -505,6 +505,9 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .library-managed-copy strong { color: #eee7df; font-size: 10px; font-weight: 550; }
 .library-managed-copy small { color: #817a73; font-size: 8px; }
 .library-managed-kind { color: #968e85; font-size: 7px; letter-spacing: .12em; }
+.library-managed-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.library-managed-actions form { margin: 0; }
+.library-managed-actions .text-button { min-height: 28px; color: var(--orange-light); font-size: 8px; }
 .library-studio-empty { margin: 0; padding-top: 13px; border-top: 1px solid var(--line); color: #aaa39b; font-size: 10px; }
 .series-create-form { display: grid; gap: 13px; }
 .series-create-form .button { justify-self: start; margin-top: 2px; }

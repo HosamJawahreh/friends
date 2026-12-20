@@ -45,6 +45,44 @@ class MovieUploadTest extends TestCase
         $this->assertDatabaseCount('movies', 0);
     }
 
+    public function test_members_receive_403_when_preparing_a_movie(): void
+    {
+        Storage::fake('local');
+        $member = User::factory()->create(['is_admin' => false]);
+        $movie = Movie::query()->create([
+            'title' => 'Private Movie',
+            'description' => 'A test movie.',
+            'filename' => 'private-movie.mp4',
+            'disk_path' => 'movies/private-movie.mp4',
+            'file_size_bytes' => 100,
+            'is_available' => true,
+        ]);
+
+        $this->actingAs($member)
+            ->post(route('admin.library.movies.prepare', $movie))
+            ->assertForbidden();
+    }
+
+    public function test_administrators_get_a_clear_message_when_a_movie_file_is_missing(): void
+    {
+        Storage::fake('local');
+        $admin = User::factory()->create(['is_admin' => true]);
+        $movie = Movie::query()->create([
+            'title' => 'Missing Movie',
+            'description' => 'A missing test movie.',
+            'filename' => 'missing-movie.mp4',
+            'disk_path' => 'movies/missing-movie.mp4',
+            'file_size_bytes' => 100,
+            'is_available' => true,
+        ]);
+
+        $this->actingAs($admin)
+            ->from(route('admin.library.index'))
+            ->post(route('admin.library.movies.prepare', $movie))
+            ->assertRedirect(route('admin.library.index'))
+            ->assertSessionHas('status', 'The private movie file is missing.');
+    }
+
     public function test_administrators_can_open_the_upload_manager_with_title_and_description_fields(): void
     {
         $admin = User::factory()->create(['is_admin' => true]);

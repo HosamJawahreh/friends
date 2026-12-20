@@ -39,7 +39,13 @@
                                         @endif
                                         <small>{{ $movie->filename }}</small>
                                     </span>
-                                    <span class="library-managed-kind">MOVIE</span>
+                                    <span class="library-managed-actions">
+                                        <span class="library-managed-kind">MOVIE</span>
+                                        <form method="POST" action="{{ route('admin.library.movies.prepare', $movie) }}">
+                                            @csrf
+                                            <button class="text-button" type="submit">Prepare for browser <span aria-hidden="true">↻</span></button>
+                                        </form>
+                                    </span>
                                 </li>
                             @endforeach
                         </ul>
