@@ -30,7 +30,7 @@ Administrators can upload MP4 movies from **Movies → Add movies**. Each movie 
 
 ## Visual assets
 
-Friends TV brand assets are separated under `public/images/branding/`, `hero/`, `backgrounds/`, `seasons/`, and `thumbnails/`. The supplied visual references are cropped into individual optimized WebP artwork files; season posters and episode thumbnails are decorative identity art, not claimed video stills. Replace them with your own episode stills later if desired.
+Image assets are kept in the owner's deployment workspace under `public/images/` and are intentionally excluded from this public repository. Upload assets you have rights to use separately; the app expects season posters and branding files at their corresponding paths.
 
 ## DirectAdmin deployment
 
