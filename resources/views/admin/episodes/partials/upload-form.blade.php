@@ -1,29 +1,42 @@
 @php
     $isMovieUpload = ($kind ?? 'episode') === 'movie';
+    $isSeriesEpisodeUpload = ($kind ?? '') === 'series-episodes';
     $uploadLabel = $isMovieUpload ? 'movie' : 'episode';
-    $uploadInputId = $isMovieUpload ? 'movie-upload-files' : 'episode-upload-files-'.($season ?? 'all');
+    $uploadInputId = $isMovieUpload ? 'movie-upload-files' : 'series-episode-upload-files';
 @endphp
 
 <section class="admin-panel episode-upload-panel"
-         @if ($isMovieUpload) data-movie-upload @else data-episode-upload @endif
-         data-upload-url="{{ $isMovieUpload ? route('admin.movies.store') : route('admin.episodes.uploads.store') }}"
-         data-season="{{ $season ?? '' }}"
+         @if ($isMovieUpload) data-movie-upload @elseif ($isSeriesEpisodeUpload) data-series-upload @endif
+         data-upload-url="{{ $isMovieUpload ? route('admin.library.movies.store') : route('admin.library.episodes.store') }}"
          data-max-file-size="{{ $isMovieUpload ? 2147483648 : 512000000 }}"
          data-upload-concurrency="{{ $isMovieUpload ? 1 : 2 }}">
     <div class="upload-panel-heading">
         <div>
-            <div class="eyebrow">{{ $isMovieUpload ? 'MOVIE NIGHT · PRIVATE COLLECTION' : (isset($season) && $season ? sprintf('SEASON %02d', $season) : 'ALL TEN SEASONS') }}</div>
-            <h2>{{ $isMovieUpload ? 'Add movies' : (isset($season) && $season ? 'Add episode files' : 'Upload across seasons') }}</h2>
+            <div class="eyebrow">{{ $isMovieUpload ? 'MOVIE NIGHT · PRIVATE COLLECTION' : 'EPISODES · PRIVATE COLLECTION' }}</div>
+            <h2>{{ $isMovieUpload ? 'Add movies' : 'Add series episodes' }}</h2>
             <p class="admin-panel-copy">
                 {{ $isMovieUpload
-                    ? 'Add a title and description for each movie, then upload its MP4. Existing .poster.webp artwork is kept; missing posters are generated automatically.'
-                    : (isset($season) && $season
-                        ? sprintf('Choose Season %02d MP4 files. Each filename must include its S%02dE## episode code. Existing .poster.webp artwork is kept; missing posters are generated automatically.', $season, $season)
-                        : 'Season and episode numbers are detected from filenames such as Friends.S05E01.720p.NF.WEB-DL.mp4. Existing .poster.webp artwork is kept; missing posters are generated automatically.') }}
+                    ? 'Add a title and description for each movie, upload a poster if you have one, then add its MP4. Missing posters are generated automatically.'
+                    : 'Choose a series, season, and episode number for each MP4. Existing .poster.webp artwork is kept; missing posters are generated automatically.' }}
             </p>
         </div>
         <span class="upload-size-badge">{{ $isMovieUpload ? 'UP TO 2 GB / MOVIE' : 'UP TO 500 MB / FILE' }}</span>
     </div>
+
+    @if ($isSeriesEpisodeUpload)
+        <label class="movie-upload-field series-upload-select">
+            TV series
+            <select data-series-select required>
+                <option value="">Choose a series</option>
+                @foreach ($series as $item)
+                    @if ($item->is_available && $item->slug !== 'friends')
+                        <option value="{{ $item->id }}" data-season-count="{{ $item->season_count }}">{{ $item->title }}</option>
+                    @endif
+                @endforeach
+            </select>
+            <span class="optional-label">Friends episodes are managed by the existing Friends library scanner.</span>
+        </label>
+    @endif
 
     <div class="upload-dropzone" data-upload-dropzone role="button" tabindex="0" aria-label="Choose or drop MP4 {{ $uploadLabel }} files">
         <input id="{{ $uploadInputId }}" class="upload-file-input sr-only" data-upload-files type="file" accept=".mp4,video/mp4" multiple>

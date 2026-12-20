@@ -3,11 +3,12 @@
 namespace App\Http\Controllers;
 
 use App\Models\Movie;
+use App\Models\Series;
 use App\Support\PrivateMediaLibrary;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -16,24 +17,78 @@ class MovieController extends Controller
 {
     public function index(Request $request): View
     {
-        $search = trim($request->string('q')->toString());
+        $filters = $request->validate([
+            'type' => ['nullable', 'in:all,movies,series'],
+            'q' => ['nullable', 'string', 'max:100'],
+        ]);
+        $type = $filters['type'] ?? 'all';
+        $search = trim($filters['q'] ?? '');
 
-        $movies = Movie::query()
+        $movies = DB::table('movies')
             ->where('is_available', true)
-            ->when($search !== '', function (Builder $query) use ($search): void {
-                $query->where(function (Builder $query) use ($search): void {
+            ->select(['id', 'title', 'description', 'poster_path', 'created_at'])
+            ->selectRaw("'movie' as media_type, NULL as slug, filename");
+        $series = DB::table('series')
+            ->where('is_available', true)
+            ->select(['id', 'title', 'description', 'poster_path', 'created_at'])
+            ->selectRaw("'series' as media_type, slug, NULL as filename");
+
+        $items = DB::query()
+            ->fromSub($movies->unionAll($series), 'library_items')
+            ->when($type === 'movies', fn ($query) => $query->where('media_type', 'movie'))
+            ->when($type === 'series', fn ($query) => $query->where('media_type', 'series'))
+            ->when($search !== '', function ($query) use ($search): void {
+                $query->where(function ($query) use ($search): void {
                     $query->where('title', 'like', "%{$search}%")
                         ->orWhere('description', 'like', "%{$search}%")
                         ->orWhere('filename', 'like', "%{$search}%");
                 });
             })
-            ->with(['watchProgress' => fn (HasMany $query) => $query->where('user_id', $request->user()->id)])
             ->orderBy('title')
+            ->orderBy('media_type')
+            ->orderBy('id')
             ->paginate(24)
             ->withQueryString();
 
+        $pageItems = $items->getCollection();
+        $movieIds = $pageItems->where('media_type', 'movie')->pluck('id');
+        $seriesSlugs = $pageItems->where('media_type', 'series')->pluck('slug');
+        $movieProgress = $request->user()->movieWatchProgress()
+            ->whereIn('movie_id', $movieIds)
+            ->get()
+            ->keyBy('movie_id');
+        $seriesIds = Series::query()->whereIn('slug', $seriesSlugs)->pluck('id', 'slug');
+        $seriesProgress = $request->user()->watchProgress()
+            ->whereNull('completed_at')
+            ->where('position_seconds', '>', 0)
+            ->whereHas('episode', fn (Builder $query) => $query
+                ->whereIn('series_id', $seriesIds->values())
+                ->where('is_available', true))
+            ->with('episode')
+            ->orderByDesc('updated_at')
+            ->orderByDesc('id')
+            ->get()
+            ->unique(fn ($progress) => $progress->episode->series_id)
+            ->keyBy(fn ($progress) => $progress->episode->series_id);
+
+        $items->setCollection($pageItems->map(function (object $item) use ($movieProgress, $seriesIds, $seriesProgress): object {
+            if ($item->media_type === 'movie') {
+                $item->progress = $movieProgress->get($item->id);
+                $item->resume_episode = null;
+
+                return $item;
+            }
+
+            $seriesId = $seriesIds->get($item->slug);
+            $item->progress = $seriesId === null ? null : $seriesProgress->get($seriesId);
+            $item->resume_episode = $item->progress?->episode;
+
+            return $item;
+        }));
+
         return view('movies.index', [
-            'movies' => $movies,
+            'items' => $items,
+            'type' => $type,
             'search' => $search,
         ]);
     }

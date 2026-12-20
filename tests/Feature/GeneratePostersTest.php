@@ -2,8 +2,8 @@
 
 namespace Tests\Feature;
 
-use App\Models\Episode;
 use App\Models\Movie;
+use App\Models\Series;
 use App\Support\WebpImageValidator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
@@ -21,7 +21,7 @@ class GeneratePostersTest extends TestCase
         $moviePath = 'movies/Private.Movie.mp4';
         Storage::disk('local')->put($episodePath, 'video without cover metadata');
         Storage::disk('local')->put($moviePath, 'video without cover metadata');
-        Episode::query()->create([
+        Series::query()->where('slug', 'friends')->firstOrFail()->episodes()->create([
             'season_number' => 5,
             'episode_number' => 1,
             'title' => 'The One with the Test',

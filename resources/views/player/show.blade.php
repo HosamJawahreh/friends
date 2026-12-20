@@ -5,6 +5,9 @@
 @section('content')
     @php
         $playerSeasonLabel = str_pad((string) $episode->season_number, 2, '0', STR_PAD_LEFT);
+        $playerSeasonUrl = $series->slug === 'friends'
+            ? route('seasons.show', $episode->season_number)
+            : route('series.seasons.show', ['series' => $series, 'season' => $episode->season_number]);
     @endphp
 
     <div class="player-page"
@@ -12,7 +15,7 @@
          data-resume="{{ $progress && ! $progress->completed_at ? $progress->position_seconds : 0 }}"
          data-next-url="{{ $nextEpisode ? route('episodes.show', ['episode' => $nextEpisode, 'autoplay' => 1]) : '' }}"
          data-autoplay="{{ request()->boolean('autoplay') ? '1' : '0' }}">
-        <a class="back-link" href="{{ route('home') }}"><span aria-hidden="true">←</span> Back to all episodes</a>
+        <a class="back-link" href="{{ $series->slug === 'friends' ? route('home') : route('series.show', $series) }}"><span aria-hidden="true">←</span> Back to {{ $series->slug === 'friends' ? 'Friends episodes' : $series->title }}</a>
         <div class="player-layout">
             <section class="watch-column">
                 <div class="video-frame" id="video-frame" style="--player-poster: url('{{ asset('images/backgrounds/player-poster.webp') }}')">
@@ -25,7 +28,7 @@
                     </video>
                     <div class="video-loading" id="video-loading" role="status">Getting your episode ready<span>…</span></div>
                     <div class="player-topline">
-                        <span class="player-brand-mark">FRIENDS <i aria-hidden="true">•</i> TV</span>
+                        <span class="player-brand-mark">{{ $series->slug === 'friends' ? 'FRIENDS' : $series->title }} <i aria-hidden="true">•</i> TV</span>
                         <span>S{{ str_pad((string) $episode->season_number, 2, '0', STR_PAD_LEFT) }} · E{{ str_pad((string) $episode->episode_number, 2, '0', STR_PAD_LEFT) }}</span>
                     </div>
                     <button class="player-center-play" id="center-play" type="button" aria-label="Play episode">
@@ -119,7 +122,7 @@
                     <h2 id="player-season-heading">Season {{ $playerSeasonLabel }} episodes</h2>
                     <p>{{ $seasonEpisodes->count() }} {{ $seasonEpisodes->count() === 1 ? 'episode' : 'episodes' }} available</p>
                 </div>
-                <a class="player-season-view-all" href="{{ route('seasons.show', $episode->season_number) }}">View season <span aria-hidden="true">→</span></a>
+                <a class="player-season-view-all" href="{{ $playerSeasonUrl }}">View season <span aria-hidden="true">→</span></a>
             </div>
             @include('catalog.partials.season-episode-grid', [
                 'episodes' => $seasonEpisodes,
@@ -134,7 +137,11 @@
                     <h2 id="player-season-navigation-heading">Switch seasons</h2>
                 </div>
             </div>
-            @include('catalog.partials.season-grid')
+            @if ($series->slug === 'friends')
+                @include('catalog.partials.season-grid')
+            @else
+                @include('series.partials.season-grid', ['series' => $series, 'seasonCounts' => $seasonCounts])
+            @endif
         </section>
     </div>
 @endsection

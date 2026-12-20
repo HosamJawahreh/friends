@@ -180,6 +180,29 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .movie-card-meta .progress-track { margin-top: 5px; }
 .movie-empty-state { margin-top: 12px; }
 .movie-empty-state .button { margin-top: 3px; }
+.library-filter-tabs { display: flex; gap: 7px; margin: -4px 0 22px; overflow-x: auto; scrollbar-width: none; }
+.library-filter-tabs::-webkit-scrollbar { display: none; }
+.library-filter-tabs a { flex: 0 0 auto; padding: 8px 14px; border: 1px solid rgba(255,255,255,.09); border-radius: 20px; color: #a7a099; font-size: 9px; transition: border-color .2s ease, color .2s ease, background .2s ease; }
+.library-filter-tabs a:hover, .library-filter-tabs a.is-active { border-color: rgba(247,201,72,.42); background: rgba(247,201,72,.08); color: var(--orange-light); }
+.library-media-type { position: absolute; z-index: 1; top: 9px; left: 9px; padding: 5px 7px; border: 1px solid rgba(255,255,255,.18); border-radius: 2px; background: rgba(8,8,8,.72); color: #eee7df; font-size: 7px; letter-spacing: .13em; }
+.series-media-art { aspect-ratio: 2 / 3; }
+.series-hero { display: grid; grid-template-columns: minmax(0, 1fr) clamp(150px, 18vw, 230px); align-items: center; gap: clamp(24px, 5vw, 68px); margin: 22px 0 48px; padding: clamp(24px, 5vw, 60px); border: 1px solid rgba(255,255,255,.09); background: radial-gradient(ellipse at 18% 80%, rgba(116,65,41,.2), transparent 50%), linear-gradient(120deg, #201a17, #121111 70%); }
+.series-hero-copy h1 { margin: 14px 0 10px; font-family: Georgia, serif; font-size: clamp(38px, 5vw, 64px); font-weight: 400; letter-spacing: -.05em; }
+.series-hero-copy p { max-width: 650px; margin: 0 0 15px; color: #b7afa7; font-size: 12px; line-height: 1.7; }
+.series-hero-count { color: #a8a097; font-size: 10px; }
+.series-hero-count i { padding: 0 5px; color: var(--orange-light); font-style: normal; }
+.series-hero-art { display: block; width: 100%; aspect-ratio: 2 / 3; border: 1px solid rgba(255,255,255,.1); background: #171412; object-fit: cover; }
+.series-season-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; }
+.series-season-card { min-width: 0; transition: transform .2s ease; }
+.series-season-card:hover, .series-season-card:focus-visible { transform: translateY(-3px); }
+.series-season-card-art { display: flex; min-height: 145px; aspect-ratio: 1.2 / 1; flex-direction: column; align-items: flex-start; justify-content: center; gap: 7px; padding: clamp(14px, 2vw, 24px); border: 1px solid rgba(255,255,255,.09); background: radial-gradient(ellipse at 80% 10%, rgba(247,201,72,.1), transparent 52%), linear-gradient(145deg, #24211e, #141313); }
+.series-season-card-art .eyebrow { color: #aaa198; font-size: 7px; }
+.series-season-card-art strong { color: #f5efe7; font-family: Georgia, serif; font-size: clamp(29px, 4vw, 42px); font-weight: 400; }
+.series-season-card-art small { color: #8d857d; font-size: 9px; }
+.series-season-hero { margin: 22px 0 36px; padding: clamp(24px, 4vw, 42px); border: 1px solid rgba(255,255,255,.09); background: radial-gradient(ellipse at 80% 10%, rgba(116,65,41,.2), transparent 44%), linear-gradient(120deg, #201a17, #121111 70%); }
+.series-season-hero h1 { margin: 10px 0 6px; font-family: Georgia, serif; font-size: clamp(34px, 5vw, 58px); font-weight: 400; letter-spacing: -.04em; }
+.series-season-hero h1 em { color: var(--orange-light); font-weight: 400; }
+.series-season-hero p { margin: 0; color: #aaa198; font-size: 11px; }
 .moments-strip { display: grid; grid-template-columns: minmax(210px, 1.25fr) repeat(4, minmax(0, 1fr)); gap: 12px; align-items: center; margin: 0 0 52px; padding: 14px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface); }
 .moments-strip > div { display: flex; flex-direction: column; gap: 7px; padding: 0 10px; }
 .moments-strip > div strong { max-width: 190px; color: #fff; font-family: Georgia, serif; font-size: 17px; font-weight: 400; line-height: 1.2; }
@@ -405,8 +428,11 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .upload-file-list:empty { display: none; }
 .upload-file-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(120px, .7fr) 90px; align-items: center; gap: 15px; min-width: 0; padding: 11px 12px; border: 1px solid rgba(255,255,255,.07); border-radius: 2px; background: rgba(11,11,11,.42); }
 .movie-upload-fields { display: grid; grid-column: 1 / -1; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 10px; }
+.episode-upload-fields { display: grid; grid-column: 1 / -1; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.movie-upload-field--wide { grid-column: 1 / -1; }
 .movie-upload-field { display: flex; min-width: 0; flex-direction: column; gap: 5px; color: #c9c1b8; font-size: 9px; }
 .movie-upload-field input, .movie-upload-field textarea { width: 100%; min-width: 0; padding: 9px 10px; border: 1px solid rgba(255,255,255,.12); border-radius: 2px; outline: none; background: #0b0b0b; color: #f0eae2; font: inherit; font-size: 10px; }
+.movie-upload-field input[type="file"] { cursor: pointer; font-size: 9px; }
 .movie-upload-field input:focus, .movie-upload-field textarea:focus { border-color: rgba(247,201,72,.65); }
 .movie-upload-field textarea { min-height: 58px; resize: vertical; line-height: 1.5; }
 .upload-file-info { display: flex; min-width: 0; flex-direction: column; gap: 4px; }
@@ -456,6 +482,33 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .movie-upload-copy .movie-upload-description { display: -webkit-box; overflow: hidden; color: #aaa29a; font-size: 9px; line-height: 1.5; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .movie-upload-copy small { color: #817a73; font-size: 8px; }
 .movie-upload-ready { color: #a9ddd4; font-size: 7px; letter-spacing: .12em; }
+.library-studio-heading { margin: 15px 0 28px; }
+.library-studio-heading h1 { margin: 11px 0 8px; font-family: Georgia, serif; font-size: clamp(38px, 5vw, 60px); font-weight: 400; letter-spacing: -.05em; }
+.library-studio-heading h1 em { color: var(--orange-light); font-weight: 400; }
+.library-studio-heading p { max-width: 600px; margin: 0; color: var(--muted); font-size: 11px; line-height: 1.7; }
+.library-studio-status { margin-bottom: 18px; padding: 12px 15px; border: 1px solid rgba(107,182,171,.25); background: rgba(107,182,171,.07); color: #a9ddd4; font-size: 11px; }
+.library-studio-columns { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr); align-items: start; gap: 18px; }
+.library-studio-column { display: flex; min-width: 0; flex-direction: column; gap: 17px; }
+.library-managed-panel .section-heading { margin-bottom: 12px; }
+.library-managed-panel .section-heading h2 { display: flex; align-items: center; gap: 9px; }
+.admin-count { display: grid; width: 22px; height: 22px; place-items: center; border: 1px solid var(--line); border-radius: 50%; color: #aaa39b; font-family: Inter, ui-sans-serif, sans-serif; font-size: 9px; }
+.library-managed-list { margin: 0; padding: 0; border-top: 1px solid var(--line); list-style: none; }
+.library-managed-row { display: grid; grid-template-columns: 72px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.library-managed-art { position: relative; display: block; aspect-ratio: 16 / 9; overflow: hidden; border: 1px solid rgba(255,255,255,.08); background: #141313; }
+.library-managed-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.library-managed-copy { display: flex; min-width: 0; flex-direction: column; gap: 5px; }
+.library-managed-copy strong, .library-managed-copy small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.library-managed-copy strong { color: #eee7df; font-size: 10px; font-weight: 550; }
+.library-managed-copy small { color: #817a73; font-size: 8px; }
+.library-managed-kind { color: #968e85; font-size: 7px; letter-spacing: .12em; }
+.library-studio-empty { margin: 0; padding-top: 13px; border-top: 1px solid var(--line); color: #aaa39b; font-size: 10px; }
+.series-create-form { display: grid; gap: 13px; }
+.series-create-form .button { justify-self: start; margin-top: 2px; }
+.movie-upload-field select { width: 100%; min-width: 0; padding: 10px; border: 1px solid rgba(255,255,255,.12); border-radius: 2px; outline: none; background: #0b0b0b; color: #f0eae2; font: inherit; font-size: 10px; }
+.movie-upload-field select:focus { border-color: rgba(247,201,72,.65); }
+.series-upload-select { max-width: 440px; margin: 0 0 15px; }
+.optional-label { color: #807971; font-size: 7px; letter-spacing: .1em; }
+.form-error { color: #ffaaa1; font-size: 9px; line-height: 1.5; }
 .upload-empty-state { display: flex; align-items: center; gap: 12px; padding: 18px 0 3px; border-top: 1px solid var(--line); }
 .upload-empty-state > span { color: rgba(247,201,72,.55); font-family: Georgia, serif; font-size: 19px; }
 .upload-empty-state p { margin: 0; color: #aaa39b; font-size: 10px; line-height: 1.6; }
@@ -477,6 +530,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
     .episode-grid, .continue-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .season-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     .movie-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .series-season-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     .moments-strip { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     .moments-strip > div { grid-column: 1 / -1; }
     .admin-grid { grid-template-columns: minmax(240px, .8fr) minmax(0, 1.2fr); }
@@ -587,6 +641,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
     .admin-heading { align-items: start; flex-direction: column; gap: 16px; }
     .admin-heading .button { min-height: 36px; }
     .admin-grid { grid-template-columns: 1fr; }
+    .library-studio-columns { grid-template-columns: 1fr; }
     .admin-panel { padding: 17px; }
     .upload-page > .episode-upload-panel { margin-bottom: 37px; }
     .upload-season-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
@@ -599,7 +654,18 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
     .upload-queue-actions { width: 100%; }
     .upload-queue-actions .button-primary { flex: 1; }
     .upload-file-row { grid-template-columns: minmax(0, 1fr) 72px; gap: 7px 10px; }
-    .movie-upload-fields { grid-template-columns: 1fr; }
+    .movie-upload-fields, .episode-upload-fields { grid-template-columns: 1fr; }
+    .series-hero { grid-template-columns: minmax(0, 1fr) clamp(82px, 24vw, 112px); gap: 14px; margin: 15px 0 34px; padding: 20px 16px; }
+    .series-hero-copy h1 { margin-top: 10px; font-size: clamp(29px, 8vw, 37px); }
+    .series-hero-copy .eyebrow { font-size: 7px; }
+    .series-hero-copy p { font-size: 10px; }
+    .series-season-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 11px; }
+    .series-season-card-art { min-height: 120px; }
+    .series-season-hero { margin: 15px 0 29px; padding: 23px 18px; }
+    .series-season-hero h1 { font-size: 36px; }
+    .library-studio-heading { margin: 8px 0 22px; }
+    .library-studio-heading h1 { font-size: 39px; }
+    .library-managed-row { grid-template-columns: 60px minmax(0, 1fr) auto; gap: 9px; }
     .upload-file-status { grid-column: 1; grid-row: 2; }
     .upload-file-progress { grid-column: 2; grid-row: 2; }
     .uploaded-episodes-heading { align-items: flex-start; flex-direction: column; gap: 4px; }

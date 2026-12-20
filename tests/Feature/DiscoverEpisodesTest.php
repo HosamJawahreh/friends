@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Episode;
+use App\Models\Series;
 use App\Support\EpisodePosterGenerator;
 use App\Support\WebpImageValidator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -77,6 +78,30 @@ class DiscoverEpisodesTest extends TestCase
         self::assertTrue(WebpImageValidator::isValidContents(Storage::disk('local')->get($secondPosterPath)));
         self::assertSame($frameCover, Storage::disk('local')->get($thirdPosterPath));
         self::assertSame($frameCover, Storage::disk('local')->get($fourthPosterPath));
+    }
+
+    public function test_friends_discovery_does_not_hide_episodes_from_other_series(): void
+    {
+        Storage::fake('local');
+        $series = Series::factory()->create();
+        $episode = $series->episodes()->create([
+            'season_number' => 1,
+            'episode_number' => 1,
+            'title' => 'The First Episode',
+            'filename' => 'Example.Show.S01E01.mp4',
+            'disk_path' => 'series/'.$series->slug.'/Season 01/Example.Show.S01E01.mp4',
+            'is_available' => true,
+        ]);
+
+        $this->artisan('friends:discover-episodes')
+            ->expectsOutputToContain('No matching MP4 files found.')
+            ->assertExitCode(0);
+
+        $this->assertDatabaseHas('episodes', [
+            'id' => $episode->id,
+            'series_id' => $series->id,
+            'is_available' => true,
+        ]);
     }
 
     private function mp4WithCover(string $cover): string

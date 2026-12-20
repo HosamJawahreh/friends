@@ -616,10 +616,12 @@ if (moviePage && movieVideo) {
     window.addEventListener('pagehide', () => saveMovieProgress(true, true));
 }
 
-document.querySelectorAll('[data-episode-upload], [data-movie-upload]').forEach((panel) => {
+document.querySelectorAll('[data-series-upload], [data-movie-upload]').forEach((panel) => {
     const isMovieUpload = panel.hasAttribute('data-movie-upload');
+    const isSeriesUpload = panel.hasAttribute('data-series-upload');
     const uploadType = isMovieUpload ? 'movie' : 'episode';
     const uploadLabel = isMovieUpload ? 'movies' : 'episodes';
+    const seriesSelect = panel.querySelector('[data-series-select]');
     const fileInput = panel.querySelector('[data-upload-files]');
     const dropzone = panel.querySelector('[data-upload-dropzone]');
     const fileList = panel.querySelector('[data-upload-file-list]');
@@ -634,10 +636,9 @@ document.querySelectorAll('[data-episode-upload], [data-movie-upload]').forEach(
     const refreshButton = panel.querySelector('[data-upload-refresh]');
     const maxFileSize = Number(panel.dataset.maxFileSize) || 500_000 * 1024;
     const maxConcurrentUploads = Number(panel.dataset.uploadConcurrency) || 2;
-    const fixedSeason = Number(panel.dataset.season) || null;
     const defaultHelpText = isMovieUpload
-        ? 'Movies upload one at a time to keep large files reliable.'
-        : 'Two files upload at a time. Each episode is sent separately so progress and errors are clear.';
+        ? 'Movies upload one at a time to keep large files reliable. Add a poster if you have one; artwork is generated when omitted.'
+        : 'Two files upload at a time. Assign a season and episode number to each file before uploading.';
     let items = [];
     let running = false;
     let cursor = 0;
@@ -678,6 +679,13 @@ document.querySelectorAll('[data-episode-upload], [data-movie-upload]').forEach(
             return;
         }
 
+        if (item.posterError) {
+            setStatus(item, item.posterError, 'invalid');
+            updateQueueControls();
+
+            return;
+        }
+
         const hasTitle = item.titleInput.value.trim() !== '';
         const hasDescription = item.descriptionInput.value.trim() !== '';
 
@@ -689,25 +697,88 @@ document.querySelectorAll('[data-episode-upload], [data-movie-upload]').forEach(
         updateQueueControls();
     };
 
+    const updateSeasonOptions = (item) => {
+        const previousSeason = item.seasonInput.value;
+        const option = seriesSelect.selectedOptions[0];
+        const seasonCount = Number(option?.dataset.seasonCount || 0);
+        item.seasonInput.replaceChildren(new Option('Choose season', ''));
+
+        for (let season = 1; season <= seasonCount; season += 1) {
+            item.seasonInput.add(new Option(`Season ${String(season).padStart(2, '0')}`, String(season)));
+        }
+
+        if (Number(previousSeason) <= seasonCount) {
+            item.seasonInput.value = previousSeason;
+        }
+    };
+
+    const updateSeriesEpisodeDetails = () => {
+        if (!isSeriesUpload) {
+            return;
+        }
+
+        items.forEach((item) => {
+            if (item.fileError || ['complete', 'warning'].includes(item.state)) {
+                return;
+            }
+
+            const seasonNumber = Number(item.seasonInput.value);
+            const episodeNumber = Number(item.episodeInput.value);
+
+            if (!seriesSelect.value || !seasonNumber || !episodeNumber) {
+                setStatus(item, 'Choose a series, season, and episode number', 'needs-details');
+
+                return;
+            }
+
+            if (!Number.isInteger(episodeNumber) || episodeNumber < 1 || episodeNumber > 99) {
+                setStatus(item, 'Enter a whole episode number between 1 and 99', 'invalid');
+
+                return;
+            }
+
+            const isDuplicate = items.some((candidate) => (
+                candidate !== item
+                && !candidate.fileError
+                && Number(candidate.seasonInput.value) === seasonNumber
+                && Number(candidate.episodeInput.value) === episodeNumber
+            ));
+
+            setStatus(
+                item,
+                isDuplicate ? 'This season and episode are listed more than once' : 'Ready to upload',
+                isDuplicate ? 'invalid' : 'ready',
+            );
+        });
+    };
+
     const updateQueueControls = () => {
         const readyCount = items.filter((item) => item.state === 'ready').length;
         const incompleteMovieDetails = isMovieUpload && items.some((item) => item.state === 'needs-details');
+        const incompleteEpisodeDetails = isSeriesUpload && items.some((item) => item.state === 'needs-details');
+        let queueHelpText = defaultHelpText;
 
         summary.textContent = items.length === 0
             ? 'No files selected'
             : `${items.length} file${items.length === 1 ? '' : 's'} selected · ${readyCount} ready`;
-        helpText.textContent = incompleteMovieDetails
-            ? 'Every movie needs its own title and description before it can be uploaded.'
-            : items.length === 0 || readyCount === items.length
-                ? defaultHelpText
-                : 'Files with filename or size issues will not be sent. Review the messages, then select corrected files.';
+        if (incompleteMovieDetails) {
+            queueHelpText = 'Every movie needs its own title and description before it can be uploaded. A poster is optional.';
+        } else if (isSeriesUpload && !seriesSelect.value) {
+            queueHelpText = 'Choose the TV series before uploading its episodes.';
+        } else if (incompleteEpisodeDetails) {
+            queueHelpText = 'Choose a season and episode number for every episode you want to upload.';
+        } else if (items.length > 0 && readyCount !== items.length) {
+            queueHelpText = 'Files with filename or size issues will not be sent. Review the messages, then select corrected files.';
+        }
+        helpText.textContent = queueHelpText;
         startButton.disabled = running
             || readyCount === 0
-            || (isMovieUpload && readyCount !== items.length);
+            || (isMovieUpload && readyCount !== items.length)
+            || (isSeriesUpload && (!seriesSelect.value || incompleteEpisodeDetails));
         clearButton.disabled = running || items.length === 0;
     };
 
-    const validateFile = (file, seenEpisodes) => {
+    const validateFile = (file, seenFiles) => {
         if (!file.name.toLowerCase().endsWith('.mp4')) {
             return 'Choose a file with the .mp4 extension.';
         }
@@ -718,45 +789,21 @@ document.querySelectorAll('[data-episode-upload], [data-movie-upload]').forEach(
 
         if (isMovieUpload) {
             const movieFilename = file.name.toLowerCase();
-            if (seenEpisodes.has(movieFilename)) {
+            if (seenFiles.has(movieFilename)) {
                 return 'A movie with this filename is listed more than once.';
             }
 
-            seenEpisodes.add(movieFilename);
-
-            return null;
+            seenFiles.add(movieFilename);
         }
-
-        const code = file.name.match(/S(\d{1,2})E(\d{1,2})(?!\d)/i);
-        if (!code) {
-            return 'Filename must include an episode code such as S05E01.';
-        }
-
-        const seasonNumber = Number(code[1]);
-        const episodeNumber = Number(code[2]);
-        if (seasonNumber < 1 || seasonNumber > 10 || episodeNumber < 1) {
-            return 'The filename has an invalid season or episode number.';
-        }
-
-        if (fixedSeason && seasonNumber !== fixedSeason) {
-            return `This page accepts Season ${String(fixedSeason).padStart(2, '0')} episodes only.`;
-        }
-
-        const episodeKey = `${seasonNumber}:${episodeNumber}`;
-        if (seenEpisodes.has(episodeKey)) {
-            return 'This season and episode are listed more than once in the selection.';
-        }
-
-        seenEpisodes.add(episodeKey);
 
         return null;
     };
 
     const renderQueue = (files) => {
         fileList.replaceChildren();
-        const seenEpisodes = new Set();
+        const seenFiles = new Set();
         items = files.map((file, index) => {
-            const error = validateFile(file, seenEpisodes);
+            const error = validateFile(file, seenFiles);
             const row = document.createElement('li');
             row.className = 'upload-file-row';
             const info = document.createElement('div');
@@ -783,6 +830,9 @@ document.querySelectorAll('[data-episode-upload], [data-movie-upload]').forEach(
 
             let titleInput = null;
             let descriptionInput = null;
+            let posterInput = null;
+            let seasonInput = null;
+            let episodeInput = null;
 
             if (isMovieUpload) {
                 const metadata = document.createElement('div');
@@ -801,8 +851,19 @@ document.querySelectorAll('[data-episode-upload], [data-movie-upload]').forEach(
                 titleInput.autocomplete = 'off';
                 titleLabel.append(titleInput);
 
+                const posterLabel = document.createElement('label');
+                posterLabel.className = 'movie-upload-field';
+                posterLabel.htmlFor = `movie-poster-${index}`;
+                posterLabel.textContent = 'Poster (optional · JPG, PNG, WebP · 10 MB max)';
+                posterInput = document.createElement('input');
+                posterInput.id = posterLabel.htmlFor;
+                posterInput.type = 'file';
+                posterInput.accept = '.jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp';
+                posterLabel.append(posterInput);
+
                 const descriptionLabel = document.createElement('label');
                 descriptionLabel.className = 'movie-upload-field';
+                descriptionLabel.classList.add('movie-upload-field--wide');
                 descriptionLabel.htmlFor = `movie-description-${index}`;
                 descriptionLabel.textContent = 'Description';
                 descriptionInput = document.createElement('textarea');
@@ -813,8 +874,39 @@ document.querySelectorAll('[data-episode-upload], [data-movie-upload]').forEach(
                 descriptionInput.placeholder = 'Write a short summary for your family';
                 descriptionLabel.append(descriptionInput);
 
-                metadata.append(titleLabel, descriptionLabel);
+                metadata.append(titleLabel, posterLabel, descriptionLabel);
                 row.append(metadata);
+            }
+
+            if (isSeriesUpload) {
+                const episodeFields = document.createElement('div');
+                episodeFields.className = 'episode-upload-fields';
+
+                const seasonLabel = document.createElement('label');
+                seasonLabel.className = 'movie-upload-field';
+                seasonLabel.htmlFor = `episode-season-${index}`;
+                seasonLabel.textContent = 'Season';
+                seasonInput = document.createElement('select');
+                seasonInput.id = seasonLabel.htmlFor;
+                seasonInput.required = true;
+                seasonLabel.append(seasonInput);
+
+                const episodeLabel = document.createElement('label');
+                episodeLabel.className = 'movie-upload-field';
+                episodeLabel.htmlFor = `episode-number-${index}`;
+                episodeLabel.textContent = 'Episode number';
+                episodeInput = document.createElement('input');
+                episodeInput.id = episodeLabel.htmlFor;
+                episodeInput.type = 'number';
+                episodeInput.min = '1';
+                episodeInput.max = '99';
+                episodeInput.step = '1';
+                episodeInput.required = true;
+                episodeInput.placeholder = 'e.g. 1';
+                episodeLabel.append(episodeInput);
+
+                episodeFields.append(seasonLabel, episodeLabel);
+                row.append(episodeFields);
             }
 
             fileList.append(row);
@@ -829,18 +921,54 @@ document.querySelectorAll('[data-episode-upload], [data-movie-upload]').forEach(
                 fileError: error,
                 titleInput,
                 descriptionInput,
+                posterInput,
+                posterError: null,
+                seasonInput,
+                episodeInput,
             };
-            const initialState = error ? 'invalid' : (isMovieUpload ? 'needs-details' : 'ready');
-            const initialStatus = error || (isMovieUpload ? 'Add a title and description' : 'Ready to upload');
+            const initialState = error ? 'invalid' : (isMovieUpload || isSeriesUpload ? 'needs-details' : 'ready');
+            const initialStatus = error || (isMovieUpload
+                ? 'Add a title and description'
+                : isSeriesUpload
+                    ? 'Choose a series, season, and episode number'
+                    : 'Ready to upload');
             setStatus(item, initialStatus, initialState);
 
             if (isMovieUpload) {
                 titleInput.addEventListener('input', () => updateMovieDetails(item));
                 descriptionInput.addEventListener('input', () => updateMovieDetails(item));
+                posterInput.addEventListener('change', () => {
+                    const poster = posterInput.files?.[0];
+                    item.posterError = null;
+
+                    if (poster && !/\.(jpe?g|png|webp)$/i.test(poster.name)) {
+                        item.posterError = 'Choose a JPG, PNG, or WebP poster.';
+                    } else if (poster && poster.size > 10 * 1024 * 1024) {
+                        item.posterError = 'Movie posters must be 10 MB or smaller.';
+                    }
+
+                    updateMovieDetails(item);
+                });
+            }
+
+            if (isSeriesUpload) {
+                seasonInput.addEventListener('change', () => {
+                    updateSeriesEpisodeDetails();
+                    updateQueueControls();
+                });
+                episodeInput.addEventListener('input', () => {
+                    updateSeriesEpisodeDetails();
+                    updateQueueControls();
+                });
             }
 
             return item;
         });
+
+        if (isSeriesUpload) {
+            items.forEach(updateSeasonOptions);
+            updateSeriesEpisodeDetails();
+        }
 
         overall.hidden = items.length === 0;
         refreshButton.hidden = true;
@@ -858,9 +986,14 @@ document.querySelectorAll('[data-episode-upload], [data-movie-upload]').forEach(
         if (isMovieUpload) {
             body.append('title', item.titleInput.value.trim());
             body.append('description', item.descriptionInput.value.trim());
+            if (item.posterInput.files?.[0]) {
+                body.append('poster', item.posterInput.files[0], item.posterInput.files[0].name);
+            }
         }
-        if (!isMovieUpload && fixedSeason) {
-            body.append('season', String(fixedSeason));
+        if (isSeriesUpload) {
+            body.append('series_id', seriesSelect.value);
+            body.append('season_number', item.seasonInput.value);
+            body.append('episode_number', item.episodeInput.value);
         }
 
         request.open('POST', panel.dataset.uploadUrl);
@@ -887,7 +1020,7 @@ document.querySelectorAll('[data-episode-upload], [data-movie-upload]').forEach(
                 const result = isMovieUpload
                     ? (uploadedFile?.title || 'Uploaded')
                     : uploadedFile
-                        ? `Season ${String(uploadedFile.season).padStart(2, '0')} · Episode ${String(uploadedFile.number).padStart(2, '0')}`
+                        ? `${uploadedFile.series} · S${String(uploadedFile.season).padStart(2, '0')}E${String(uploadedFile.number).padStart(2, '0')}`
                         : 'Uploaded';
                 setStatus(item, payload?.warning ? `${result} · cover pending` : `${result} · ready`, payload?.warning ? 'warning' : 'complete');
                 if (payload?.warning) {
@@ -896,6 +1029,11 @@ document.querySelectorAll('[data-episode-upload], [data-movie-upload]').forEach(
             } else {
                 const validationMessage = payload?.errors?.title?.[0]
                     || payload?.errors?.description?.[0]
+                    || payload?.errors?.poster?.[0]
+                    || payload?.errors?.series_id?.[0]
+                    || payload?.errors?.season_number?.[0]
+                    || payload?.errors?.episode_number?.[0]
+                    || payload?.errors?.episode?.[0]
                     || payload?.errors?.movie?.[0];
                 const message = payload?.message === 'The POST data is too large.'
                     ? (isMovieUpload
@@ -930,6 +1068,9 @@ document.querySelectorAll('[data-episode-upload], [data-movie-upload]').forEach(
         startButton.textContent = needsAttention ? 'Review upload results' : 'Uploads complete';
         clearButton.disabled = false;
         fileInput.disabled = false;
+        if (seriesSelect) {
+            seriesSelect.disabled = false;
+        }
         dropzone.classList.remove('is-uploading');
         helpText.textContent = needsAttention
             ? 'Some files need attention. Correct movie details or resolve the listed file and server issues, then retry or clear the queue.'
@@ -938,6 +1079,11 @@ document.querySelectorAll('[data-episode-upload], [data-movie-upload]').forEach(
             if (item.titleInput && !['complete', 'warning'].includes(item.state)) {
                 item.titleInput.disabled = false;
                 item.descriptionInput.disabled = false;
+                item.posterInput.disabled = false;
+            }
+            if (item.seasonInput && !['complete', 'warning'].includes(item.state)) {
+                item.seasonInput.disabled = false;
+                item.episodeInput.disabled = false;
             }
         });
         refreshButton.hidden = uploadedCount === 0;
@@ -969,11 +1115,20 @@ document.querySelectorAll('[data-episode-upload], [data-movie-upload]').forEach(
     };
 
     fileInput.addEventListener('change', () => renderQueue(Array.from(fileInput.files || [])));
+    if (seriesSelect) {
+        seriesSelect.addEventListener('change', () => {
+            items.forEach(updateSeasonOptions);
+            updateSeriesEpisodeDetails();
+            updateQueueControls();
+        });
+    }
+
     startButton.addEventListener('click', () => {
         if (
             running
             || !items.some((item) => item.state === 'ready')
             || (isMovieUpload && items.some((item) => item.state !== 'ready'))
+            || (isSeriesUpload && (!seriesSelect.value || items.some((item) => item.state === 'needs-details')))
         ) {
             return;
         }
@@ -982,6 +1137,9 @@ document.querySelectorAll('[data-episode-upload], [data-movie-upload]').forEach(
         cursor = 0;
         activeUploads = 0;
         fileInput.disabled = true;
+        if (seriesSelect) {
+            seriesSelect.disabled = true;
+        }
         startButton.disabled = true;
         startButton.textContent = 'Uploading…';
         clearButton.disabled = true;
@@ -992,6 +1150,11 @@ document.querySelectorAll('[data-episode-upload], [data-movie-upload]').forEach(
                 if (item.titleInput) {
                     item.titleInput.disabled = true;
                     item.descriptionInput.disabled = true;
+                    item.posterInput.disabled = true;
+                }
+                if (item.seasonInput) {
+                    item.seasonInput.disabled = true;
+                    item.episodeInput.disabled = true;
                 }
                 setStatus(item, 'Waiting in queue', 'ready');
             }

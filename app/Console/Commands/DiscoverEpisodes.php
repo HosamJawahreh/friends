@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Models\Episode;
+use App\Models\Series;
 use App\Support\EpisodeFilename;
 use App\Support\PrivatePosterManager;
 use Illuminate\Console\Command;
@@ -17,6 +18,7 @@ class DiscoverEpisodes extends Command
     public function handle(PrivatePosterManager $posterManager): int
     {
         $disk = Storage::disk('local');
+        $friendsSeries = Series::query()->where('slug', 'friends')->firstOrFail();
 
         for ($season = 1; $season <= 10; $season++) {
             $disk->makeDirectory('friends/'.sprintf('Season %02d', $season));
@@ -32,7 +34,7 @@ class DiscoverEpisodes extends Command
             $filename = basename($relativePath);
             $parsed = EpisodeFilename::parse($filename);
 
-            if ($parsed === null) {
+            if ($parsed === null || $parsed['season'] > 10) {
                 $this->components->warn("Skipped unrecognized filename: {$filename}");
 
                 continue;
@@ -58,7 +60,7 @@ class DiscoverEpisodes extends Command
             ];
         }
 
-        Episode::query()->update(['is_available' => false]);
+        $friendsSeries->episodes()->update(['is_available' => false]);
         $indexed = 0;
         $posterCounts = [
             'existing' => 0,
@@ -83,6 +85,7 @@ class DiscoverEpisodes extends Command
 
             Episode::query()->updateOrCreate(
                 [
+                    'series_id' => $friendsSeries->id,
                     'season_number' => $metadata['season'],
                     'episode_number' => $metadata['episode'],
                 ],

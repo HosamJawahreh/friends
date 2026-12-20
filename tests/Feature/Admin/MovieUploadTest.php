@@ -17,7 +17,7 @@ class MovieUploadTest extends TestCase
 
     public function test_unauthenticated_upload_page_redirects_to_login(): void
     {
-        $this->get(route('admin.movies.index'))
+        $this->get(route('admin.library.index'))
             ->assertRedirect(route('login'));
     }
 
@@ -26,7 +26,7 @@ class MovieUploadTest extends TestCase
         $member = User::factory()->create(['is_admin' => false]);
 
         $this->actingAs($member)
-            ->get(route('admin.movies.index'))
+            ->get(route('admin.library.index'))
             ->assertForbidden();
     }
 
@@ -36,7 +36,7 @@ class MovieUploadTest extends TestCase
         $member = User::factory()->create(['is_admin' => false]);
 
         $this->actingAs($member)
-            ->post(route('admin.movies.store'), [
+            ->post(route('admin.library.movies.store'), [
                 'movie' => UploadedFile::fake()->create('The.Matrix.1999.mp4', 1, 'video/mp4'),
             ], ['Accept' => 'application/json'])
             ->assertForbidden();
@@ -50,11 +50,15 @@ class MovieUploadTest extends TestCase
         $admin = User::factory()->create(['is_admin' => true]);
 
         $this->actingAs($admin)
-            ->get(route('admin.movies.index'))
+            ->get(route('admin.library.index'))
             ->assertOk()
-            ->assertSee('Add a title and description for each movie')
+            ->assertSee('Add a title and description for each movie, upload a poster if you have one')
             ->assertSee('accept=".mp4,video/mp4"', false)
-            ->assertSee('Add Movies');
+            ->assertSee('Create a series')
+            ->assertSee('name="season_count"', false)
+            ->assertSee('Library Studio')
+            ->assertDontSee('Friends Episodes')
+            ->assertDontSee('Add Movies');
     }
 
     public function test_administrators_get_a_branded_poster_when_ffmpeg_is_unavailable(): void
@@ -68,7 +72,7 @@ class MovieUploadTest extends TestCase
             ->andReturn(null);
 
         $this->actingAs($admin)
-            ->post(route('admin.movies.store'), [
+            ->post(route('admin.library.movies.store'), [
                 'title' => 'The Matrix',
                 'description' => 'A computer hacker learns the world is not what it seems.',
                 'movie' => UploadedFile::fake()
@@ -95,10 +99,59 @@ class MovieUploadTest extends TestCase
         self::assertTrue(WebpImageValidator::isValidContents($poster));
 
         $this->actingAs($admin)
-            ->get(route('admin.movies.index'))
+            ->get(route('admin.library.index'))
             ->assertOk()
             ->assertSee($movie->title)
             ->assertSee($movie->description);
+    }
+
+    public function test_administrators_can_upload_a_private_movie_poster(): void
+    {
+        Storage::fake('local');
+        $admin = User::factory()->create(['is_admin' => true]);
+        $poster = UploadedFile::fake()->image('cover.jpg', 600, 900);
+        $this->mock(ExecutableFinder::class)
+            ->shouldNotReceive('find');
+
+        $this->actingAs($admin)
+            ->post(route('admin.library.movies.store'), [
+                'title' => 'The Sample Movie',
+                'description' => 'A private movie with custom artwork.',
+                'poster' => $poster,
+                'movie' => UploadedFile::fake()->create('sample-movie.mp4', 1, 'video/mp4'),
+            ], ['Accept' => 'application/json'])
+            ->assertCreated()
+            ->assertJsonPath('movie.title', 'The Sample Movie')
+            ->assertJsonPath('poster_ready', true)
+            ->assertJsonPath('poster_source', 'existing');
+
+        $movie = Movie::query()->sole();
+        $this->assertSame('A private movie with custom artwork.', $movie->description);
+        Storage::disk('local')->assertExists($movie->poster_path);
+        self::assertTrue(WebpImageValidator::isValidContents(
+            Storage::disk('local')->get($movie->poster_path),
+        ));
+    }
+
+    public function test_movie_upload_rejects_an_invalid_poster_before_storing_the_movie(): void
+    {
+        Storage::fake('local');
+        $admin = User::factory()->create(['is_admin' => true]);
+
+        $this->actingAs($admin)
+            ->post(route('admin.library.movies.store'), [
+                'title' => 'The Sample Movie',
+                'description' => 'A movie description.',
+                'poster' => UploadedFile::fake()->create('cover.jpg', 1, 'application/pdf'),
+                'movie' => UploadedFile::fake()->create('sample-movie.mp4', 1, 'video/mp4'),
+            ], ['Accept' => 'application/json'])
+            ->assertUnprocessable()
+            ->assertInvalid([
+                'poster' => 'Choose a valid image for the movie poster.',
+            ]);
+
+        Storage::disk('local')->assertEmpty();
+        $this->assertDatabaseCount('movies', 0);
     }
 
     public function test_uploads_reject_non_mp4_content_with_a_clear_validation_error(): void
@@ -107,7 +160,7 @@ class MovieUploadTest extends TestCase
         $admin = User::factory()->create(['is_admin' => true]);
 
         $this->actingAs($admin)
-            ->post(route('admin.movies.store'), [
+            ->post(route('admin.library.movies.store'), [
                 'title' => 'The Matrix',
                 'description' => 'A computer hacker learns the world is not what it seems.',
                 'movie' => UploadedFile::fake()->create('The.Matrix.mp4', 1, 'application/pdf'),
@@ -127,7 +180,7 @@ class MovieUploadTest extends TestCase
         $admin = User::factory()->create(['is_admin' => true]);
 
         $this->actingAs($admin)
-            ->post(route('admin.movies.store'), [
+            ->post(route('admin.library.movies.store'), [
                 'title' => 'The Matrix',
                 'description' => 'A computer hacker learns the world is not what it seems.',
                 'movie' => UploadedFile::fake()->create('The.Matrix.mov', 1, 'video/mp4'),
@@ -147,7 +200,7 @@ class MovieUploadTest extends TestCase
         $admin = User::factory()->create(['is_admin' => true]);
 
         $this->actingAs($admin)
-            ->post(route('admin.movies.store'), [
+            ->post(route('admin.library.movies.store'), [
                 'title' => 'The Matrix',
                 'description' => 'A computer hacker learns the world is not what it seems.',
                 'movie' => UploadedFile::fake()
@@ -169,7 +222,7 @@ class MovieUploadTest extends TestCase
         $admin = User::factory()->create(['is_admin' => true]);
 
         $this->actingAs($admin)
-            ->post(route('admin.movies.store'), [
+            ->post(route('admin.library.movies.store'), [
                 'movie' => UploadedFile::fake()->create('The.Matrix.mp4', 1, 'video/mp4'),
             ], ['Accept' => 'application/json'])
             ->assertUnprocessable()
@@ -188,7 +241,7 @@ class MovieUploadTest extends TestCase
         $admin = User::factory()->create(['is_admin' => true]);
 
         $this->actingAs($admin)
-            ->post(route('admin.movies.store'), [
+            ->post(route('admin.library.movies.store'), [
                 'title' => str_repeat('T', 256),
                 'description' => str_repeat('D', 2001),
                 'movie' => UploadedFile::fake()->create('The.Matrix.mp4', 1, 'video/mp4'),
@@ -201,5 +254,16 @@ class MovieUploadTest extends TestCase
 
         Storage::disk('local')->assertEmpty();
         $this->assertDatabaseCount('movies', 0);
+    }
+
+    public function test_administrators_cannot_open_the_removed_upload_pages(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+
+        $this->actingAs($admin)
+            ->get('/manage/uploads')
+            ->assertNotFound();
+
+        $this->get('/manage/movies')->assertNotFound();
     }
 }

@@ -20,10 +20,9 @@
             </a>
             <nav class="header-nav" aria-label="Main navigation">
                 <a href="{{ route('home') }}" class="{{ request()->routeIs('home') ? 'is-active' : '' }}">Home</a>
-                <a href="{{ route('movies.index') }}" class="{{ request()->routeIs('movies.*') ? 'is-active' : '' }}">Friends TV</a>
+                <a href="{{ route('movies.index') }}" class="{{ request()->routeIs('movies.*', 'series.*') ? 'is-active' : '' }}">Friends TV</a>
                 @can('manage-users')
-                    <a href="{{ route('admin.episodes.uploads.index') }}" class="{{ request()->routeIs('admin.episodes.uploads.*') ? 'is-active' : '' }}"><span class="nav-full">Friends Episodes</span><span class="nav-compact">Episodes</span></a>
-                    <a href="{{ route('admin.movies.index') }}" class="{{ request()->routeIs('admin.movies.*') ? 'is-active' : '' }}"><span class="nav-full">Add Movies</span><span class="nav-compact">Add Movie</span></a>
+                    <a href="{{ route('admin.library.index') }}" class="{{ request()->routeIs('admin.library.*') ? 'is-active' : '' }}"><span class="nav-full">Library Studio</span><span class="nav-compact">Library</span></a>
                     <a href="{{ route('admin.users.index') }}" class="{{ request()->routeIs('admin.users.*') ? 'is-active' : '' }}"><span class="nav-full">Accounts</span><span class="nav-compact">Users</span></a>
                 @endcan
             </nav>

@@ -1,17 +1,17 @@
 @extends('layouts.app')
 
-@section('title', 'Movies')
+@section('title', 'Friends TV')
 
 @section('content')
     <div class="page-shell movies-page">
         <section class="movies-heading">
             <div>
-                <div class="eyebrow"><span class="eyebrow-dot"></span> YOUR PRIVATE MOVIE COLLECTION</div>
-                <h1>Movie <em>night.</em></h1>
-                <p>Favorites to enjoy together, whenever you like.</p>
+                <div class="eyebrow"><span class="eyebrow-dot"></span> YOUR PRIVATE ENTERTAINMENT LIBRARY</div>
+                <h1>Friends <em>TV.</em></h1>
+                <p>Movies for movie night and series for every episode night.</p>
             </div>
             @can('manage-users')
-                <a class="button button-primary" href="{{ route('admin.movies.index') }}">Add movies <span aria-hidden="true">↑</span></a>
+                <a class="button button-primary" href="{{ route('admin.library.index') }}">Manage library <span aria-hidden="true">↑</span></a>
             @endcan
         </section>
 
@@ -19,39 +19,52 @@
             <div class="section-heading library-heading">
                 <div>
                     <div class="eyebrow">PICK SOMETHING TO WATCH</div>
-                    <h2 id="movie-library-heading">Your movies</h2>
+                    <h2 id="movie-library-heading">{{ $type === 'movies' ? 'Movies' : ($type === 'series' ? 'Series' : 'Your library') }}</h2>
                 </div>
                 <form class="search-form" method="GET" action="{{ route('movies.index') }}" role="search">
-                    <label class="sr-only" for="movie-search">Search movies</label>
+                    <input type="hidden" name="type" value="{{ $type }}">
+                    <label class="sr-only" for="movie-search">Search your library</label>
                     <span aria-hidden="true">⌕</span>
-                    <input id="movie-search" name="q" value="{{ $search }}" placeholder="Search your movies..." autocomplete="off">
+                    <input id="movie-search" name="q" value="{{ $search }}" placeholder="Search movies and series..." autocomplete="off">
                     @if ($search !== '')
-                        <a class="clear-search" href="{{ route('movies.index') }}" aria-label="Clear search">×</a>
+                        <a class="clear-search" href="{{ route('movies.index', ['type' => $type]) }}" aria-label="Clear search">×</a>
                     @endif
                 </form>
             </div>
 
-            @if ($movies->count() > 0)
+            <nav class="library-filter-tabs" aria-label="Filter library">
+                @foreach (['all' => 'All', 'movies' => 'Movies', 'series' => 'Series'] as $filter => $label)
+                    <a href="{{ route('movies.index', ['type' => $filter, 'q' => $search ?: null]) }}"
+                       class="{{ $type === $filter ? 'is-active' : '' }}"
+                       @if ($type === $filter) aria-current="page" @endif>
+                        {{ $label }}
+                    </a>
+                @endforeach
+            </nav>
+
+            @if ($items->isNotEmpty())
                 <div class="movie-grid">
-                    @foreach ($movies as $movie)
-                        @include('movies.partials.card', ['movie' => $movie])
+                    @foreach ($items as $item)
+                        @include('movies.partials.library-card', ['item' => $item])
                     @endforeach
                 </div>
 
-                {{ $movies->links() }}
+                {{ $items->links() }}
             @else
                 <div class="empty-state movie-empty-state">
                     <span class="empty-icon" aria-hidden="true">▶</span>
                     <div class="eyebrow">{{ $search !== '' ? 'NO MATCHES THIS TIME' : 'READY WHEN YOU ARE' }}</div>
-                    <h3>{{ $search !== '' ? 'No movies found.' : 'Your movie night starts here.' }}</h3>
+                    <h3>{{ $search !== '' ? 'Nothing found in your library.' : ($type === 'movies' ? 'Your movie night starts here.' : 'No series have been added yet.') }}</h3>
                     <p>
                         {{ $search !== ''
                             ? 'Try another title or filename.'
-                            : 'Movies added by your family will appear here with their own titles and descriptions.' }}
+                            : ($type === 'movies'
+                                ? 'Movies added by your family will appear here.'
+                                : 'Series added by your family will appear here with their seasons and episodes.') }}
                     </p>
                     @can('manage-users')
                         @if ($search === '')
-                            <a class="button button-secondary" href="{{ route('admin.movies.index') }}">Upload the first movie <span aria-hidden="true">→</span></a>
+                            <a class="button button-secondary" href="{{ route('admin.library.index') }}">Open Library Studio <span aria-hidden="true">→</span></a>
                         @endif
                     @endcan
                 </div>

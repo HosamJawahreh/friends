@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Episode;
 use App\Models\Movie;
+use App\Models\Series;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -180,9 +181,32 @@ class CatalogTest extends TestCase
         $this->get('/seasons/11')->assertNotFound();
     }
 
+    public function test_friends_season_pages_do_not_mix_episodes_from_other_series(): void
+    {
+        $this->createEpisode('The Friends Episode', 1, 1);
+        $otherSeries = Series::factory()->create([
+            'title' => 'Another Show',
+            'slug' => 'another-show',
+        ]);
+        $otherSeries->episodes()->create([
+            'season_number' => 1,
+            'episode_number' => 1,
+            'title' => 'The Other Show Episode',
+            'filename' => 'Another.Show.S01E01.mp4',
+            'disk_path' => 'series/another-show/Season 01/Another.Show.S01E01.mp4',
+            'is_available' => true,
+        ]);
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('seasons.show', 1))
+            ->assertOk()
+            ->assertSee('The Friends Episode')
+            ->assertDontSee('The Other Show Episode');
+    }
+
     private function createEpisode(string $title, int $seasonNumber, int $episodeNumber): Episode
     {
-        return Episode::query()->create([
+        return Series::query()->where('slug', 'friends')->firstOrFail()->episodes()->create([
             'season_number' => $seasonNumber,
             'episode_number' => $episodeNumber,
             'title' => $title,

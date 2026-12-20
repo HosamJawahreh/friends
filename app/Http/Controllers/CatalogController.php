@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Episode;
+use App\Models\Series;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -15,7 +15,9 @@ class CatalogController extends Controller
         $episodeProgress = $request->user()->watchProgress()
             ->whereNull('completed_at')
             ->where('position_seconds', '>', 0)
-            ->whereHas('episode', fn (Builder $query) => $query->where('is_available', true))
+            ->whereHas('episode', fn (Builder $query) => $query
+                ->where('is_available', true)
+                ->whereHas('series', fn (Builder $query) => $query->where('is_available', true)))
             ->with('episode')
             ->orderByDesc('updated_at')
             ->orderByDesc('id')
@@ -45,7 +47,9 @@ class CatalogController extends Controller
                 'media' => $episodeProgress->episode,
             ]);
 
-        $seasonCounts = $this->availableSeasonCounts();
+        $friendsSeries = Series::query()->where('slug', 'friends')->firstOrFail();
+        abort_unless($friendsSeries->is_available, 404);
+        $seasonCounts = $this->availableSeasonCounts($friendsSeries);
 
         return view('catalog.index', [
             'continueWatching' => $continueWatching,
@@ -57,9 +61,10 @@ class CatalogController extends Controller
     {
         abort_unless($season >= 1 && $season <= 10, 404);
 
+        $friendsSeries = Series::query()->where('slug', 'friends')->firstOrFail();
         $search = trim((string) $request->query('q', ''));
 
-        $episodes = Episode::query()
+        $episodes = $friendsSeries->episodes()
             ->where('is_available', true)
             ->where('season_number', $season)
             ->when($search !== '', function (Builder $query) use ($search): void {
@@ -72,11 +77,11 @@ class CatalogController extends Controller
             ->orderBy('episode_number')
             ->get();
 
-        $totalEpisodes = Episode::query()
+        $totalEpisodes = $friendsSeries->episodes()
             ->where('is_available', true)
             ->where('season_number', $season)
             ->count();
-        $seasonCounts = $this->availableSeasonCounts();
+        $seasonCounts = $this->availableSeasonCounts($friendsSeries);
 
         return view('catalog.season', [
             'episodes' => $episodes,
@@ -87,9 +92,9 @@ class CatalogController extends Controller
         ]);
     }
 
-    private function availableSeasonCounts(): Collection
+    private function availableSeasonCounts(Series $series): Collection
     {
-        return Episode::query()
+        return $series->episodes()
             ->where('is_available', true)
             ->selectRaw('season_number, count(*) as episode_count')
             ->groupBy('season_number')

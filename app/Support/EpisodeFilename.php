@@ -18,7 +18,7 @@ class EpisodeFilename
         $season = (int) $match['season'][0];
         $episode = (int) $match['episode'][0];
 
-        if ($season < 1 || $season > 10 || $episode < 1) {
+        if ($season < 1 || $season > 99 || $episode < 1) {
             return null;
         }
 

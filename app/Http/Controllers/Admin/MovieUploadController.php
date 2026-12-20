@@ -4,30 +4,26 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Movie;
+use App\Support\PosterArtworkGenerator;
 use App\Support\PrivatePosterManager;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rules\File as FileRule;
-use Illuminate\View\View;
+use RuntimeException;
 
 class MovieUploadController extends Controller
 {
-    public function index(): View
-    {
-        return view('admin.movies.index', [
-            'movies' => Movie::query()
-                ->where('is_available', true)
-                ->orderByDesc('created_at')
-                ->paginate(24),
-        ]);
-    }
-
-    public function store(Request $request, PrivatePosterManager $posterManager): JsonResponse
-    {
+    public function store(
+        Request $request,
+        PrivatePosterManager $posterManager,
+        PosterArtworkGenerator $artworkGenerator,
+    ): JsonResponse {
         $data = $request->validate([
             'title' => ['required', 'string', 'max:255'],
             'description' => ['required', 'string', 'max:2000'],
+            'poster' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'extensions:jpg,jpeg,png,webp', 'max:10240'],
             'movie' => [
                 'required',
                 FileRule::types(['mp4'])->max('2048mb'),
@@ -38,6 +34,10 @@ class MovieUploadController extends Controller
             'title.max' => 'Movie titles must be 255 characters or fewer.',
             'description.required' => 'Add a description for this movie.',
             'description.max' => 'Movie descriptions must be 2,000 characters or fewer.',
+            'poster.image' => 'Choose a valid image for the movie poster.',
+            'poster.mimes' => 'Movie posters must be JPG, PNG, or WebP images.',
+            'poster.extensions' => 'Movie posters must use a .jpg, .jpeg, .png, or .webp filename.',
+            'poster.max' => 'Movie posters must be 10 MB or smaller.',
             'movie.required' => 'Choose an MP4 movie file to upload.',
             'movie.file' => 'The selected movie could not be read as an uploaded file.',
             'movie.max' => 'Each movie must be 2 GB or smaller.',
@@ -54,6 +54,28 @@ class MovieUploadController extends Controller
             ], 422);
         }
 
+        $posterContents = null;
+
+        if (isset($data['poster'])) {
+            $uploadedPoster = file_get_contents($data['poster']->getPathname());
+
+            if ($uploadedPoster === false) {
+                return response()->json([
+                    'message' => 'The uploaded movie poster could not be read.',
+                    'errors' => ['poster' => ['The uploaded movie poster could not be read.']],
+                ], 422);
+            }
+
+            try {
+                $posterContents = $artworkGenerator->convertToWebp($uploadedPoster)['contents'];
+            } catch (RuntimeException) {
+                return response()->json([
+                    'message' => 'Choose a supported poster image that is no larger than 40 megapixels.',
+                    'errors' => ['poster' => ['Choose a supported poster image that is no larger than 40 megapixels.']],
+                ], 422);
+            }
+        }
+
         $storedPath = $file->store('movies', 'local');
 
         if ($storedPath === false) {
@@ -68,6 +90,17 @@ class MovieUploadController extends Controller
 
         $videoPath = pathinfo($storedPath);
         $posterPath = $videoPath['dirname'].'/'.$videoPath['filename'].'.poster.webp';
+
+        if ($posterContents !== null && ! Storage::disk('local')->put($posterPath, $posterContents)) {
+            Storage::disk('local')->delete($storedPath);
+            Log::error('Uploaded movie poster could not be saved to private storage.', [
+                'filename' => $filename,
+            ]);
+
+            return response()->json([
+                'message' => 'The movie poster could not be saved to private storage. Check the server storage permissions and try again.',
+            ], 500);
+        }
 
         $movie = Movie::query()->create([
             'title' => trim($data['title']),

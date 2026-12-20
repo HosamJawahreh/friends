@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Episode;
+use App\Models\Series;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\File;
@@ -149,6 +150,49 @@ class PlaybackTest extends TestCase
             ->assertSee('data-autoplay="1"', false);
     }
 
+    public function test_series_autoplay_and_season_navigation_stay_within_the_current_series(): void
+    {
+        $series = Series::factory()->create([
+            'title' => 'The Sample Show',
+            'slug' => 'the-sample-show',
+        ]);
+        $otherSeries = Series::factory()->create([
+            'title' => 'Another Show',
+            'slug' => 'another-show',
+        ]);
+        $currentEpisode = $series->episodes()->create([
+            'season_number' => 1,
+            'episode_number' => 1,
+            'title' => 'The Premiere',
+            'filename' => 'The.Sample.Show.S01E01.mp4',
+            'disk_path' => 'series/the-sample-show/Season 01/The.Sample.Show.S01E01.mp4',
+            'is_available' => true,
+        ]);
+        $nextEpisode = $series->episodes()->create([
+            'season_number' => 1,
+            'episode_number' => 2,
+            'title' => 'Second Episode',
+            'filename' => 'The.Sample.Show.S01E02.mp4',
+            'disk_path' => 'series/the-sample-show/Season 01/The.Sample.Show.S01E02.mp4',
+            'is_available' => true,
+        ]);
+        $otherSeriesEpisode = $otherSeries->episodes()->create([
+            'season_number' => 1,
+            'episode_number' => 2,
+            'title' => 'Other Series Episode',
+            'filename' => 'Another.Show.S01E02.mp4',
+            'disk_path' => 'series/another-show/Season 01/Another.Show.S01E02.mp4',
+            'is_available' => true,
+        ]);
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('episodes.show', $currentEpisode))
+            ->assertOk()
+            ->assertSee('data-next-url="'.route('episodes.show', ['episode' => $nextEpisode, 'autoplay' => 1]).'"', false)
+            ->assertSee(route('series.seasons.show', ['series' => $series, 'season' => 1]), false)
+            ->assertDontSee(route('episodes.show', $otherSeriesEpisode), false);
+    }
+
     public function test_the_player_lists_only_available_episodes_from_the_current_season(): void
     {
         $currentEpisode = $this->episodeWithFile('current', null, 5, 1, 'Current episode');
@@ -270,7 +314,7 @@ class PlaybackTest extends TestCase
             Storage::disk('local')->put($subtitlePath, "1\n00:00:01,000 --> 00:00:02,500\nA sample subtitle.\n");
         }
 
-        return Episode::query()->create([
+        return Series::query()->where('slug', 'friends')->firstOrFail()->episodes()->create([
             'season_number' => $seasonNumber,
             'episode_number' => $episodeNumber,
             'title' => $title,

@@ -15,13 +15,15 @@ class PlayerController extends Controller
 {
     public function show(Request $request, Episode $episode): View
     {
-        abort_unless($episode->is_available, 404);
+        $episode->loadMissing('series');
+        abort_unless($episode->is_available && $episode->series?->is_available, 404);
+        $series = $episode->series;
 
         $progress = $request->user()->watchProgress()
             ->where('episode_id', $episode->id)
             ->first();
 
-        $nextEpisode = Episode::query()
+        $nextEpisode = $series->episodes()
             ->where('is_available', true)
             ->where(function ($query) use ($episode): void {
                 $query->where('season_number', '>', $episode->season_number)
@@ -34,7 +36,7 @@ class PlayerController extends Controller
             ->orderBy('episode_number')
             ->first();
 
-        $seasonEpisodes = Episode::query()
+        $seasonEpisodes = $series->episodes()
             ->where('is_available', true)
             ->where('season_number', $episode->season_number)
             ->select(['id', 'season_number', 'episode_number', 'title'])
@@ -42,7 +44,7 @@ class PlayerController extends Controller
             ->orderBy('episode_number')
             ->get();
 
-        $seasonCounts = Episode::query()
+        $seasonCounts = $series->episodes()
             ->where('is_available', true)
             ->selectRaw('season_number, count(*) as episode_count')
             ->groupBy('season_number')
@@ -50,6 +52,7 @@ class PlayerController extends Controller
 
         return view('player.show', [
             'episode' => $episode,
+            'series' => $series,
             'progress' => $progress,
             'nextEpisode' => $nextEpisode,
             'seasonEpisodes' => $seasonEpisodes,
@@ -59,13 +62,18 @@ class PlayerController extends Controller
 
     public function poster(Episode $episode, PrivateMediaLibrary $mediaLibrary): BinaryFileResponse|RedirectResponse
     {
-        abort_unless($episode->is_available, 404);
+        $episode->loadMissing('series');
+        abort_unless($episode->is_available && $episode->series?->is_available, 404);
 
         $videoPath = pathinfo($episode->disk_path);
         $posterRelativePath = $videoPath['dirname'].'/'.$videoPath['filename'].'.poster.webp';
         $posterPath = $mediaLibrary->path($posterRelativePath);
 
         if ($posterPath === null || ! is_file($posterPath) || ! is_readable($posterPath)) {
+            if ($episode->series?->slug !== 'friends') {
+                return redirect()->route('series.poster', $episode->series);
+            }
+
             $season = str_pad((string) $episode->season_number, 2, '0', STR_PAD_LEFT);
 
             return redirect(asset('images/seasons/season-'.$season.'.jpg'));
@@ -79,14 +87,14 @@ class PlayerController extends Controller
 
     public function stream(Request $request, Episode $episode, PrivateMediaLibrary $mediaLibrary): StreamedResponse
     {
-        abort_unless($episode->is_available, 404);
+        abort_unless($episode->is_available && $episode->series?->is_available, 404);
 
         return $mediaLibrary->stream($episode->disk_path, $request->header('Range'));
     }
 
     public function subtitle(Episode $episode, PrivateMediaLibrary $mediaLibrary)
     {
-        abort_unless($episode->is_available && $episode->subtitle_path, 404);
+        abort_unless($episode->is_available && $episode->series?->is_available && $episode->subtitle_path, 404);
         $path = $mediaLibrary->path($episode->subtitle_path);
         abort_unless($path !== null && is_file($path) && is_readable($path), 404);
 
