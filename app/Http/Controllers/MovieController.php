@@ -11,7 +11,6 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
-use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class MovieController extends Controller
 {
@@ -130,10 +129,10 @@ class MovieController extends Controller
         ])->setPrivate();
     }
 
-    public function stream(Request $request, Movie $movie, PrivateMediaLibrary $mediaLibrary): StreamedResponse
+    public function stream(Request $request, Movie $movie, PrivateMediaLibrary $mediaLibrary): BinaryFileResponse
     {
         abort_unless($movie->is_available, 404);
 
-        return $mediaLibrary->stream($movie->disk_path, $request->header('Range'));
+        return $mediaLibrary->binaryStream($movie->disk_path);
     }
 }

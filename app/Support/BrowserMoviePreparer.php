@@ -33,15 +33,6 @@ class BrowserMoviePreparer
         $needsAudioConversion = $audio !== null
             && ! in_array($audioCodec, ['aac', 'mp3'], true);
 
-        if (! $needsVideoConversion && ! $needsAudioConversion) {
-            return [
-                'prepared' => false,
-                'video_codec' => $videoCodec !== '' ? $videoCodec : 'unknown',
-                'audio_codec' => $audioCodec,
-                'message' => 'This movie is already browser-compatible.',
-            ];
-        }
-
         $temporaryPath = tempnam(dirname($absolutePath), '.friends-browser-');
 
         if ($temporaryPath === false) {
