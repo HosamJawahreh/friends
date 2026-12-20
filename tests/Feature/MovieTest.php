@@ -163,6 +163,20 @@ class MovieTest extends TestCase
             ->assertStreamedContent('2345');
     }
 
+    public function test_movie_initial_request_uses_native_binary_delivery(): void
+    {
+        Storage::fake('local');
+        $path = 'movies/a-family-favorite.mp4';
+        Storage::disk('local')->put($path, '0123456789');
+        $movie = $this->createMovie('A Family Favorite', basename($path), true, $path);
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('movies.stream', $movie))
+            ->assertOk()
+            ->assertHeader('Accept-Ranges', 'bytes')
+            ->assertHeader('Content-Length', '10');
+    }
+
     public function test_the_movie_player_uses_the_private_premium_controls(): void
     {
         Storage::fake('local');

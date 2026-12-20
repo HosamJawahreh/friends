@@ -130,10 +130,16 @@ class MovieController extends Controller
         ])->setPrivate();
     }
 
-    public function stream(Request $request, Movie $movie, PrivateMediaLibrary $mediaLibrary): StreamedResponse
+    public function stream(Request $request, Movie $movie, PrivateMediaLibrary $mediaLibrary): BinaryFileResponse|StreamedResponse
     {
         abort_unless($movie->is_available, 404);
 
-        return $mediaLibrary->stream($movie->disk_path, $request->header('Range'));
+        $rangeHeader = $request->header('Range');
+
+        if ($rangeHeader === null) {
+            return $mediaLibrary->binaryStream($movie->disk_path);
+        }
+
+        return $mediaLibrary->stream($movie->disk_path, $rangeHeader);
     }
 }
