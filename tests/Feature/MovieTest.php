@@ -177,6 +177,8 @@ class MovieTest extends TestCase
             ->assertSee('id="movie-play-toggle"', false)
             ->assertSee('id="movie-video-seek"', false)
             ->assertSee('id="movie-fullscreen-toggle"', false)
+            ->assertSee('id="movie-brightness-toggle"', false)
+            ->assertSee('preload="metadata"', false)
             ->assertSee(route('movies.stream', $movie), false)
             ->assertDontSee('controls=""', false);
     }

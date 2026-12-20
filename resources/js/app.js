@@ -544,6 +544,11 @@ if (moviePage && movieVideo) {
     const movieDuration = document.querySelector('#movie-duration-time');
     const movieVolume = document.querySelector('#movie-volume-level');
     const movieMuteToggle = document.querySelector('#movie-mute-toggle');
+    const movieBrightnessControl = document.querySelector('#movie-brightness-control');
+    const movieBrightnessToggle = document.querySelector('#movie-brightness-toggle');
+    const movieBrightnessPopover = document.querySelector('#movie-brightness-popover');
+    const movieBrightnessSlider = document.querySelector('#movie-brightness-level');
+    const movieBrightnessValue = document.querySelector('#movie-brightness-value');
     const movieSpeed = document.querySelector('#movie-playback-speed');
     const movieFullscreenToggle = document.querySelector('#movie-fullscreen-toggle');
     const movieSkipFeedback = document.querySelector('#movie-skip-feedback');
@@ -650,6 +655,33 @@ if (moviePage && movieVideo) {
         }
         const isMuted = movieVideo.muted || movieVideo.volume === 0;
         movieMuteToggle?.setAttribute('aria-label', isMuted ? 'Unmute' : 'Mute');
+    };
+
+    const updateMovieBrightness = () => {
+        if (!movieBrightnessSlider) {
+            return;
+        }
+
+        const level = Number(movieBrightnessSlider.value);
+        const min = Number(movieBrightnessSlider.min);
+        const max = Number(movieBrightnessSlider.max);
+        movieVideo.style.filter = `brightness(${level / 100})`;
+        movieBrightnessSlider.style.setProperty('--range-progress', `${((level - min) / (max - min)) * 100}%`);
+        movieBrightnessSlider.setAttribute('aria-valuetext', `${level}%`);
+        if (movieBrightnessValue) {
+            movieBrightnessValue.value = `${level}%`;
+            movieBrightnessValue.textContent = `${level}%`;
+        }
+    };
+
+    const setMovieBrightnessPopoverOpen = (isOpen) => {
+        if (!movieBrightnessPopover || !movieBrightnessToggle) {
+            return;
+        }
+
+        movieBrightnessPopover.hidden = !isOpen;
+        movieBrightnessToggle.setAttribute('aria-expanded', String(isOpen));
+        showMovieControls(!isOpen);
     };
 
     const toggleMovieFullscreen = async () => {
@@ -768,6 +800,29 @@ if (moviePage && movieVideo) {
         }
         updateMovieVolume();
     });
+    movieBrightnessToggle?.addEventListener('click', () => {
+        setMovieBrightnessPopoverOpen(movieBrightnessPopover?.hidden ?? true);
+    });
+    movieBrightnessSlider?.addEventListener('input', () => {
+        updateMovieBrightness();
+        showMovieControls();
+    });
+    document.addEventListener('pointerdown', (event) => {
+        if (
+            movieBrightnessPopover
+            && !movieBrightnessPopover.hidden
+            && event.target instanceof Node
+            && !movieBrightnessControl?.contains(event.target)
+        ) {
+            setMovieBrightnessPopoverOpen(false);
+        }
+    });
+    document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && movieBrightnessPopover && !movieBrightnessPopover.hidden) {
+            setMovieBrightnessPopoverOpen(false);
+            movieBrightnessToggle?.focus();
+        }
+    });
     movieSpeed?.addEventListener('change', () => {
         movieVideo.playbackRate = Number(movieSpeed.value);
         showMovieControls();
@@ -819,6 +874,7 @@ if (moviePage && movieVideo) {
         }
         updateMovieTime();
         updateMovieVolume();
+        updateMovieBrightness();
         updateMoviePlaybackState();
         if (movieLoading) {
             movieLoading.hidden = true;
@@ -835,6 +891,27 @@ if (moviePage && movieVideo) {
             movieLoading.hidden = false;
         }
     });
+    window.setTimeout(() => {
+        if (movieLoading && !movieLoading.hidden && movieVideo.readyState < 2) {
+            const source = movieVideo.currentSrc || movieVideo.querySelector('source')?.src;
+            if (source) {
+                fetch(source, {
+                    method: 'GET',
+                    headers: { Range: 'bytes=0-0', Accept: 'video/mp4' },
+                    cache: 'no-store',
+                    credentials: 'same-origin',
+                }).then((response) => {
+                    if (!response.ok && response.status !== 206) {
+                        movieLoading.textContent = `Movie stream returned HTTP ${response.status}.`;
+                    } else if (movieVideo.readyState < 2) {
+                        movieLoading.textContent = 'The file is reachable. The MP4 codec or browser may require another format.';
+                    }
+                }).catch(() => {
+                    movieLoading.textContent = 'The movie stream could not be reached. Check your connection.';
+                });
+            }
+        }
+    }, 12000);
     movieVideo.addEventListener('error', () => {
         if (movieLoading) {
             const code = movieVideo.error?.code;

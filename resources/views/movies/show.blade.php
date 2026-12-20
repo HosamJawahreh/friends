@@ -58,6 +58,21 @@
                                     <label class="sr-only" for="movie-volume-level">Volume</label>
                                     <input id="movie-volume-level" class="volume-level" type="range" min="0" max="1" value="1" step="0.05">
                                 </div>
+                                <div class="player-brightness-control" id="movie-brightness-control">
+                                    <button class="player-icon-button player-brightness-toggle" id="movie-brightness-toggle" type="button"
+                                            aria-label="Adjust brightness" aria-expanded="false" aria-controls="movie-brightness-popover"
+                                            title="Brightness">
+                                        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2.5v2m0 15v2m9.5-9.5h-2m-15 0h-2m15.22-6.72-1.42 1.42M7.7 16.3l-1.42 1.42m11.44 0L16.3 16.3M7.7 7.7 6.28 6.28"></path></svg>
+                                    </button>
+                                    <div class="player-brightness-popover" id="movie-brightness-popover" role="group" aria-label="Video brightness" hidden>
+                                        <label class="player-brightness-label" for="movie-brightness-level">
+                                            <span>Brightness</span>
+                                            <output id="movie-brightness-value" for="movie-brightness-level">100%</output>
+                                        </label>
+                                        <input id="movie-brightness-level" class="brightness-level" type="range" min="50" max="150" value="100" step="1" aria-valuetext="100%">
+                                        <div class="player-brightness-scale" aria-hidden="true"><span>Dim</span><span>Bright</span></div>
+                                    </div>
+                                </div>
                                 <label class="sr-only" for="movie-playback-speed">Playback speed</label>
                                 <select id="movie-playback-speed" class="player-speed" aria-label="Playback speed">
                                     <option value="0.75">0.75×</option>

@@ -14,7 +14,7 @@
 @endphp
 
 <a class="movie-card library-media-card" href="{{ $href }}" aria-label="{{ $canResume ? 'Resume' : 'Open' }} {{ $item->title }}">
-    <span class="movie-card-art{{ $isMovie ? '' : ' series-media-art' }}">
+    <span class="movie-card-art{{ $isMovie ? ' movie-media-art' : ' series-media-art' }}">
         <img src="{{ $posterUrl }}" alt="" loading="lazy">
     </span>
     <span class="movie-card-meta">
