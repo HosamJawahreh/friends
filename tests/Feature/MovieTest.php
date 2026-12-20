@@ -171,11 +171,11 @@ class MovieTest extends TestCase
         $movie = $this->createMovie('A Family Favorite', basename($path), true, $path);
 
         $this->actingAs(User::factory()->create())
-            ->withHeader('Range', 'bytes=2-5')
             ->get(route('movies.stream', ['movie' => $movie, 'direct' => 1]))
             ->assertOk()
             ->assertHeader('Content-Length', '10')
-            ->assertStreamedContent('0123456789');
+            ->assertHeader('X-LiteSpeed-Location')
+            ->assertHeader('X-Sendfile');
     }
 
     public function test_the_movie_player_uses_the_private_premium_controls(): void
