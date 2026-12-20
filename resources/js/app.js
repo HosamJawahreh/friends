@@ -20,6 +20,8 @@ if (playerPage && video) {
     const fullscreenToggle = document.querySelector('#fullscreen-toggle');
     const skipFeedback = document.querySelector('#skip-feedback');
     const resumeAt = Number(playerPage.dataset.resume || 0);
+    const mediaKind = playerPage.dataset.mediaKind || 'episode';
+    const mediaLabel = mediaKind === 'movie' ? 'movie' : 'episode';
     const nextUrl = playerPage.dataset.nextUrl;
     let lastSavedAt = -1;
     let saving = null;
@@ -131,7 +133,7 @@ if (playerPage && video) {
         frame?.classList.toggle('is-playing', isPlaying);
         frame?.classList.toggle('is-paused', !isPlaying);
         document.querySelector('#play-toggle')?.setAttribute('aria-label', isPlaying ? 'Pause' : 'Play');
-        document.querySelector('#center-play')?.setAttribute('aria-label', isPlaying ? 'Pause episode' : 'Play episode');
+        document.querySelector('#center-play')?.setAttribute('aria-label', isPlaying ? `Pause ${mediaLabel}` : `Play ${mediaLabel}`);
     };
 
     const showControls = (hideAfterDelay = true) => {
@@ -474,7 +476,7 @@ if (playerPage && video) {
 
     video.addEventListener('waiting', () => {
         if (loading && video.currentTime > 0) {
-            loading.textContent = 'Buffering episode…';
+            loading.textContent = `Buffering ${mediaLabel}…`;
             loading.hidden = false;
         }
     });

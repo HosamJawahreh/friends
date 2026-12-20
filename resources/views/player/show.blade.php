@@ -15,7 +15,8 @@
          data-progress-url="{{ route('episodes.progress', $episode) }}"
          data-resume="{{ $progress && ! $progress->completed_at ? $progress->position_seconds : 0 }}"
          data-next-url="{{ $nextEpisode ? route('episodes.show', ['episode' => $nextEpisode, 'autoplay' => 1]) : '' }}"
-         data-autoplay="{{ request()->boolean('autoplay') ? '1' : '0' }}">
+         data-autoplay="{{ request()->boolean('autoplay') ? '1' : '0' }}"
+         data-media-kind="episode">
         <a class="back-link" href="{{ $series->slug === 'friends' ? route('home') : route('series.show', $series) }}"><span aria-hidden="true">←</span> Back to {{ $series->slug === 'friends' ? 'Friends episodes' : $series->title }}</a>
         <div class="player-layout">
             <section class="watch-column">
