@@ -58,6 +58,8 @@ class MovieUploadTest extends TestCase
             ->assertSee('name="description"', false)
             ->assertSee('name="poster"', false)
             ->assertSee('name="movie"', false)
+            ->assertSee('data-upload-chunk-size="4194304"', false)
+            ->assertSee('select the same file again to resume')
             ->assertSee('Create a series')
             ->assertSee('name="season_count"', false)
             ->assertSee('Library Studio')

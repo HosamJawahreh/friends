@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Admin\LibraryController;
 use App\Http\Controllers\Admin\MovieUploadController;
+use App\Http\Controllers\Admin\MovieUploadSessionController;
 use App\Http\Controllers\Admin\SeriesUploadController;
 use App\Http\Controllers\Admin\UserManagementController;
 use App\Http\Controllers\Auth\SessionController;
@@ -45,6 +46,25 @@ Route::middleware('auth')->group(function (): void {
         Route::post('/movies', [MovieUploadController::class, 'store'])
             ->middleware('throttle:10,1')
             ->name('movies.store');
+        Route::post('/movies/uploads', [MovieUploadSessionController::class, 'store'])
+            ->middleware('throttle:10,1')
+            ->name('movies.uploads.store');
+        Route::get('/movies/uploads/{uploadId}', [MovieUploadSessionController::class, 'show'])
+            ->whereUuid('uploadId')
+            ->middleware('throttle:120,1')
+            ->name('movies.uploads.show');
+        Route::post('/movies/uploads/{uploadId}', [MovieUploadSessionController::class, 'update'])
+            ->whereUuid('uploadId')
+            ->middleware('throttle:2400,1')
+            ->name('movies.uploads.update');
+        Route::post('/movies/uploads/{uploadId}/complete', [MovieUploadSessionController::class, 'complete'])
+            ->whereUuid('uploadId')
+            ->middleware('throttle:20,1')
+            ->name('movies.uploads.complete');
+        Route::delete('/movies/uploads/{uploadId}', [MovieUploadSessionController::class, 'destroy'])
+            ->whereUuid('uploadId')
+            ->middleware('throttle:30,1')
+            ->name('movies.uploads.destroy');
         Route::post('/series', [SeriesUploadController::class, 'store'])->name('series.store');
         Route::post('/episodes', [SeriesUploadController::class, 'storeEpisode'])
             ->middleware('throttle:60,1')

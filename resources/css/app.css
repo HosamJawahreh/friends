@@ -438,6 +438,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .upload-file-row[data-state="warning"] .upload-file-status, .upload-file-row[data-state="failed"] .upload-file-status, .upload-file-row[data-state="invalid"] .upload-file-status { color: #ffaaa1; }
 .upload-file-row[data-state="uploading"] .upload-file-status { color: var(--orange-light); }
 .upload-file-row[data-state="needs-details"] .upload-file-status { color: var(--orange-light); }
+.upload-file-row[data-state="checking"] .upload-file-status { color: var(--orange-light); }
 .upload-file-progress { height: 3px; }
 .upload-file-row[data-state="invalid"] .upload-file-progress > span, .upload-file-row[data-state="failed"] .upload-file-progress > span { background: #e8796d; }
 .upload-help-text { margin: 12px 0 0; color: #817a73; font-size: 9px; line-height: 1.6; }

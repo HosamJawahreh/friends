@@ -8,6 +8,10 @@
 <section class="admin-panel episode-upload-panel"
          @if ($isMovieUpload) data-movie-upload @elseif ($isSeriesEpisodeUpload) data-series-upload @endif
          data-upload-url="{{ $isMovieUpload ? route('admin.library.movies.store') : route('admin.library.episodes.store') }}"
+         @if ($isMovieUpload)
+             data-upload-session-url="{{ route('admin.library.movies.uploads.store') }}"
+             data-upload-chunk-size="{{ \App\Support\ResumableMovieUpload::CHUNK_SIZE }}"
+         @endif
          data-max-file-size="{{ $isMovieUpload ? 2147483648 : 512000000 }}"
          data-upload-concurrency="{{ $isMovieUpload ? 1 : 2 }}">
     <div class="upload-panel-heading">
@@ -16,7 +20,7 @@
             <h2>{{ $isMovieUpload ? 'Add a movie' : 'Add series episodes' }}</h2>
             <p class="admin-panel-copy">
                 {{ $isMovieUpload
-                    ? 'Enter a title and description, choose an optional poster, then upload one MP4. Missing posters are generated automatically.'
+                    ? 'Enter a title and description, choose an optional poster, then upload one MP4. Large uploads can resume after a connection drop or page reload.'
                     : 'Choose a series, season, and episode number for each MP4. Existing .poster.webp artwork is kept; missing posters are generated automatically.' }}
             </p>
         </div>
@@ -92,7 +96,7 @@
     </div>
 
     <ol class="upload-file-list" data-upload-file-list aria-label="Selected {{ $uploadLabel }} files"></ol>
-    <p class="upload-help-text" data-upload-help role="status">{{ $isMovieUpload ? 'Movies upload one at a time to keep large files reliable.' : 'Two files upload at a time. Each episode is sent separately so progress and errors are clear.' }}</p>
+    <p class="upload-help-text" data-upload-help role="status">{{ $isMovieUpload ? 'Movies upload in small private chunks. If interrupted, select the same file again to resume; chunking improves reliability, not internet speed.' : 'Two files upload at a time. Each episode is sent separately so progress and errors are clear.' }}</p>
     <button class="text-button upload-refresh-button" data-upload-refresh type="button" hidden>Refresh library <span aria-hidden="true">↻</span></button>
     @if ($isMovieUpload)
         </form>

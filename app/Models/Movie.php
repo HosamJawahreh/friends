@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'poster_path',
     'file_size_bytes',
     'is_available',
+    'upload_id',
 ])]
 class Movie extends Model
 {
