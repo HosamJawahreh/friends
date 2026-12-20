@@ -12,17 +12,18 @@ class CatalogTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_an_authenticated_user_sees_friends_seasons_and_empty_library_sections_without_fake_entries(): void
+    public function test_an_authenticated_user_sees_friends_seasons_without_home_search_or_movie_sections(): void
     {
         $response = $this->actingAs(User::factory()->create())
             ->get(route('home'))
             ->assertOk()
             ->assertSee('Choose a season')
-            ->assertSee('Search the library')
-            ->assertSee('Your movie night starts here.')
-            ->assertSee('Browse Friends by season.')
+            ->assertSee('Browse Friends seasons')
             ->assertSee('Season 10')
             ->assertSee('images/hero/central-perk-cafe.webp')
+            ->assertDontSee('Search the library')
+            ->assertDontSee('id="library-search"', false)
+            ->assertDontSee('class="movie-library"', false)
             ->assertDontSee('images/hero/friends-fountain.webp');
 
         foreach (range(1, 10) as $season) {
@@ -30,7 +31,7 @@ class CatalogTest extends TestCase
         }
     }
 
-    public function test_home_shows_available_movies_and_friends_seasons_without_listing_all_episodes(): void
+    public function test_home_shows_only_seasons_and_continue_watching_when_media_is_available(): void
     {
         $episode = $this->createEpisode('The Pilot', 1, 1);
         $movie = $this->createMovie('A Family Favorite', 'A.Family.Favorite.mp4');
@@ -40,33 +41,24 @@ class CatalogTest extends TestCase
             ->get(route('home'))
             ->assertOk()
             ->assertSee('Choose a season')
-            ->assertSee($movie->title)
-            ->assertSee(route('movies.show', $movie))
+            ->assertDontSee('class="movie-library"', false)
+            ->assertDontSee('id="library-search"', false)
             ->assertDontSee($episode->title)
+            ->assertDontSee($movie->title)
             ->assertDontSee($unavailableMovie->title);
     }
 
-    public function test_home_search_groups_matching_movies_and_friends_episodes(): void
+    public function test_home_does_not_render_movie_or_episode_search_results(): void
     {
-        $matchingEpisode = $this->createEpisode('The Holiday Special', 1, 1);
-        $otherEpisode = $this->createEpisode('The Pilot', 1, 2);
-        $matchingMovie = $this->createMovie(
-            'Family Evening',
-            'Family.Evening.mp4',
-            true,
-            'A holiday adventure for the whole family.',
-        );
-        $otherMovie = $this->createMovie('Quiet Night', 'Quiet.Night.mp4', true, 'A calm evening at home.');
+        $episode = $this->createEpisode('The Holiday Special', 1, 1);
+        $movie = $this->createMovie('Family Evening', 'Family.Evening.mp4');
 
         $this->actingAs(User::factory()->create())
             ->get(route('home', ['q' => 'Holiday']))
             ->assertOk()
-            ->assertSee('Movies')
-            ->assertSee('Episodes')
-            ->assertSee($matchingMovie->title)
-            ->assertSee($matchingEpisode->title)
-            ->assertDontSee($otherMovie->title)
-            ->assertDontSee($otherEpisode->title);
+            ->assertDontSee('Search the library')
+            ->assertDontSee($episode->title)
+            ->assertDontSee($movie->title);
     }
 
     public function test_continue_watching_prefers_the_newest_movie_progress_over_an_older_episode(): void
@@ -152,9 +144,9 @@ class CatalogTest extends TestCase
         $content = (string) $response->getContent();
 
         $response->assertSee(route('episodes.show', $availableEpisode), false)
-            ->assertDontSee(route('episodes.show', $unavailableEpisode), false);
+            ->assertDontSee(route('episodes.show', $unavailableEpisode), false)
+            ->assertDontSee(route('movies.show', $completedMovie), false);
         self::assertSame(1, substr_count($content, 'episode-card continue-card'));
-        self::assertSame(1, substr_count($content, 'href="'.route('movies.show', $completedMovie).'"'));
     }
 
     public function test_an_authenticated_user_can_browse_each_empty_season_without_fake_episodes(): void

@@ -62,9 +62,7 @@ class PlayerController extends Controller
         $posterPath = $posterRelativePath === null ? null : $mediaLibrary->path($posterRelativePath);
 
         if ($posterPath === null || ! is_file($posterPath) || ! is_readable($posterPath)) {
-            $season = str_pad((string) $episode->season_number, 2, '0', STR_PAD_LEFT);
-
-            return redirect(asset('images/seasons/season-'.$season.'.jpg'));
+            return redirect(asset('images/backgrounds/player-poster.webp'));
         }
 
         return response()->file($posterPath, [

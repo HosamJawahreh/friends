@@ -94,13 +94,13 @@ class PlaybackTest extends TestCase
             ->assertRedirect(route('login'));
     }
 
-    public function test_missing_episode_posters_fall_back_to_the_season_artwork(): void
+    public function test_missing_episode_posters_fall_back_to_landscape_artwork(): void
     {
         $episode = $this->episodeWithFile('0123456789');
 
         $this->actingAs(User::factory()->create())
             ->get(route('episodes.poster', $episode))
-            ->assertRedirect(asset('images/seasons/season-01.jpg'));
+            ->assertRedirect(asset('images/backgrounds/player-poster.webp'));
     }
 
     public function test_unavailable_episode_posters_return_not_found(): void

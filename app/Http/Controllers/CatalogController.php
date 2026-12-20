@@ -3,9 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Episode;
-use App\Models\Movie;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\View\View;
@@ -14,41 +12,6 @@ class CatalogController extends Controller
 {
     public function index(Request $request): View
     {
-        $selectedSeason = filter_var($request->query('season'), FILTER_VALIDATE_INT);
-        $selectedSeason = $selectedSeason >= 1 && $selectedSeason <= 10 ? $selectedSeason : null;
-        $search = trim((string) $request->query('q', ''));
-
-        $episodes = collect();
-
-        if ($search !== '' || $selectedSeason !== null) {
-            $episodes = Episode::query()
-                ->where('is_available', true)
-                ->when($selectedSeason, fn (Builder $query) => $query->where('season_number', $selectedSeason))
-                ->when($search !== '', function (Builder $query) use ($search): void {
-                    $query->where(function (Builder $query) use ($search): void {
-                        $query->where('title', 'like', "%{$search}%")
-                            ->orWhere('filename', 'like', "%{$search}%");
-                    });
-                })
-                ->with(['watchProgress' => fn ($query) => $query->where('user_id', $request->user()->id)])
-                ->orderBy('season_number')
-                ->orderBy('episode_number')
-                ->get();
-        }
-
-        $movies = Movie::query()
-            ->where('is_available', true)
-            ->when($search !== '', function (Builder $query) use ($search): void {
-                $query->where(function (Builder $query) use ($search): void {
-                    $query->where('title', 'like', "%{$search}%")
-                        ->orWhere('description', 'like', "%{$search}%")
-                        ->orWhere('filename', 'like', "%{$search}%");
-                });
-            })
-            ->with(['watchProgress' => fn (HasMany $query) => $query->where('user_id', $request->user()->id)])
-            ->latest()
-            ->get();
-
         $episodeProgress = $request->user()->watchProgress()
             ->whereNull('completed_at')
             ->where('position_seconds', '>', 0)
@@ -85,12 +48,8 @@ class CatalogController extends Controller
         $seasonCounts = $this->availableSeasonCounts();
 
         return view('catalog.index', [
-            'episodes' => $episodes,
-            'movies' => $movies,
             'continueWatching' => $continueWatching,
             'seasonCounts' => $seasonCounts,
-            'selectedSeason' => $selectedSeason,
-            'search' => $search,
         ]);
     }
 
