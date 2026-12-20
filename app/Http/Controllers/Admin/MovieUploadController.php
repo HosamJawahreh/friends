@@ -4,14 +4,12 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Movie;
-use App\Support\EpisodePosterGenerator;
+use App\Support\PrivatePosterManager;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rules\File as FileRule;
 use Illuminate\View\View;
-use Symfony\Component\Process\ExecutableFinder;
 
 class MovieUploadController extends Controller
 {
@@ -27,8 +25,7 @@ class MovieUploadController extends Controller
 
     public function store(
         Request $request,
-        EpisodePosterGenerator $posterGenerator,
-        ExecutableFinder $executableFinder,
+        PrivatePosterManager $posterManager,
     ): JsonResponse {
         $data = $request->validate([
             'title' => ['required', 'string', 'max:255'],
@@ -59,7 +56,6 @@ class MovieUploadController extends Controller
             ], 422);
         }
 
-        $disk = Storage::disk('local');
         $storedPath = $file->store('movies', 'local');
 
         if ($storedPath === false) {
@@ -72,27 +68,17 @@ class MovieUploadController extends Controller
             ], 500);
         }
 
-        $posterPath = null;
-        $posterWarning = 'The movie was uploaded, but its cover could not be generated. Check FFmpeg availability.';
-        $ffmpegBinary = $executableFinder->find('ffmpeg');
+        $poster = $posterManager->ensure($storedPath);
+        $posterPath = $poster['path'];
+        $posterWarning = $posterPath === null
+            ? 'The movie was uploaded, but no usable cover could be extracted or generated. Check the MP4 cover art and FFmpeg availability.'
+            : null;
 
-        if ($ffmpegBinary !== null) {
-            $candidatePosterPath = pathinfo($storedPath, PATHINFO_DIRNAME).'/'.pathinfo($storedPath, PATHINFO_FILENAME).'.poster.webp';
-            $posterError = $posterGenerator->generate(
-                $ffmpegBinary,
-                $disk->path($storedPath),
-                $disk->path($candidatePosterPath),
-            );
-
-            if ($posterError === null) {
-                $posterPath = $candidatePosterPath;
-                $posterWarning = null;
-            } else {
-                Log::warning('Movie cover generation failed after upload.', [
-                    'filename' => $filename,
-                    'error' => $posterError,
-                ]);
-            }
+        if ($poster['error'] !== null) {
+            Log::warning('Movie cover could not be prepared after upload.', [
+                'filename' => $filename,
+                'error' => $poster['error'],
+            ]);
         }
 
         $movie = Movie::query()->create([

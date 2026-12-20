@@ -5,14 +5,13 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Episode;
 use App\Support\EpisodeFilename;
-use App\Support\EpisodePosterGenerator;
+use App\Support\PrivatePosterManager;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rules\File as FileRule;
 use Illuminate\View\View;
-use Symfony\Component\Process\ExecutableFinder;
 
 class EpisodeUploadController extends Controller
 {
@@ -72,8 +71,7 @@ class EpisodeUploadController extends Controller
 
     public function store(
         Request $request,
-        EpisodePosterGenerator $posterGenerator,
-        ExecutableFinder $executableFinder,
+        PrivatePosterManager $posterManager,
     ): JsonResponse {
         $data = $request->validate([
             'episode' => [
@@ -183,26 +181,17 @@ class EpisodeUploadController extends Controller
             ],
         );
 
-        $posterPath = $directory.'/'.pathinfo($filename, PATHINFO_FILENAME).'.poster.webp';
-        $posterWarning = 'The episode was uploaded, but its cover could not be generated. Check FFmpeg availability and run episode discovery.';
-        $ffmpegBinary = $executableFinder->find('ffmpeg');
+        $poster = $posterManager->ensure($storedPath);
+        $posterWarning = $poster['path'] === null
+            ? 'The episode was uploaded, but no usable cover could be extracted or generated. Check the MP4 cover art and FFmpeg availability.'
+            : null;
 
-        if ($ffmpegBinary !== null) {
-            $posterError = $posterGenerator->generate(
-                $ffmpegBinary,
-                $disk->path($storedPath),
-                $disk->path($posterPath),
-            );
-
-            if ($posterError === null) {
-                $posterWarning = null;
-            } else {
-                Log::warning('Episode cover generation failed after upload.', [
-                    'episode_id' => $episode->id,
-                    'filename' => $filename,
-                    'error' => $posterError,
-                ]);
-            }
+        if ($poster['error'] !== null) {
+            Log::warning('Episode cover could not be prepared after upload.', [
+                'episode_id' => $episode->id,
+                'filename' => $filename,
+                'error' => $poster['error'],
+            ]);
         }
 
         return response()->json([

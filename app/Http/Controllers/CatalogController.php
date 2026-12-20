@@ -3,8 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Models\Episode;
+use App\Models\Movie;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\View\View;
 
 class CatalogController extends Controller
@@ -15,37 +18,75 @@ class CatalogController extends Controller
         $selectedSeason = $selectedSeason >= 1 && $selectedSeason <= 10 ? $selectedSeason : null;
         $search = trim((string) $request->query('q', ''));
 
-        $episodes = Episode::query()
+        $episodes = collect();
+
+        if ($search !== '' || $selectedSeason !== null) {
+            $episodes = Episode::query()
+                ->where('is_available', true)
+                ->when($selectedSeason, fn (Builder $query) => $query->where('season_number', $selectedSeason))
+                ->when($search !== '', function (Builder $query) use ($search): void {
+                    $query->where(function (Builder $query) use ($search): void {
+                        $query->where('title', 'like', "%{$search}%")
+                            ->orWhere('filename', 'like', "%{$search}%");
+                    });
+                })
+                ->with(['watchProgress' => fn ($query) => $query->where('user_id', $request->user()->id)])
+                ->orderBy('season_number')
+                ->orderBy('episode_number')
+                ->get();
+        }
+
+        $movies = Movie::query()
             ->where('is_available', true)
-            ->when($selectedSeason, fn (Builder $query) => $query->where('season_number', $selectedSeason))
             ->when($search !== '', function (Builder $query) use ($search): void {
                 $query->where(function (Builder $query) use ($search): void {
                     $query->where('title', 'like', "%{$search}%")
+                        ->orWhere('description', 'like', "%{$search}%")
                         ->orWhere('filename', 'like', "%{$search}%");
                 });
             })
-            ->with(['watchProgress' => fn ($query) => $query->where('user_id', $request->user()->id)])
-            ->orderBy('season_number')
-            ->orderBy('episode_number')
+            ->with(['watchProgress' => fn (HasMany $query) => $query->where('user_id', $request->user()->id)])
+            ->latest()
             ->get();
 
-        $continueWatching = $request->user()->watchProgress()
+        $episodeProgress = $request->user()->watchProgress()
             ->whereNull('completed_at')
             ->where('position_seconds', '>', 0)
             ->whereHas('episode', fn (Builder $query) => $query->where('is_available', true))
             ->with('episode')
-            ->latest('updated_at')
-            ->limit(8)
-            ->get();
+            ->orderByDesc('updated_at')
+            ->orderByDesc('id')
+            ->first();
 
-        $seasonCounts = Episode::query()
-            ->where('is_available', true)
-            ->selectRaw('season_number, count(*) as episode_count')
-            ->groupBy('season_number')
-            ->pluck('episode_count', 'season_number');
+        $movieProgress = $request->user()->movieWatchProgress()
+            ->whereNull('completed_at')
+            ->where('position_seconds', '>', 0)
+            ->whereHas('movie', fn (Builder $query) => $query->where('is_available', true))
+            ->with('movie')
+            ->orderByDesc('updated_at')
+            ->orderByDesc('id')
+            ->first();
+
+        $movieIsLatest = $movieProgress !== null
+            && ($episodeProgress === null || $movieProgress->updated_at->gt($episodeProgress->updated_at));
+
+        $continueWatching = $movieIsLatest
+            ? [
+                'type' => 'movie',
+                'progress' => $movieProgress,
+                'media' => $movieProgress->movie,
+            ]
+            : ($episodeProgress === null ? null : [
+                'type' => 'episode',
+                'progress' => $episodeProgress,
+                'media' => $episodeProgress->episode,
+            ]);
+
+        $seasonCounts = $this->availableSeasonCounts();
 
         return view('catalog.index', [
             'episodes' => $episodes,
+            'movies' => $movies,
             'continueWatching' => $continueWatching,
             'seasonCounts' => $seasonCounts,
             'selectedSeason' => $selectedSeason,
@@ -76,12 +117,23 @@ class CatalogController extends Controller
             ->where('is_available', true)
             ->where('season_number', $season)
             ->count();
+        $seasonCounts = $this->availableSeasonCounts();
 
         return view('catalog.season', [
             'episodes' => $episodes,
             'season' => $season,
             'totalEpisodes' => $totalEpisodes,
+            'seasonCounts' => $seasonCounts,
             'search' => $search,
         ]);
+    }
+
+    private function availableSeasonCounts(): Collection
+    {
+        return Episode::query()
+            ->where('is_available', true)
+            ->selectRaw('season_number, count(*) as episode_count')
+            ->groupBy('season_number')
+            ->pluck('episode_count', 'season_number');
     }
 }

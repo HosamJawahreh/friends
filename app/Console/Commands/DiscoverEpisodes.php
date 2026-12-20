@@ -4,57 +4,47 @@ namespace App\Console\Commands;
 
 use App\Models\Episode;
 use App\Support\EpisodeFilename;
-use App\Support\EpisodePosterGenerator;
+use App\Support\PrivatePosterManager;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\File;
-use Symfony\Component\Process\ExecutableFinder;
+use Illuminate\Support\Facades\Storage;
 
 class DiscoverEpisodes extends Command
 {
     protected $signature = 'friends:discover-episodes';
 
-    protected $description = 'Index actual MP4 files and generate private episode covers';
+    protected $description = 'Index actual MP4 files and prepare private episode covers';
 
-    public function handle(EpisodePosterGenerator $posterGenerator): int
+    public function handle(PrivatePosterManager $posterManager): int
     {
-        $root = storage_path('app/private/friends');
-        $ffmpegBinary = (new ExecutableFinder)->find('ffmpeg');
+        $disk = Storage::disk('local');
 
         for ($season = 1; $season <= 10; $season++) {
-            File::ensureDirectoryExists($root.DIRECTORY_SEPARATOR.sprintf('Season %02d', $season));
+            $disk->makeDirectory('friends/'.sprintf('Season %02d', $season));
         }
 
         $matches = [];
 
-        foreach (File::allFiles($root) as $file) {
-            if (strtolower($file->getExtension()) !== 'mp4') {
+        foreach ($disk->allFiles('friends') as $relativePath) {
+            if (strtolower(pathinfo($relativePath, PATHINFO_EXTENSION)) !== 'mp4') {
                 continue;
             }
 
-            $parsed = EpisodeFilename::parse($file->getFilename());
+            $filename = basename($relativePath);
+            $parsed = EpisodeFilename::parse($filename);
 
             if ($parsed === null) {
-                $this->components->warn("Skipped unrecognized filename: {$file->getFilename()}");
+                $this->components->warn("Skipped unrecognized filename: {$filename}");
 
                 continue;
             }
 
             $key = $parsed['season'].':'.$parsed['episode'];
-            $relativePath = 'friends/'.str_replace(
-                DIRECTORY_SEPARATOR,
-                '/',
-                ltrim(substr($file->getPathname(), strlen($root)), DIRECTORY_SEPARATOR),
-            );
-            $basePath = $file->getPath().DIRECTORY_SEPARATOR.$file->getBasename('.'.$file->getExtension());
+            $basePath = pathinfo($relativePath, PATHINFO_DIRNAME).'/'.pathinfo($relativePath, PATHINFO_FILENAME);
             $subtitlePath = null;
 
             foreach (['vtt', 'srt'] as $extension) {
-                if (File::isFile($basePath.'.'.$extension)) {
-                    $subtitlePath = 'friends/'.str_replace(
-                        DIRECTORY_SEPARATOR,
-                        '/',
-                        ltrim(substr($basePath.'.'.$extension, strlen($root)), DIRECTORY_SEPARATOR),
-                    );
+                if ($disk->exists($basePath.'.'.$extension)) {
+                    $subtitlePath = $basePath.'.'.$extension;
 
                     break;
                 }
@@ -62,19 +52,18 @@ class DiscoverEpisodes extends Command
 
             $matches[$key][] = [
                 'metadata' => $parsed,
-                'filename' => $file->getFilename(),
+                'filename' => $filename,
                 'disk_path' => $relativePath,
                 'subtitle_path' => $subtitlePath,
-                'video_path' => $file->getPathname(),
-                'poster_path' => $basePath.'.poster.webp',
             ];
         }
 
         Episode::query()->update(['is_available' => false]);
         $indexed = 0;
+        $existingPosters = 0;
+        $embeddedPosters = 0;
         $generatedPosters = 0;
         $posterFailures = 0;
-        $ffmpegMissing = false;
 
         foreach ($matches as $entries) {
             if (count($entries) > 1) {
@@ -103,24 +92,17 @@ class DiscoverEpisodes extends Command
                 ],
             );
 
-            if (! File::isFile($entry['poster_path'])) {
-                if ($ffmpegBinary === null) {
-                    $ffmpegMissing = true;
-                    $posterFailures++;
-                } else {
-                    $error = $posterGenerator->generate(
-                        $ffmpegBinary,
-                        $entry['video_path'],
-                        $entry['poster_path'],
-                    );
+            $poster = $posterManager->ensure($entry['disk_path']);
 
-                    if ($error !== null) {
-                        $this->components->warn("Could not generate a cover for {$entry['filename']}: {$error}");
-                        $posterFailures++;
-                    } else {
-                        $generatedPosters++;
-                    }
-                }
+            if ($poster['path'] === null) {
+                $this->components->warn("Could not prepare a cover for {$entry['filename']}: {$poster['error']}");
+                $posterFailures++;
+            } elseif ($poster['source'] === 'existing') {
+                $existingPosters++;
+            } elseif ($poster['source'] === 'embedded') {
+                $embeddedPosters++;
+            } elseif ($poster['source'] === 'generated') {
+                $generatedPosters++;
             }
 
             $indexed++;
@@ -132,16 +114,13 @@ class DiscoverEpisodes extends Command
             return self::SUCCESS;
         }
 
-        $this->components->info("Indexed {$indexed} actual episode file(s) and generated {$generatedPosters} new cover(s).");
+        $this->components->info(
+            "Indexed {$indexed} actual episode file(s), reused {$existingPosters} existing cover(s), ".
+            "extracted {$embeddedPosters} embedded cover(s), and generated {$generatedPosters} cover(s).",
+        );
 
         if ($posterFailures > 0) {
-            if ($ffmpegMissing) {
-                $this->components->error(
-                    "{$posterFailures} cover(s) could not be generated because FFmpeg is unavailable. Install FFmpeg or add the private .poster.webp files, then run discovery again.",
-                );
-            } else {
-                $this->components->error("Failed to generate {$posterFailures} episode cover(s).");
-            }
+            $this->components->error("Failed to prepare {$posterFailures} episode cover(s). Check the reported errors.");
 
             return self::FAILURE;
         }

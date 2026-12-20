@@ -16,7 +16,7 @@
             <h2>{{ $isMovieUpload ? 'Add movies' : (isset($season) && $season ? 'Add episode files' : 'Upload across seasons') }}</h2>
             <p class="admin-panel-copy">
                 {{ $isMovieUpload
-                    ? 'Add a title and description for each movie, then upload its MP4. Cover art is generated automatically when FFmpeg is available.'
+                    ? 'Add a title and description for each movie, then upload its MP4. Embedded cover art is used when available; FFmpeg generates a fallback cover otherwise.'
                     : (isset($season) && $season
                         ? sprintf('Choose Season %02d MP4 files. Each filename must include its S%02dE## episode code.', $season, $season)
                         : 'Season and episode numbers are detected from each filename, such as Friends.S05E01.720p.NF.WEB-DL.mp4.') }}

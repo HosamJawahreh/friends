@@ -71,6 +71,21 @@ class PlaybackTest extends TestCase
             ->assertHeader('X-Content-Type-Options', 'nosniff');
     }
 
+    public function test_embedded_png_cover_sidecars_are_served_as_private_png_images(): void
+    {
+        $episode = $this->episodeWithFile('0123456789');
+        $posterPath = 'friends/Season 01/Friends.S01E01.sample.poster.png';
+        $poster = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l0cAAAAASUVORK5CYII=', true);
+        Storage::disk('local')->put($posterPath, $poster);
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('episodes.poster', $episode))
+            ->assertOk()
+            ->assertHeader('Content-Type', 'image/png')
+            ->assertHeader('Cache-Control', 'no-store, private')
+            ->assertHeader('X-Content-Type-Options', 'nosniff');
+    }
+
     public function test_episode_posters_require_an_authenticated_session(): void
     {
         $episode = $this->episodeWithFile('0123456789');
@@ -142,6 +157,8 @@ class PlaybackTest extends TestCase
         $this->actingAs(User::factory()->create())
             ->get(route('seasons.show', 5))
             ->assertOk()
+            ->assertSee('class="season-episode-grid"', false)
+            ->assertSee('class="season-episode-card"', false)
             ->assertSee(route('episodes.poster', $episode))
             ->assertDontSee(asset('images/thumbnails/coffee.webp'));
     }

@@ -8,7 +8,7 @@
             <div>
                 <div class="eyebrow"><span class="eyebrow-dot"></span> PRIVATE LIBRARY · ADMIN</div>
                 <h1>Movie <em>library.</em></h1>
-                <p>Give every movie a title and description, then upload its MP4. Cover art is generated automatically when FFmpeg is available.</p>
+                <p>Give every movie a title and description, then upload its MP4. Embedded cover art is used when available; FFmpeg generates a fallback cover otherwise.</p>
             </div>
             <a class="button button-secondary" href="{{ route('movies.index') }}">View movies <span aria-hidden="true">→</span></a>
         </div>

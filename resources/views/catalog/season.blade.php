@@ -41,29 +41,27 @@
             </div>
 
             @if ($episodes->isNotEmpty())
-                <div class="episode-list">
+                <div class="season-episode-grid">
                     @foreach ($episodes as $episode)
                         @php
                             $progress = $episode->watchProgress->first();
                             $duration = (float) ($progress?->duration_seconds ?? 0);
                             $percent = $duration > 0 ? min(100, (int) round($progress->position_seconds / $duration * 100)) : 0;
                         @endphp
-                        <a class="season-episode-row" href="{{ route('episodes.show', $episode) }}">
+                        <a class="season-episode-card" href="{{ route('episodes.show', $episode) }}">
                             <span class="season-episode-art">
                                 <img src="{{ route('episodes.poster', $episode) }}" alt="" loading="lazy">
-                                <span aria-hidden="true">▶</span>
+                                <span class="season-episode-code" aria-hidden="true">S{{ $seasonLabel }}E{{ str_pad((string) $episode->episode_number, 2, '0', STR_PAD_LEFT) }}</span>
+                                <span class="season-episode-play" aria-hidden="true">▶</span>
                             </span>
                             <span class="season-episode-copy">
                                 <span class="season-episode-heading">
                                     <strong>{{ $episode->episode_number }}. {{ $episode->title }}</strong>
-                                    <small>S{{ $seasonLabel }}E{{ str_pad((string) $episode->episode_number, 2, '0', STR_PAD_LEFT) }}</small>
                                 </span>
-                                <span class="season-episode-description">Season {{ $season }} · Episode {{ $episode->episode_number }}</span>
                                 @if ($percent > 0 && $progress?->completed_at === null)
                                     <span class="progress-track"><span style="width: {{ $percent }}%"></span></span>
                                 @endif
                             </span>
-                            <span class="season-episode-play" aria-hidden="true">▶</span>
                         </a>
                     @endforeach
                 </div>
@@ -75,11 +73,21 @@
                         <p>Try a different title or filename.</p>
                     @else
                         <h3>This season is waiting for its episodes.</h3>
-                        <p>Place your MP4 files in <b>storage/app/private/friends/Season {{ $seasonLabel }}</b>, then run discovery to index them and generate covers. FFmpeg is required for automatic covers.</p>
+                        <p>Place your MP4 files in <b>storage/app/private/friends/Season {{ $seasonLabel }}</b>, then run discovery to index them. Embedded or sidecar covers are reused; FFmpeg is only needed for generated fallback covers.</p>
                         <code>php artisan friends:discover-episodes</code>
                     @endif
                 </div>
             @endif
+        </section>
+
+        <section class="content-section season-navigation" aria-labelledby="season-navigation-heading">
+            <div class="section-heading">
+                <div>
+                    <div class="eyebrow">KEEP THE STORY GOING</div>
+                    <h2 id="season-navigation-heading">Switch seasons</h2>
+                </div>
+            </div>
+            @include('catalog.partials.season-grid')
         </section>
     </div>
 @endsection

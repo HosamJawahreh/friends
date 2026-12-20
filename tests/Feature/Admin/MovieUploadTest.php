@@ -5,6 +5,7 @@ namespace Tests\Feature\Admin;
 use App\Models\Movie;
 use App\Models\User;
 use App\Support\EpisodePosterGenerator;
+use App\Support\Mp4EmbeddedCoverExtractor;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -109,6 +110,38 @@ class MovieUploadTest extends TestCase
             ->assertSee($movie->description);
     }
 
+    public function test_administrators_can_upload_a_movie_with_its_embedded_cover_without_ffmpeg(): void
+    {
+        Storage::fake('local');
+        $admin = User::factory()->create(['is_admin' => true]);
+        $cover = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l0cAAAAASUVORK5CYII=', true);
+
+        $this->mock(Mp4EmbeddedCoverExtractor::class)
+            ->shouldReceive('extract')
+            ->once()
+            ->andReturn(['extension' => 'png', 'contents' => $cover]);
+        $this->mock(ExecutableFinder::class)->shouldNotReceive('find');
+        $this->mock(EpisodePosterGenerator::class)->shouldNotReceive('generate');
+
+        $this->actingAs($admin)
+            ->post(route('admin.movies.store'), [
+                'title' => 'The Matrix',
+                'description' => 'A computer hacker learns the world is not what it seems.',
+                'movie' => UploadedFile::fake()->create('The.Matrix.1999.mp4', 1, 'video/mp4'),
+            ], ['Accept' => 'application/json'])
+            ->assertCreated()
+            ->assertJsonPath('poster_ready', true)
+            ->assertJsonPath('warning', null);
+
+        $movie = Movie::query()->sole();
+        self::assertSame('png', pathinfo($movie->poster_path, PATHINFO_EXTENSION));
+        self::assertSame($cover, Storage::disk('local')->get($movie->poster_path));
+
+        $this->get(route('movies.poster', $movie))
+            ->assertOk()
+            ->assertHeader('Content-Type', 'image/png');
+    }
+
     public function test_movies_are_still_uploaded_when_ffmpeg_is_unavailable(): void
     {
         Storage::fake('local');
@@ -128,7 +161,7 @@ class MovieUploadTest extends TestCase
             ->assertCreated()
             ->assertJsonPath('movie.title', 'The Matrix')
             ->assertJsonPath('poster_ready', false)
-            ->assertJsonPath('warning', 'The movie was uploaded, but its cover could not be generated. Check FFmpeg availability.');
+            ->assertJsonPath('warning', 'The movie was uploaded, but no usable cover could be extracted or generated. Check the MP4 cover art and FFmpeg availability.');
 
         $movie = Movie::query()->sole();
         $this->assertNull($movie->poster_path);
