@@ -3,7 +3,6 @@
 namespace App\Support;
 
 use Illuminate\Support\Facades\Storage;
-use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class PrivateMediaLibrary
@@ -127,26 +126,6 @@ class PrivateMediaLibrary
                 fclose($handle);
             }
         }, $status, $headers);
-    }
-
-    public function directStream(string $relativePath): BinaryFileResponse
-    {
-        $path = $this->path($relativePath);
-        abort_unless($path !== null && is_file($path) && is_readable($path), 404);
-
-        $response = new BinaryFileResponse($path, 200, [
-            'Accept-Ranges' => 'none',
-            'Cache-Control' => 'private, no-store, max-age=0',
-            'Content-Type' => 'video/mp4',
-            'X-Accel-Buffering' => 'no',
-            'X-Content-Type-Options' => 'nosniff',
-            'X-LiteSpeed-Location' => $path,
-            'X-Sendfile' => $path,
-        ]);
-        $response->setPrivate();
-        $response->setMaxAge(0);
-
-        return $response;
     }
 
     private function rangeNotSatisfiable(int $size): StreamedResponse
