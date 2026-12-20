@@ -30,6 +30,13 @@
                     @if ($movie->description)
                         <p>{{ $movie->description }}</p>
                     @endif
+                    @can('manage-users')
+                        <p>
+                            <a class="next-episode-link" href="{{ route('admin.library.movies.diagnostic', $movie) }}" target="_blank">
+                                Diagnose this movie stream <span aria-hidden="true">↗</span>
+                            </a>
+                        </p>
+                    @endcan
                 </div>
             </section>
         </div>

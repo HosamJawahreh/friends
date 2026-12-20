@@ -486,6 +486,22 @@ if (playerPage && video) {
             loading.textContent = 'This video could not be loaded. Check the file and try again.';
             loading.hidden = false;
         }
+        const streamUrl = video.currentSrc || video.querySelector('source')?.src;
+        if (streamUrl) {
+            fetch(streamUrl, {
+                method: 'HEAD',
+                cache: 'no-store',
+                credentials: 'same-origin',
+            }).then((response) => {
+                if (loading) {
+                    loading.textContent = `The video stream returned HTTP ${response.status}.`;
+                }
+            }).catch(() => {
+                if (loading) {
+                    loading.textContent = 'The video stream could not be reached.';
+                }
+            });
+        }
         showControls(false);
     });
 
