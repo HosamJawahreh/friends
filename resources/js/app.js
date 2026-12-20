@@ -11,6 +11,11 @@ if (playerPage && video) {
     const durationLabel = document.querySelector('#duration-time');
     const volume = document.querySelector('#volume-level');
     const muteToggle = document.querySelector('#mute-toggle');
+    const brightnessControl = document.querySelector('#brightness-control');
+    const brightnessToggle = document.querySelector('#brightness-toggle');
+    const brightnessPopover = document.querySelector('#brightness-popover');
+    const brightnessSlider = document.querySelector('#brightness-level');
+    const brightnessValue = document.querySelector('#brightness-value');
     const captionsToggle = document.querySelector('#captions-toggle');
     const fullscreenToggle = document.querySelector('#fullscreen-toggle');
     const skipFeedback = document.querySelector('#skip-feedback');
@@ -139,7 +144,7 @@ if (playerPage && video) {
 
         if (hideAfterDelay && !video.paused) {
             hideControlsTimer = window.setTimeout(() => {
-                if (!document.activeElement?.matches(':focus-visible')) {
+                if (!document.activeElement?.matches(':focus-visible') && brightnessPopover?.hidden !== false) {
                     frame.classList.add('controls-hidden');
                 }
             }, 2800);
@@ -194,6 +199,35 @@ if (playerPage && video) {
 
         const isMuted = video.muted || video.volume === 0;
         muteToggle?.setAttribute('aria-label', isMuted ? 'Unmute' : 'Mute');
+    };
+
+    const updateBrightness = () => {
+        if (!brightnessSlider) {
+            return;
+        }
+
+        const level = Number(brightnessSlider.value);
+        const min = Number(brightnessSlider.min);
+        const max = Number(brightnessSlider.max);
+
+        video.style.filter = `brightness(${level / 100})`;
+        brightnessSlider.style.setProperty('--range-progress', `${((level - min) / (max - min)) * 100}%`);
+        brightnessSlider.setAttribute('aria-valuetext', `${level}%`);
+
+        if (brightnessValue) {
+            brightnessValue.value = `${level}%`;
+            brightnessValue.textContent = `${level}%`;
+        }
+    };
+
+    const setBrightnessPopoverOpen = (isOpen) => {
+        if (!brightnessPopover || !brightnessToggle) {
+            return;
+        }
+
+        brightnessPopover.hidden = !isOpen;
+        brightnessToggle.setAttribute('aria-expanded', String(isOpen));
+        showControls(!isOpen);
     };
 
     const updateCaptions = () => {
@@ -298,6 +332,29 @@ if (playerPage && video) {
         updateVolume();
         showControls();
     });
+    brightnessToggle?.addEventListener('click', () => {
+        setBrightnessPopoverOpen(brightnessPopover?.hidden ?? true);
+    });
+    brightnessSlider?.addEventListener('input', () => {
+        updateBrightness();
+        showControls();
+    });
+    document.addEventListener('pointerdown', (event) => {
+        if (
+            brightnessPopover
+            && !brightnessPopover.hidden
+            && event.target instanceof Node
+            && !brightnessControl?.contains(event.target)
+        ) {
+            setBrightnessPopoverOpen(false);
+        }
+    });
+    document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && brightnessPopover && !brightnessPopover.hidden) {
+            setBrightnessPopoverOpen(false);
+            brightnessToggle?.focus();
+        }
+    });
     muteToggle?.addEventListener('click', () => {
         if (video.muted || video.volume === 0) {
             video.muted = false;
@@ -328,6 +385,10 @@ if (playerPage && video) {
     frame?.addEventListener('pointerenter', () => showControls());
     frame?.addEventListener('pointermove', () => showControls());
     frame?.addEventListener('pointerleave', (event) => {
+        if (brightnessPopover && !brightnessPopover.hidden) {
+            return;
+        }
+
         if ((event.pointerType === 'mouse' || event.pointerType === 'pen') && !video.paused) {
             if (document.activeElement?.matches(':focus-visible')) {
                 return;
@@ -452,11 +513,11 @@ if (playerPage && video) {
     video.addEventListener('durationchange', updateTimeAndSeek);
     video.addEventListener('volumechange', updateVolume);
 
-    video.addEventListener('ended', async () => {
+    video.addEventListener('ended', () => {
         updatePlaybackState();
-        const saved = await saveProgress(false, true);
+        void saveProgress(true, true);
 
-        if (saved && nextUrl) {
+        if (nextUrl) {
             window.location.assign(nextUrl);
         }
     });
@@ -467,6 +528,7 @@ if (playerPage && video) {
 
     updatePlaybackState();
     updateVolume();
+    updateBrightness();
     updateTimeAndSeek();
 }
 

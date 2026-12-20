@@ -42,11 +42,18 @@ class PlayerController extends Controller
             ->orderBy('episode_number')
             ->get();
 
+        $seasonCounts = Episode::query()
+            ->where('is_available', true)
+            ->selectRaw('season_number, count(*) as episode_count')
+            ->groupBy('season_number')
+            ->pluck('episode_count', 'season_number');
+
         return view('player.show', [
             'episode' => $episode,
             'progress' => $progress,
             'nextEpisode' => $nextEpisode,
             'seasonEpisodes' => $seasonEpisodes,
+            'seasonCounts' => $seasonCounts,
         ]);
     }
 

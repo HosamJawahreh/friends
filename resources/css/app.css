@@ -213,7 +213,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .back-link { display: inline-flex; align-items: center; gap: 8px; margin: 0 0 17px; color: #aaa39b; font-size: 11px; transition: color .2s; }
 .back-link:hover { color: var(--orange-light); }
 .back-link span { font-size: 16px; }
-.player-layout { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 30px; align-items: start; }
+.player-layout { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; }
 .watch-column { min-width: 0; }
 .video-frame { position: relative; isolation: isolate; overflow: hidden; aspect-ratio: 16 / 9; border: 1px solid rgba(255, 255, 255, .1); background: #050505 var(--player-poster) center / cover no-repeat; box-shadow: 0 19px 55px rgba(0, 0, 0, .3); }
 .video-frame video { display: block; width: 100%; height: 100%; background: #050505; object-fit: contain; }
@@ -237,11 +237,11 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .skip-feedback.is-visible { opacity: 1; transform: translate(-50%, -50%) scale(1); }
 .player-controls-overlay { position: absolute; z-index: 3; right: 0; bottom: 0; left: 0; padding: 30px 21px 14px; background: linear-gradient(0deg, rgba(0,0,0,.94), rgba(0,0,0,.58) 58%, transparent); transition: opacity .25s ease, visibility .25s ease; }
 .seek-control { display: flex; align-items: center; min-height: 22px; }
-.video-seek, .volume-level { display: block; height: 4px; margin: 0; border-radius: 20px; appearance: none; background: linear-gradient(to right, var(--orange) 0%, var(--orange) var(--range-progress, 0%), rgba(255,255,255,.36) var(--range-progress, 0%), rgba(255,255,255,.36) 100%); cursor: pointer; }
+.video-seek, .volume-level, .brightness-level { display: block; height: 4px; margin: 0; border-radius: 20px; appearance: none; background: linear-gradient(to right, var(--orange) 0%, var(--orange) var(--range-progress, 0%), rgba(255,255,255,.36) var(--range-progress, 0%), rgba(255,255,255,.36) 100%); cursor: pointer; }
 .video-seek { width: 100%; }
-.video-seek::-webkit-slider-thumb, .volume-level::-webkit-slider-thumb { width: 11px; height: 11px; border: 2px solid #fff; border-radius: 50%; appearance: none; background: var(--orange); box-shadow: 0 1px 5px rgba(0,0,0,.5); }
-.video-seek::-moz-range-thumb, .volume-level::-moz-range-thumb { width: 8px; height: 8px; border: 2px solid #fff; border-radius: 50%; background: var(--orange); box-shadow: 0 1px 5px rgba(0,0,0,.5); }
-.video-seek:focus-visible, .volume-level:focus-visible { outline: 2px solid var(--orange-light); outline-offset: 5px; }
+.video-seek::-webkit-slider-thumb, .volume-level::-webkit-slider-thumb, .brightness-level::-webkit-slider-thumb { width: 11px; height: 11px; border: 2px solid #fff; border-radius: 50%; appearance: none; background: var(--orange); box-shadow: 0 1px 5px rgba(0,0,0,.5); }
+.video-seek::-moz-range-thumb, .volume-level::-moz-range-thumb, .brightness-level::-moz-range-thumb { width: 8px; height: 8px; border: 2px solid #fff; border-radius: 50%; background: var(--orange); box-shadow: 0 1px 5px rgba(0,0,0,.5); }
+.video-seek:focus-visible, .volume-level:focus-visible, .brightness-level:focus-visible { outline: 2px solid var(--orange-light); outline-offset: 5px; }
 .player-control-bar, .player-control-group { display: flex; align-items: center; }
 .player-control-bar { justify-content: space-between; gap: 18px; min-height: 35px; }
 .player-control-group { gap: 14px; }
@@ -260,6 +260,14 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .player-time i { color: rgba(255,255,255,.38); font-style: normal; }
 .player-volume-control { display: flex; align-items: center; gap: 5px; }
 .volume-level { width: 68px; height: 3px; --range-progress: 100%; }
+.player-brightness-control { position: relative; display: flex; align-items: center; }
+.player-brightness-toggle svg { fill: none; }
+.player-brightness-popover { position: absolute; z-index: 6; right: -9px; bottom: calc(100% + 14px); display: grid; width: min(230px, calc(100vw - 52px)); gap: 13px; padding: 14px; border: 1px solid rgba(255,255,255,.14); border-radius: 4px; background: rgba(25,25,25,.97); box-shadow: 0 12px 32px rgba(0,0,0,.5); backdrop-filter: blur(12px); }
+.player-brightness-popover[hidden] { display: none; }
+.player-brightness-label { display: flex; align-items: center; justify-content: space-between; color: #eee7df; font-size: 10px; }
+.player-brightness-label output { color: var(--orange-light); font-variant-numeric: tabular-nums; }
+.brightness-level { width: 100%; height: 3px; --range-progress: 50%; }
+.player-brightness-scale { display: flex; justify-content: space-between; color: #89827a; font-size: 8px; }
 .player-speed { min-height: 29px; padding: 0 4px; border: 0; border-radius: 3px; background: transparent; color: #fff; cursor: pointer; font-size: 10px; }
 .player-speed:hover, .player-speed:focus-visible { background: rgba(255,255,255,.12); }
 .player-speed option { background: #1a1a1a; }
@@ -289,19 +297,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .video-frame:-webkit-full-screen { width: 100vw; height: 100vh; max-height: none; aspect-ratio: auto; border: 0; background: #000; }
 .video-frame:-webkit-full-screen video { width: 100%; height: 100%; max-height: none; }
 .video-loading[hidden] { display: none; }
-.up-next-panel { padding: 23px 20px; border: 1px solid var(--line); border-radius: 3px; background: linear-gradient(145deg, #202020, #151515); }
-.up-next-panel h2 { margin: 12px 0 7px; font-family: Georgia, serif; font-size: 27px; font-weight: 400; }
-.up-next-panel > p { margin: 0; color: #968e85; font-size: 10px; line-height: 1.7; }
-.up-next-divider { height: 1px; margin: 21px 0 18px; background: var(--line); }
-.up-next-label { color: #b5a99d; font-size: 8px; letter-spacing: .2em; }
-.up-next-card { display: flex; align-items: center; gap: 11px; margin: 11px 0 0; }
-.up-next-art { position: relative; display: grid; width: 76px; flex: 0 0 76px; aspect-ratio: 16 / 9; place-items: center; overflow: hidden; color: #fff; font-size: 10px; }
-.up-next-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.up-next-art > span { position: relative; z-index: 1; text-shadow: 0 1px 5px #000; }
-.up-next-card strong, .up-next-card small { display: block; }
-.up-next-card strong { overflow: hidden; color: #eee7df; font-size: 10px; font-weight: 550; text-overflow: ellipsis; white-space: nowrap; }
-.up-next-card small { margin-top: 5px; color: #89827a; font-size: 8px; }
-.up-next-panel .autoplay-note { margin-top: 13px; color: #817a73; font-size: 9px; }
 
 .season-page { padding-top: 27px; }
 .season-page > .back-link { margin: 0 0 14px; }
@@ -484,7 +479,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
     .movie-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .moments-strip { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     .moments-strip > div { grid-column: 1 / -1; }
-    .player-layout { grid-template-columns: minmax(0, 1fr) 220px; gap: 18px; }
     .admin-grid { grid-template-columns: minmax(240px, .8fr) minmax(0, 1.2fr); }
     .upload-season-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
@@ -558,7 +552,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
     .art-caption { right: 8%; bottom: 10%; left: 8%; }
     .art-caption strong { font-size: 17px; }
     .player-page { margin-top: 19px; }
-    .player-layout { grid-template-columns: 1fr; gap: 19px; }
+    .player-layout { grid-template-columns: minmax(0, 1fr); }
     .video-frame video { max-height: 64vh; }
     .player-topline { padding: 12px 12px 30px; font-size: 8px; }
     .player-brand-mark { font-size: 8px; }
@@ -580,8 +574,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
     .next-episode-link { margin-left: auto; }
     .player-season-episodes { margin-top: 0; padding: 16px 12px; }
     .player-season-heading { align-items: flex-start; }
-    .up-next-panel { padding: 18px; }
-    .up-next-card { max-width: 340px; }
     .season-page { padding-top: 15px; }
     .season-hero-copy { grid-template-columns: minmax(0, 1fr) clamp(64px, 22vw, 78px); gap: 10px; padding: 21px 16px 24px; }
     .season-hero-copy .eyebrow { font-size: 7px; }

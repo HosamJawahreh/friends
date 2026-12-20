@@ -61,6 +61,21 @@
                                     <label class="sr-only" for="volume-level">Volume</label>
                                     <input id="volume-level" class="volume-level" type="range" min="0" max="1" value="1" step="0.05">
                                 </div>
+                                <div class="player-brightness-control" id="brightness-control">
+                                    <button class="player-icon-button player-brightness-toggle" id="brightness-toggle" type="button"
+                                            aria-label="Adjust brightness" aria-expanded="false" aria-controls="brightness-popover"
+                                            title="Brightness">
+                                        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2.5v2m0 15v2m9.5-9.5h-2m-15 0h-2m15.22-6.72-1.42 1.42M7.7 16.3l-1.42 1.42m11.44 0L16.3 16.3M7.7 7.7 6.28 6.28"></path></svg>
+                                    </button>
+                                    <div class="player-brightness-popover" id="brightness-popover" role="group" aria-label="Video brightness" hidden>
+                                        <label class="player-brightness-label" for="brightness-level">
+                                            <span>Brightness</span>
+                                            <output id="brightness-value" for="brightness-level">100%</output>
+                                        </label>
+                                        <input id="brightness-level" class="brightness-level" type="range" min="50" max="150" value="100" step="1" aria-valuetext="100%">
+                                        <div class="player-brightness-scale" aria-hidden="true"><span>Dim</span><span>Bright</span></div>
+                                    </div>
+                                </div>
                                 <label class="sr-only" for="playback-speed">Playback speed</label>
                                 <select id="playback-speed" class="player-speed" aria-label="Playback speed">
                                     <option value="0.75">0.75×</option>
@@ -86,7 +101,7 @@
                 <div class="player-controls-row">
                     <span class="player-gesture-hint">Double-tap either side to skip 10 seconds <span aria-hidden="true">·</span> Space to play/pause <span aria-hidden="true">·</span> ← / → to seek</span>
                     @if ($nextEpisode)
-                        <a class="next-episode-link" href="{{ route('episodes.show', $nextEpisode) }}">Next episode <span aria-hidden="true">→</span></a>
+                        <a class="next-episode-link" href="{{ route('episodes.show', ['episode' => $nextEpisode, 'autoplay' => 1]) }}">Next episode <span aria-hidden="true">→</span></a>
                     @endif
                     <span class="progress-status" id="progress-status" aria-live="polite"></span>
                 </div>
@@ -96,29 +111,6 @@
                     <p>Season {{ $episode->season_number }} <span>·</span> Episode {{ $episode->episode_number }}</p>
                 </div>
             </section>
-            <aside class="up-next-panel">
-                <div class="eyebrow">YOUR LITTLE WATCH PARTY</div>
-                <h2>Settle in.</h2>
-                <p>Your progress is saved just for you. Come back whenever.</p>
-                <div class="up-next-divider"></div>
-                @if ($nextEpisode)
-                    <span class="up-next-label">UP NEXT</span>
-                    <a class="up-next-card" href="{{ route('episodes.show', $nextEpisode) }}">
-                        <span class="up-next-art">
-                            <img src="{{ asset('images/thumbnails/'.['coffee.webp', 'guitar.webp', 'pizza.webp', 'foosball.webp', 'duck.webp', 'purple-frame.webp'][($nextEpisode->episode_number - 1) % 6]) }}" alt="" loading="lazy">
-                            <span aria-hidden="true">▶</span>
-                        </span>
-                        <span>
-                            <strong>{{ $nextEpisode->title }}</strong>
-                            <small>S{{ str_pad((string) $nextEpisode->season_number, 2, '0', STR_PAD_LEFT) }} · E{{ str_pad((string) $nextEpisode->episode_number, 2, '0', STR_PAD_LEFT) }}</small>
-                        </span>
-                    </a>
-                    <p class="autoplay-note">The next one starts automatically when this episode ends.</p>
-                @else
-                    <span class="up-next-label">YOUR LIBRARY</span>
-                    <p class="autoplay-note">Add more episodes to your private library and they’ll show up here.</p>
-                @endif
-            </aside>
         </div>
         <section class="player-season-episodes" aria-labelledby="player-season-heading">
             <div class="player-season-heading">
@@ -134,6 +126,15 @@
                 'seasonNumber' => $episode->season_number,
                 'currentEpisodeId' => $episode->id,
             ])
+        </section>
+        <section class="content-section season-navigation" aria-labelledby="player-season-navigation-heading">
+            <div class="section-heading">
+                <div>
+                    <div class="eyebrow">KEEP THE STORY GOING</div>
+                    <h2 id="player-season-navigation-heading">Switch seasons</h2>
+                </div>
+            </div>
+            @include('catalog.partials.season-grid')
         </section>
     </div>
 @endsection

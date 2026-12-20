@@ -122,11 +122,31 @@ class PlaybackTest extends TestCase
             ->assertSee('id="tap-backward"', false)
             ->assertSee('id="tap-forward"', false)
             ->assertSee('id="video-seek"', false)
+            ->assertSee('id="brightness-toggle"', false)
+            ->assertSee('id="brightness-level"', false)
+            ->assertDontSee('up-next-panel', false)
             ->assertDontSee('id="episode-player" controls', false)
             ->assertSee('id="captions-toggle"', false)
             ->assertSee('No subtitles available for this episode', false)
             ->assertSee('disabled', false)
             ->assertSee('Episode 1');
+    }
+
+    public function test_next_episode_link_and_end_of_episode_url_enable_autoplay(): void
+    {
+        $episode = $this->episodeWithFile('current episode', null, 5, 1, 'Current episode');
+        $nextEpisode = $this->episodeWithFile('next episode', null, 5, 2, 'Next episode');
+        $nextEpisodeUrl = route('episodes.show', ['episode' => $nextEpisode, 'autoplay' => 1]);
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('episodes.show', $episode))
+            ->assertOk()
+            ->assertSee('data-next-url="'.$nextEpisodeUrl.'"', false)
+            ->assertSee('href="'.$nextEpisodeUrl.'"', false);
+
+        $this->get($nextEpisodeUrl)
+            ->assertOk()
+            ->assertSee('data-autoplay="1"', false);
     }
 
     public function test_the_player_lists_only_available_episodes_from_the_current_season(): void
@@ -149,7 +169,11 @@ class PlaybackTest extends TestCase
             ->assertSee('Current episode')
             ->assertSee('Another Season 5 episode')
             ->assertDontSee('Episode from another season')
-            ->assertDontSee('Unavailable episode');
+            ->assertDontSee('Unavailable episode')
+            ->assertSee('id="player-season-navigation-heading"', false)
+            ->assertSee('class="season-grid"', false)
+            ->assertSee('Browse Season 4, 1 available episodes', false)
+            ->assertSee(route('seasons.show', 4), false);
     }
 
     public function test_season_episode_cards_use_the_private_episode_poster_route(): void
