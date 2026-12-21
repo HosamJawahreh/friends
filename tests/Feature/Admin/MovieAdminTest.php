@@ -4,6 +4,7 @@ namespace Tests\Feature\Admin;
 
 use App\Models\Movie;
 use App\Models\User;
+use App\Support\PrivatePosterManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
@@ -68,6 +69,44 @@ class MovieAdminTest extends TestCase
         $this->assertDatabaseMissing('movies', ['id' => $movie->id]);
         Storage::disk('local')->assertMissing('movies/private-movie.mp4');
         Storage::disk('local')->assertMissing('movies/private-movie.poster.webp');
+    }
+
+    public function test_administrator_can_force_generate_a_movie_poster(): void
+    {
+        Storage::fake('local');
+        Storage::disk('local')->put('movies/private-movie.mp4', '0123456789');
+        $admin = User::factory()->create(['is_admin' => true]);
+        $movie = $this->createMovie([
+            'disk_path' => 'movies/private-movie.mp4',
+        ]);
+
+        $this->mock(PrivatePosterManager::class)
+            ->shouldReceive('ensure')
+            ->once()
+            ->with(
+                'movies/private-movie.mp4',
+                [
+                    'type' => 'movie',
+                    'title' => 'Private Movie',
+                ],
+                true,
+            )
+            ->andReturn([
+                'path' => 'movies/private-movie.poster.webp',
+                'source' => 'frame',
+                'error' => null,
+                'warning' => null,
+            ]);
+
+        $this->actingAs($admin)
+            ->post(route('admin.library.movies.poster.generate', $movie))
+            ->assertRedirect(route('admin.library.movies.show', $movie))
+            ->assertSessionHas('status', 'Movie poster generated successfully.');
+
+        $this->assertDatabaseHas('movies', [
+            'id' => $movie->id,
+            'poster_path' => 'movies/private-movie.poster.webp',
+        ]);
     }
 
     /**

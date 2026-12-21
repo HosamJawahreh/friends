@@ -101,15 +101,17 @@ class PosterArtworkGenerator
             return $exception->getMessage();
         }
 
-        $canvas = imagecreatetruecolor(self::WIDTH, self::HEIGHT);
+        $width = $details['type'] === 'movie' ? 800 : self::WIDTH;
+        $height = $details['type'] === 'movie' ? 1200 : self::HEIGHT;
+        $canvas = imagecreatetruecolor($width, $height);
 
         if ($canvas === false) {
             return 'Unable to create a poster canvas.';
         }
 
         try {
-            $this->drawBackground($canvas, $details['type']);
-            $this->drawOverlay($canvas);
+            $this->drawBackground($canvas, $details['type'], $width, $height);
+            $this->drawOverlay($canvas, $width, $height);
             $this->drawBranding($canvas);
 
             if ($details['type'] === 'episode') {
@@ -128,13 +130,84 @@ class PosterArtworkGenerator
             $gold = imagecolorallocate($canvas, 247, 201, 72);
             $white = imagecolorallocate($canvas, 249, 246, 239);
             $muted = imagecolorallocate($canvas, 211, 205, 196);
-            $this->drawText($canvas, $eyebrow, 76, 338, 19, $gold, false);
-            $this->drawTitle($canvas, $details['title'], $white);
-            $this->drawText($canvas, $footer, 76, 650, 14, $muted, false);
+            if ($details['type'] === 'movie') {
+                $this->drawText($canvas, $eyebrow, 52, 794, 18, $gold, false);
+                $this->drawMovieTitle($canvas, $details['title'], $white);
+                $this->drawText($canvas, $footer, 52, 1128, 14, $muted, false);
+            } else {
+                $this->drawText($canvas, $eyebrow, 76, 338, 19, $gold, false);
+                $this->drawTitle($canvas, $details['title'], $white);
+                $this->drawText($canvas, $footer, 76, 650, 14, $muted, false);
+            }
 
             return $this->saveWebp($canvas, $posterPath);
         } finally {
             imagedestroy($canvas);
+        }
+    }
+
+    public function convertToPortraitWebp(string $contents, int $width = 800, int $height = 1200): array
+    {
+        $this->ensureWebpSupport();
+        $imageInfo = getimagesizefromstring($contents);
+
+        if ($imageInfo === false || $imageInfo[0] * $imageInfo[1] > self::MAX_IMAGE_PIXELS) {
+            throw new RuntimeException('The cover is not a supported image or exceeds the safe image size.');
+        }
+
+        $source = imagecreatefromstring($contents);
+
+        if ($source === false) {
+            throw new RuntimeException('Unable to decode the cover image.');
+        }
+
+        try {
+            $sourceWidth = imagesx($source);
+            $sourceHeight = imagesy($source);
+            $targetRatio = $width / $height;
+            $sourceRatio = $sourceWidth / $sourceHeight;
+
+            if ($sourceRatio > $targetRatio) {
+                $cropWidth = (int) round($sourceHeight * $targetRatio);
+                $cropX = (int) round(($sourceWidth - $cropWidth) / 2);
+                $cropY = 0;
+            } else {
+                $cropHeight = (int) round($sourceWidth / $targetRatio);
+                $cropX = 0;
+                $cropY = (int) round(($sourceHeight - $cropHeight) / 2);
+                $cropWidth = $sourceWidth;
+            }
+
+            $canvas = imagecreatetruecolor($width, $height);
+
+            if ($canvas === false) {
+                throw new RuntimeException('Unable to create the portrait poster canvas.');
+            }
+
+            imagealphablending($canvas, false);
+            imagesavealpha($canvas, true);
+            imagecopyresampled(
+                $canvas,
+                $source,
+                0,
+                0,
+                $cropX,
+                $cropY,
+                $width,
+                $height,
+                $sourceRatio > $targetRatio ? $cropWidth : $sourceWidth,
+                $sourceRatio > $targetRatio ? $sourceHeight : $cropHeight,
+            );
+
+            $encoded = $this->encodeWebp($canvas);
+            imagedestroy($canvas);
+
+            return [
+                'extension' => 'webp',
+                'contents' => $encoded,
+            ];
+        } finally {
+            imagedestroy($source);
         }
     }
 
@@ -166,7 +239,7 @@ class PosterArtworkGenerator
         }
     }
 
-    private function drawBackground(GdImage $canvas, string $type): void
+    private function drawBackground(GdImage $canvas, string $type, int $width, int $height): void
     {
         $backgroundPath = public_path(
             $type === 'episode'
@@ -184,7 +257,7 @@ class PosterArtworkGenerator
         $sourceWidth = imagesx($background);
         $sourceHeight = imagesy($background);
         $sourceRatio = $sourceWidth / $sourceHeight;
-        $targetRatio = self::WIDTH / self::HEIGHT;
+        $targetRatio = $width / $height;
 
         if ($sourceRatio > $targetRatio) {
             $cropWidth = (int) round($sourceHeight * $targetRatio);
@@ -204,26 +277,31 @@ class PosterArtworkGenerator
             0,
             $sourceX,
             $sourceY,
-            self::WIDTH,
-            self::HEIGHT,
+            $width,
+            $height,
             $sourceRatio > $targetRatio ? $cropWidth : $sourceWidth,
             $sourceHeight,
         );
         imagedestroy($background);
     }
 
-    private function drawOverlay(GdImage $canvas): void
+    private function drawOverlay(GdImage $canvas, int $width, int $height): void
     {
-        for ($x = 0; $x < self::WIDTH; $x += 8) {
-            $alpha = (int) round(30 + ($x / self::WIDTH * 75));
+        for ($x = 0; $x < $width; $x += 8) {
+            $alpha = (int) round(30 + ($x / $width * 75));
             $color = imagecolorallocatealpha($canvas, 8, 8, 10, $alpha);
-            imagefilledrectangle($canvas, $x, 0, min(self::WIDTH, $x + 7), self::HEIGHT, $color);
+            imagefilledrectangle($canvas, $x, 0, min($width, $x + 7), $height, $color);
         }
 
         $bottomShade = imagecolorallocatealpha($canvas, 5, 5, 6, 48);
-        imagefilledrectangle($canvas, 0, 590, self::WIDTH, self::HEIGHT, $bottomShade);
+        $bottomStart = (int) round($height * ($height === 1200 ? .58 : .82));
+        imagefilledrectangle($canvas, 0, $bottomStart, $width, $height, $bottomShade);
         $accent = imagecolorallocate($canvas, 247, 201, 72);
-        imagefilledrectangle($canvas, 76, 366, 82, 502, $accent);
+        if ($height === 1200) {
+            imagefilledrectangle($canvas, 52, 826, 58, 1075, $accent);
+        } else {
+            imagefilledrectangle($canvas, 76, 366, 82, 502, $accent);
+        }
     }
 
     private function drawBranding(GdImage $canvas): void
@@ -274,6 +352,17 @@ class PosterArtworkGenerator
 
         foreach ($lines as $index => $line) {
             $this->drawText($canvas, $line, 105, 414 + ($index * 62), 48, $color, true, $fontPath);
+        }
+    }
+
+    private function drawMovieTitle(GdImage $canvas, string $title, int $color): void
+    {
+        $title = mb_substr(trim($title) !== '' ? trim($title) : 'Movie night', 0, 72);
+        $lines = array_slice(explode("\n", wordwrap($title, 17, "\n", true)), 0, 4);
+        $fontPath = $this->fontPath(true);
+
+        foreach ($lines as $index => $line) {
+            $this->drawText($canvas, $line, 52, 846 + ($index * 58), 44, $color, true, $fontPath);
         }
     }
 

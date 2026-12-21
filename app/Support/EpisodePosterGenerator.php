@@ -10,7 +10,7 @@ class EpisodePosterGenerator
 {
     private const FRAME_FILTER = 'scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,setsar=1';
 
-    public function generate(string $ffmpegBinary, string $videoPath, string $posterPath, bool $overwriteExisting = false): ?string
+    public function generate(string $ffmpegBinary, string $videoPath, string $posterPath, bool $overwriteExisting = false, bool $portrait = false): ?string
     {
         if (! $overwriteExisting && $this->isWebp($posterPath)) {
             return null;
@@ -38,7 +38,9 @@ class EpisodePosterGenerator
             '-frames:v',
             '1',
             '-vf',
-            self::FRAME_FILTER,
+            $portrait
+                ? 'scale=800:1200:force_original_aspect_ratio=increase,crop=800:1200,setsar=1'
+                : self::FRAME_FILTER,
             '-an',
             '-sn',
             '-dn',

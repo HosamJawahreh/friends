@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Movie;
 use App\Support\PosterArtworkGenerator;
+use App\Support\PrivatePosterManager;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\File;
@@ -78,6 +79,24 @@ class MovieAdminController extends Controller
 
         return redirect()->route('admin.library.movies.show', $movie)
             ->with('status', 'Movie updated.');
+    }
+
+    public function generatePoster(Movie $movie, PrivatePosterManager $posterManager): RedirectResponse
+    {
+        $result = $posterManager->ensure($movie->disk_path, [
+            'type' => 'movie',
+            'title' => $movie->title,
+        ], true);
+
+        if ($result['path'] !== null) {
+            $movie->update(['poster_path' => $result['path']]);
+
+            return redirect()->route('admin.library.movies.show', $movie)
+                ->with('status', 'Movie poster generated successfully.');
+        }
+
+        return redirect()->route('admin.library.movies.show', $movie)
+            ->withErrors(['poster' => $result['error'] ?? 'The movie poster could not be generated.']);
     }
 
     public function destroy(Movie $movie): RedirectResponse

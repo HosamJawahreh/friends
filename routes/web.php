@@ -53,6 +53,9 @@ Route::middleware('auth')->group(function (): void {
         Route::get('/movies/{movie}/edit', [MovieAdminController::class, 'edit'])->name('movies.edit');
         Route::patch('/movies/{movie}', [MovieAdminController::class, 'update'])->name('movies.update');
         Route::delete('/movies/{movie}', [MovieAdminController::class, 'destroy'])->name('movies.destroy');
+        Route::post('/movies/{movie}/poster/generate', [MovieAdminController::class, 'generatePoster'])
+            ->middleware('throttle:10,1')
+            ->name('movies.poster.generate');
         Route::post('/movies/{movie}/prepare', [MoviePreparationController::class, 'store'])
             ->middleware('throttle:10,1')
             ->name('movies.prepare');

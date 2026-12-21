@@ -117,8 +117,8 @@ class GeneratePostersTest extends TestCase
         $this->mock(EpisodePosterGenerator::class)
             ->shouldReceive('generate')
             ->once()
-            ->with(PHP_BINARY, Mockery::type('string'), Mockery::type('string'), true)
-            ->andReturnUsing(function (string $binary, string $videoPath, string $posterAbsolutePath) use ($episodePath, $refreshedPoster): ?string {
+            ->with(PHP_BINARY, Mockery::type('string'), Mockery::type('string'), true, false)
+            ->andReturnUsing(function (string $binary, string $videoPath, string $posterAbsolutePath, bool $overwrite, bool $portrait) use ($episodePath, $refreshedPoster): ?string {
                 self::assertSame(PHP_BINARY, $binary);
                 self::assertSame(Storage::disk('local')->path($episodePath), $videoPath);
 

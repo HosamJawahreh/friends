@@ -65,7 +65,9 @@ class PrivatePosterManager
 
         if ($embeddedCover !== null) {
             try {
-                $webpCover = $this->artworkGenerator->convertToWebp($embeddedCover['contents']);
+                $webpCover = $details['type'] === 'movie'
+                    ? $this->artworkGenerator->convertToPortraitWebp($embeddedCover['contents'])
+                    : $this->artworkGenerator->convertToWebp($embeddedCover['contents']);
             } catch (RuntimeException $exception) {
                 $webpCover = null;
                 $errors[] = $exception->getMessage();
@@ -114,6 +116,7 @@ class PrivatePosterManager
                     $videoAbsolutePath,
                     $posterAbsolutePath,
                     $force,
+                    $details['type'] === 'movie',
                 );
 
                 if ($frameError === null && $this->sidecars->find($videoPath) !== null) {

@@ -44,7 +44,7 @@ class DiscoverEpisodesTest extends TestCase
         $this->mock(EpisodePosterGenerator::class)
             ->shouldReceive('generate')
             ->twice()
-            ->withArgs(function (string $binary, string $videoPath, string $posterPath) use (
+            ->withArgs(function (string $binary, string $videoPath, string $posterPath, bool $overwrite, bool $portrait) use (
                 $thirdVideoPath,
                 $fourthVideoPath,
                 $thirdPosterPath,
@@ -60,6 +60,8 @@ class DiscoverEpisodesTest extends TestCase
                     Storage::disk('local')->path($thirdPosterPath),
                     Storage::disk('local')->path($fourthPosterPath),
                 ]);
+                self::assertFalse($overwrite);
+                self::assertFalse($portrait);
                 self::assertTrue(WebpImageValidator::isValidContents($frameCover));
                 self::assertNotFalse(file_put_contents($posterPath, $frameCover));
 

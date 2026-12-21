@@ -33,6 +33,10 @@
 
         <div class="admin-movie-actions">
             <a class="button button-secondary" href="{{ route('admin.library.movies.edit', $movie) }}">Edit movie</a>
+            <form method="POST" action="{{ route('admin.library.movies.poster.generate', $movie) }}">
+                @csrf
+                <button class="button button-secondary" type="submit">Generate poster</button>
+            </form>
             <form method="POST" action="{{ route('admin.library.movies.destroy', $movie) }}" onsubmit="return confirm('Delete this movie and its private file?')">
                 @csrf
                 @method('DELETE')
