@@ -285,8 +285,8 @@ class MovieUploadTest extends TestCase
         self::assertTrue(WebpImageValidator::isValidContents($posterContents));
         $imageInfo = getimagesizefromstring($posterContents);
         self::assertIsArray($imageInfo);
-        self::assertSame(1280, $imageInfo[0]);
-        self::assertSame(720, $imageInfo[1]);
+        self::assertSame(600, $imageInfo[0]);
+        self::assertSame(900, $imageInfo[1]);
     }
 
     public function test_movie_upload_rejects_an_invalid_poster_before_storing_the_movie(): void

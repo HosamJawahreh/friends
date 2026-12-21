@@ -69,7 +69,7 @@ class MovieUploadController extends Controller
             }
 
             try {
-                $posterContents = $artworkGenerator->convertToPortraitWebp($uploadedPoster, 1280, 720)['contents'];
+                $posterContents = $artworkGenerator->convertToWebp($uploadedPoster)['contents'];
             } catch (RuntimeException) {
                 return response()->json([
                     'message' => 'Choose a supported poster image that is no larger than 40 megapixels.',
