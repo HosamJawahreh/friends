@@ -112,22 +112,27 @@ class MovieController extends Controller
         abort_unless($movie->is_available, 404);
 
         $posterRelativePath = $movie->poster_path;
+        $candidatePaths = [];
 
-        if ($posterRelativePath === null || strtolower(pathinfo($posterRelativePath, PATHINFO_EXTENSION)) !== 'webp') {
-            $videoPath = pathinfo($movie->disk_path);
-            $posterRelativePath = $videoPath['dirname'].'/'.$videoPath['filename'].'.poster.webp';
+        if (is_string($posterRelativePath) && strtolower(pathinfo($posterRelativePath, PATHINFO_EXTENSION)) === 'webp') {
+            $candidatePaths[] = $posterRelativePath;
         }
 
-        $posterPath = $mediaLibrary->path($posterRelativePath);
+        $videoPath = pathinfo($movie->disk_path);
+        $candidatePaths[] = $videoPath['dirname'].'/'.$videoPath['filename'].'.poster.webp';
 
-        if ($posterPath === null || ! is_file($posterPath) || ! is_readable($posterPath)) {
-            return redirect(asset('images/backgrounds/player-poster.webp'));
+        foreach (array_unique($candidatePaths) as $candidatePath) {
+            $posterPath = $mediaLibrary->path($candidatePath);
+
+            if ($posterPath !== null && is_file($posterPath) && is_readable($posterPath)) {
+                return response()->file($posterPath, [
+                    'Cache-Control' => 'private, no-store',
+                    'X-Content-Type-Options' => 'nosniff',
+                ])->setPrivate();
+            }
         }
 
-        return response()->file($posterPath, [
-            'Cache-Control' => 'private, no-store',
-            'X-Content-Type-Options' => 'nosniff',
-        ])->setPrivate();
+        return redirect(asset('images/backgrounds/player-poster.webp'));
     }
 
     public function stream(Request $request, Movie $movie, PrivateMediaLibrary $mediaLibrary): BinaryFileResponse|StreamedResponse

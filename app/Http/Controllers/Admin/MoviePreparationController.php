@@ -37,10 +37,13 @@ class MoviePreparationController extends Controller
                     $posterPath = pathinfo($matchingFile, PATHINFO_DIRNAME).'/'.
                         pathinfo($matchingFile, PATHINFO_FILENAME).'.poster.webp';
 
-                    $movie->update([
-                        'disk_path' => $matchingFile,
-                        'poster_path' => Storage::disk('local')->exists($posterPath) ? $posterPath : null,
-                    ]);
+                    $attributes = ['disk_path' => $matchingFile];
+
+                    if (Storage::disk('local')->exists($posterPath)) {
+                        $attributes['poster_path'] = $posterPath;
+                    }
+
+                    $movie->update($attributes);
                 }
             }
         }

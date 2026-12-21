@@ -47,7 +47,7 @@ class PrivatePosterManager
         $fallbackWarning = null;
 
         if ($videoAbsolutePath === null) {
-            if ($existingPath !== null) {
+            if ($existingPath !== null && ! $force) {
                 return $this->result($existingPath, 'existing');
             }
 
