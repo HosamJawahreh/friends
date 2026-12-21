@@ -15,6 +15,11 @@
            @if ($isCurrentEpisode) aria-current="page" @endif>
             <span class="episode-card-dots" aria-hidden="true"><i></i><i></i><i></i></span>
             <span class="season-episode-number" aria-hidden="true">{{ str_pad((string) $episode->episode_number, 2, '0', STR_PAD_LEFT) }}</span>
+            @unless ($isCurrentEpisode)
+                <span class="episode-card-play-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                </span>
+            @endunless
             @if ($isCurrentEpisode)
                 <span class="episode-card-indicator is-current" aria-hidden="true">
                     <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
