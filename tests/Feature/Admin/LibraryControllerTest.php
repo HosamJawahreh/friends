@@ -1,0 +1,104 @@
+<?php
+
+namespace Tests\Feature\Admin;
+
+use App\Models\Movie;
+use App\Models\Series;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class LibraryControllerTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_movie_search_filters_and_pagination_preserves_the_query(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+
+        foreach (range(1, 13) as $number) {
+            $this->createMovie([
+                'title' => sprintf('Library Match %02d', $number),
+                'filename' => sprintf('library-match-%02d.mp4', $number),
+            ]);
+        }
+
+        $this->createMovie([
+            'title' => 'Unrelated Movie',
+            'filename' => 'unrelated-movie.mp4',
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.library.movies.create', ['q' => 'Library Match', 'page' => 2]))
+            ->assertOk()
+            ->assertSee('Library Match 01</strong>', false)
+            ->assertDontSee('Library Match 13</strong>', false)
+            ->assertSee('Showing 13&ndash;13 of 13 movies', false)
+            ->assertSee('q=Library%20Match&amp;page=1', false);
+    }
+
+    public function test_movie_search_matches_uploaded_file_names(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        $this->createMovie([
+            'title' => 'Unrelated Movie',
+            'filename' => 'family-favorites.mp4',
+        ]);
+        $this->createMovie([
+            'title' => 'Another Movie',
+            'filename' => 'another-movie.mp4',
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.library.movies.create', ['q' => 'family-favorites']))
+            ->assertOk()
+            ->assertSee('Unrelated Movie</strong>', false)
+            ->assertDontSee('Another Movie</strong>', false);
+    }
+
+    public function test_series_search_and_pagination_keep_all_series_available_for_upload(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+
+        foreach (range(1, 13) as $number) {
+            Series::factory()->create([
+                'title' => sprintf('Series Collection %02d', $number),
+                'slug' => sprintf('series-collection-%02d', $number),
+            ]);
+        }
+
+        $otherSeries = Series::factory()->create([
+            'title' => 'Other Series',
+            'slug' => 'other-series',
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.library.series.create', ['q' => 'Series Collection', 'page' => 2]))
+            ->assertOk()
+            ->assertSee('Series Collection 13</strong>', false)
+            ->assertDontSee('Series Collection 01</strong>', false)
+            ->assertSee('Other Series')
+            ->assertSee('value="'.$otherSeries->id.'" data-season-count="1"', false)
+            ->assertSee('Showing 13&ndash;13 of 13 series', false)
+            ->assertSee('q=Series%20Collection&amp;page=1', false);
+    }
+
+    /**
+     * @param  array<string, mixed>  $attributes
+     */
+    private function createMovie(array $attributes = []): Movie
+    {
+        $filename = $attributes['filename'] ?? 'private-movie.mp4';
+
+        return Movie::query()->create([
+            'title' => 'Private Movie',
+            'description' => 'A private movie.',
+            'filename' => $filename,
+            'disk_path' => 'movies/'.$filename,
+            'poster_path' => null,
+            'file_size_bytes' => 10,
+            'is_available' => true,
+            ...$attributes,
+        ]);
+    }
+}
