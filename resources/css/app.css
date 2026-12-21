@@ -128,6 +128,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .continue-card:only-child .episode-title { font-size: clamp(18px, 2vw, 28px); white-space: normal; }
 .continue-card:only-child .episode-subtitle { margin-top: 9px; font-size: 11px; }
 .continue-card:only-child .progress-track { height: 3px; margin-top: 22px; }
+.continue-card.is-movie .episode-art > img { object-fit: cover; object-position: center 38%; }
 .episode-card-meta { display: block; padding: 12px 12px 13px; }
 .episode-title { display: block; overflow: hidden; color: #f0eae2; font-size: 11px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .episode-subtitle { display: block; margin-top: 5px; color: #8f8881; font-size: 9px; }

@@ -15,9 +15,7 @@
             <section class="watch-column">
                 @include('player.partials.shared-video-player', [
                     'title' => $movie->title,
-                    'streamUrl' => $movie->public_stream_path
-                        ? asset($movie->public_stream_path)
-                        : route('movies.stream', $movie),
+                    'streamUrl' => route('movies.stream', $movie),
                     'posterUrl' => route('movies.poster', $movie),
                     'brandLabel' => 'FRIENDS',
                     'mediaLabel' => 'MOVIE',

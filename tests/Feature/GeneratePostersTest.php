@@ -62,6 +62,10 @@ class GeneratePostersTest extends TestCase
         foreach ($posterPaths as $posterPath) {
             $poster = Storage::disk('local')->get($posterPath);
             self::assertTrue(WebpImageValidator::isValidContents($poster));
+            $imageInfo = getimagesizefromstring($poster);
+            self::assertIsArray($imageInfo);
+            self::assertSame(1280, $imageInfo[0]);
+            self::assertSame(720, $imageInfo[1]);
         }
     }
 
@@ -136,7 +140,7 @@ class GeneratePostersTest extends TestCase
         self::assertSame($refreshedPoster, Storage::disk('local')->get($posterPath));
     }
 
-    public function test_force_regeneration_preserves_existing_posters_when_ffmpeg_is_unavailable(): void
+    public function test_force_regeneration_replaces_existing_posters_with_a_branded_poster_when_ffmpeg_is_unavailable(): void
     {
         Storage::fake('local');
         $episodePath = 'friends/Season 05/Friends.S05E01.mp4';
@@ -163,10 +167,10 @@ class GeneratePostersTest extends TestCase
 
         $this->artisan('friends:generate-posters', ['--force' => true])
             ->expectsOutputToContain(
-                'Generated 0 new poster(s) (0 embedded, 0 video frame, 0 branded); reused 1 existing poster(s).',
+                'Generated 1 new poster(s) (0 embedded, 0 video frame, 1 branded); reused 0 existing poster(s).',
             )
             ->assertExitCode(0);
 
-        self::assertSame($existingPoster, Storage::disk('local')->get($posterPath));
+        self::assertTrue(WebpImageValidator::isValidContents(Storage::disk('local')->get($posterPath)));
     }
 }

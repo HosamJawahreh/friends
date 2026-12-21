@@ -45,7 +45,7 @@
                     $posterUrl = $isMovie ? route('movies.poster', $media) : route('episodes.poster', $media);
                 @endphp
                 <div class="episode-grid continue-grid">
-                    <a class="episode-card continue-card" href="{{ $continueUrl }}">
+                    <a class="episode-card continue-card {{ $isMovie ? 'is-movie' : '' }}" href="{{ $continueUrl }}">
                         <span class="episode-art">
                             <img src="{{ $posterUrl }}" alt="" loading="lazy">
                             <span class="episode-art-number">

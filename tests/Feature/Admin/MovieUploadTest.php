@@ -85,6 +85,41 @@ class MovieUploadTest extends TestCase
             ->assertSessionHas('status', 'The private movie file is missing.');
     }
 
+    public function test_administrators_prepare_a_private_movie_without_publishing_it(): void
+    {
+        Storage::fake('local');
+        Storage::disk('local')->put('movies/private-movie.mp4', 'sample movie bytes');
+        $admin = User::factory()->create(['is_admin' => true]);
+        $movie = Movie::query()->create([
+            'title' => 'Private Movie',
+            'description' => 'A test movie.',
+            'filename' => 'private-movie.mp4',
+            'disk_path' => 'movies/private-movie.mp4',
+            'file_size_bytes' => 1,
+            'is_available' => true,
+        ]);
+        $absolutePath = Storage::disk('local')->path($movie->disk_path);
+        $this->mock(BrowserMoviePreparer::class)
+            ->shouldReceive('prepare')
+            ->once()
+            ->with($absolutePath)
+            ->andReturn([
+                'prepared' => true,
+                'video_codec' => 'h264',
+                'audio_codec' => 'aac',
+                'message' => 'The movie was converted and is ready for browser playback.',
+            ]);
+
+        $this->actingAs($admin)
+            ->post(route('admin.library.movies.prepare', $movie))
+            ->assertRedirect(route('admin.library.index'))
+            ->assertSessionHas('status', 'The movie was converted and is ready for browser playback.');
+
+        $movie->refresh();
+        self::assertSame(strlen('sample movie bytes'), $movie->file_size_bytes);
+        self::assertNull($movie->public_stream_path);
+    }
+
     public function test_administrators_can_publish_a_random_browser_stream_mirror(): void
     {
         Storage::fake('local');
@@ -158,6 +193,7 @@ class MovieUploadTest extends TestCase
         $movie = Movie::query()->sole();
         $this->assertSame('The Matrix', $movie->title);
         $this->assertSame('A computer hacker learns the world is not what it seems.', $movie->description);
+        $this->assertNull($movie->public_stream_path);
         Storage::disk('local')->assertExists($movie->disk_path);
     }
 

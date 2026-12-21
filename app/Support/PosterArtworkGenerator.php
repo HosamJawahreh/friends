@@ -101,8 +101,8 @@ class PosterArtworkGenerator
             return $exception->getMessage();
         }
 
-        $width = $details['type'] === 'movie' ? 800 : self::WIDTH;
-        $height = $details['type'] === 'movie' ? 1200 : self::HEIGHT;
+        $width = self::WIDTH;
+        $height = self::HEIGHT;
         $canvas = imagecreatetruecolor($width, $height);
 
         if ($canvas === false) {
@@ -111,7 +111,7 @@ class PosterArtworkGenerator
 
         try {
             $this->drawBackground($canvas, $details['type'], $width, $height);
-            $this->drawOverlay($canvas, $width, $height);
+            $this->drawOverlay($canvas, $details['type'], $width, $height);
             $this->drawBranding($canvas);
 
             if ($details['type'] === 'episode') {
@@ -131,9 +131,9 @@ class PosterArtworkGenerator
             $white = imagecolorallocate($canvas, 249, 246, 239);
             $muted = imagecolorallocate($canvas, 211, 205, 196);
             if ($details['type'] === 'movie') {
-                $this->drawText($canvas, $eyebrow, 52, 794, 18, $gold, false);
+                $this->drawText($canvas, $eyebrow, 76, 420, 18, $gold, false);
                 $this->drawMovieTitle($canvas, $details['title'], $white);
-                $this->drawText($canvas, $footer, 52, 1128, 14, $muted, false);
+                $this->drawText($canvas, $footer, 76, 650, 14, $muted, false);
             } else {
                 $this->drawText($canvas, $eyebrow, 76, 338, 19, $gold, false);
                 $this->drawTitle($canvas, $details['title'], $white);
@@ -285,7 +285,7 @@ class PosterArtworkGenerator
         imagedestroy($background);
     }
 
-    private function drawOverlay(GdImage $canvas, int $width, int $height): void
+    private function drawOverlay(GdImage $canvas, string $type, int $width, int $height): void
     {
         for ($x = 0; $x < $width; $x += 8) {
             $alpha = (int) round(30 + ($x / $width * 75));
@@ -297,8 +297,8 @@ class PosterArtworkGenerator
         $bottomStart = (int) round($height * ($height === 1200 ? .58 : .82));
         imagefilledrectangle($canvas, 0, $bottomStart, $width, $height, $bottomShade);
         $accent = imagecolorallocate($canvas, 247, 201, 72);
-        if ($height === 1200) {
-            imagefilledrectangle($canvas, 52, 826, 58, 1075, $accent);
+        if ($type === 'movie') {
+            imagefilledrectangle($canvas, 76, 448, 82, 598, $accent);
         } else {
             imagefilledrectangle($canvas, 76, 366, 82, 502, $accent);
         }
@@ -358,11 +358,11 @@ class PosterArtworkGenerator
     private function drawMovieTitle(GdImage $canvas, string $title, int $color): void
     {
         $title = mb_substr(trim($title) !== '' ? trim($title) : 'Movie night', 0, 72);
-        $lines = array_slice(explode("\n", wordwrap($title, 17, "\n", true)), 0, 4);
+        $lines = array_slice(explode("\n", wordwrap($title, 26, "\n", true)), 0, 3);
         $fontPath = $this->fontPath(true);
 
         foreach ($lines as $index => $line) {
-            $this->drawText($canvas, $line, 52, 846 + ($index * 58), 44, $color, true, $fontPath);
+            $this->drawText($canvas, $line, 105, 474 + ($index * 58), 44, $color, true, $fontPath);
         }
     }
 

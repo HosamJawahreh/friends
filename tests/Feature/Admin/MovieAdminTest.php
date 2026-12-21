@@ -38,6 +38,7 @@ class MovieAdminTest extends TestCase
             ->get(route('admin.library.movies.show', $movie))
             ->assertOk()
             ->assertSee($movie->title)
+            ->assertSee(route('movies.stream', $movie), false)
             ->assertSee('ADMIN MOVIE VIEW');
 
         $this->actingAs($admin)

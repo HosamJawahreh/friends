@@ -4,8 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Models\Movie;
 use App\Models\Series;
-use App\Support\BrowserMoviePreparer;
-use App\Support\LiveSchemaGuard;
 use App\Support\PrivateMediaLibrary;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -95,29 +93,9 @@ class MovieController extends Controller
         ]);
     }
 
-    public function show(
-        Request $request,
-        Movie $movie,
-        BrowserMoviePreparer $preparer,
-        PrivateMediaLibrary $mediaLibrary,
-        LiveSchemaGuard $schemaGuard,
-    ): View {
+    public function show(Request $request, Movie $movie): View
+    {
         abort_unless($movie->is_available, 404);
-
-        $schemaGuard->ensureMovieStreamColumns();
-
-        if (! app()->environment('testing') && $movie->public_stream_path === null) {
-            $absolutePath = $mediaLibrary->path($movie->disk_path);
-
-            if ($absolutePath !== null) {
-                try {
-                    $preparer->publish($movie, $absolutePath);
-                    $movie->refresh();
-                } catch (\RuntimeException) {
-                    // The private stream remains available as a fallback.
-                }
-            }
-        }
 
         $progress = $request->user()->movieWatchProgress()
             ->where('movie_id', $movie->id)

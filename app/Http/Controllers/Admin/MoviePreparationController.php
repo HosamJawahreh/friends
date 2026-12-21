@@ -5,11 +5,11 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Movie;
 use App\Support\BrowserMoviePreparer;
-use App\Support\LiveSchemaGuard;
 use App\Support\PrivateMediaLibrary;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Storage;
 use RuntimeException;
+use Symfony\Component\Process\Exception\ProcessFailedException;
 
 class MoviePreparationController extends Controller
 {
@@ -17,9 +17,7 @@ class MoviePreparationController extends Controller
         Movie $movie,
         BrowserMoviePreparer $preparer,
         PrivateMediaLibrary $mediaLibrary,
-        LiveSchemaGuard $schemaGuard,
     ): RedirectResponse {
-        $schemaGuard->ensureMovieStreamColumns();
         $absolutePath = $mediaLibrary->path($movie->disk_path);
 
         $resolvedAbsolutePath = $absolutePath;
@@ -55,11 +53,16 @@ class MoviePreparationController extends Controller
         }
 
         try {
-            $published = $preparer->publish($movie, $absolutePath);
+            $prepared = $preparer->prepare($absolutePath);
+            $fileSize = filesize($absolutePath);
+
+            if ($fileSize !== false) {
+                $movie->update(['file_size_bytes' => $fileSize]);
+            }
 
             return redirect()->route('admin.library.index')
-                ->with('status', $published['message']);
-        } catch (RuntimeException $exception) {
+                ->with('status', $prepared['message']);
+        } catch (RuntimeException|ProcessFailedException $exception) {
             return redirect()->route('admin.library.index')
                 ->with('status', 'Movie preparation failed: '.$exception->getMessage());
         }

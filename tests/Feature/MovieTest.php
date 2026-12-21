@@ -198,7 +198,7 @@ class MovieTest extends TestCase
             ->assertDontSee('controls=""', false);
     }
 
-    public function test_the_movie_player_uses_a_published_browser_mirror_when_available(): void
+    public function test_the_movie_player_keeps_playback_behind_the_authenticated_stream_when_a_public_mirror_exists(): void
     {
         Storage::fake('local');
         $path = 'movies/a-family-favorite.mp4';
@@ -212,8 +212,8 @@ class MovieTest extends TestCase
         $this->actingAs(User::factory()->create())
             ->get(route('movies.show', $movie))
             ->assertOk()
-            ->assertSee($movie->public_stream_path, false)
-            ->assertDontSee(route('movies.stream', $movie), false);
+            ->assertSee(route('movies.stream', $movie), false)
+            ->assertDontSee($movie->public_stream_path, false);
     }
 
     public function test_movie_stream_requires_an_authenticated_session(): void

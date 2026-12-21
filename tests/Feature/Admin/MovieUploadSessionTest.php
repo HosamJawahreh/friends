@@ -173,6 +173,7 @@ class MovieUploadSessionTest extends TestCase
         $this->assertSame($uploadId, $movie->upload_id);
         $this->assertSame('The Sample Movie', $movie->title);
         $this->assertSame('A resumable private movie upload.', $movie->description);
+        $this->assertNull($movie->public_stream_path);
         Storage::disk('local')->assertExists($movie->disk_path);
 
         $this->postJson(route('admin.library.movies.uploads.complete', $uploadId))

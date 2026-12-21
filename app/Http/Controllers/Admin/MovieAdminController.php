@@ -21,9 +21,7 @@ class MovieAdminController extends Controller
 
         return view('admin.movies.show', [
             'movie' => $movie,
-            'streamUrl' => $movie->public_stream_path
-                ? asset($movie->public_stream_path)
-                : route('movies.stream', $movie),
+            'streamUrl' => route('movies.stream', $movie),
         ]);
     }
 

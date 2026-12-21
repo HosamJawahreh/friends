@@ -66,7 +66,7 @@ class PrivatePosterManager
         if ($embeddedCover !== null) {
             try {
                 $webpCover = $details['type'] === 'movie'
-                    ? $this->artworkGenerator->convertToPortraitWebp($embeddedCover['contents'])
+                    ? $this->artworkGenerator->convertToPortraitWebp($embeddedCover['contents'], 1280, 720)
                     : $this->artworkGenerator->convertToWebp($embeddedCover['contents']);
             } catch (RuntimeException $exception) {
                 $webpCover = null;
@@ -105,7 +105,7 @@ class PrivatePosterManager
             if ($ffmpegBinary === null) {
                 $errors[] = $ffmpegUnavailableError;
 
-                if ($existingPath !== null) {
+                if ($existingPath !== null && ! $force) {
                     return $this->result($existingPath, 'existing');
                 }
 
@@ -116,7 +116,7 @@ class PrivatePosterManager
                     $videoAbsolutePath,
                     $posterAbsolutePath,
                     $force,
-                    $details['type'] === 'movie',
+                    false,
                 );
 
                 if ($frameError === null && $this->sidecars->find($videoPath) !== null) {
@@ -126,7 +126,7 @@ class PrivatePosterManager
                 $frameError ??= 'FFmpeg did not leave a valid private poster.';
                 $errors[] = $frameError;
 
-                if ($existingPath !== null) {
+                if ($existingPath !== null && ! $force) {
                     return $this->result($existingPath, 'existing');
                 }
 
