@@ -6,6 +6,8 @@ use App\Models\Movie;
 use App\Models\Series;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Mockery;
+use Symfony\Component\Process\ExecutableFinder;
 use Tests\TestCase;
 
 class LibraryControllerTest extends TestCase
@@ -54,6 +56,25 @@ class LibraryControllerTest extends TestCase
             ->assertOk()
             ->assertSee('Unrelated Movie</strong>', false)
             ->assertDontSee('Another Movie</strong>', false);
+    }
+
+    public function test_absolute_node_path_does_not_make_import_tools_unready(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        $finder = Mockery::mock(ExecutableFinder::class);
+        $finder->shouldReceive('find')->once()->with('ffmpeg')->andReturn('/usr/bin/ffmpeg');
+        $finder->shouldReceive('find')->once()->with('ffprobe')->andReturn('/usr/bin/ffprobe');
+        $this->app->instance(ExecutableFinder::class, $finder);
+
+        config([
+            'movie_imports.node' => '/opt/alt/alt-nodejs22/root/usr/bin/node',
+            'movie_imports.cdp_url' => 'http://127.0.0.1:9222',
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.library.movies.create'))
+            ->assertOk()
+            ->assertDontSee('Automatic imports need Node, Chrome, FFmpeg and FFprobe on this server');
     }
 
     public function test_series_search_and_pagination_keep_all_series_available_for_upload(): void

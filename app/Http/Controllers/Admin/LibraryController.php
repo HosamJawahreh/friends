@@ -7,6 +7,7 @@ use App\Models\Episode;
 use App\Models\Movie;
 use App\Models\MovieImport;
 use App\Models\Series;
+use App\Support\MovieSourceBrowser;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -23,14 +24,12 @@ class LibraryController extends Controller
         ]);
     }
 
-    public function createMovie(Request $request): View
+    public function createMovie(Request $request, MovieSourceBrowser $movieSourceBrowser, ExecutableFinder $finder): View
     {
         $filters = $request->validate([
             'q' => ['nullable', 'string', 'max:100'],
         ]);
         $search = trim($filters['q'] ?? '');
-
-        $finder = new ExecutableFinder;
 
         return view('admin.library.create-movie', [
             'movies' => Movie::query()
@@ -46,7 +45,7 @@ class LibraryController extends Controller
                 ->withQueryString(),
             'search' => $search,
             'imports' => MovieImport::query()->latest()->limit(10)->get(),
-            'importToolsReady' => ($finder->find((string) config('movie_imports.node')) !== null || is_executable((string) config('movie_imports.node')))
+            'importToolsReady' => $movieSourceBrowser->nodeExecutablePath() !== null
                 && $finder->find('ffmpeg') !== null
                 && $finder->find('ffprobe') !== null
                 && is_file(base_path('node_modules/playwright-core/package.json'))

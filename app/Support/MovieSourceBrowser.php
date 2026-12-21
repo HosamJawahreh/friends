@@ -9,12 +9,25 @@ use Throwable;
 
 class MovieSourceBrowser
 {
+    public function __construct(private ExecutableFinder $executableFinder) {}
+
+    public function nodeExecutablePath(): ?string
+    {
+        $node = (string) config('movie_imports.node');
+
+        if (str_starts_with($node, DIRECTORY_SEPARATOR)) {
+            return $node;
+        }
+
+        return str_contains($node, DIRECTORY_SEPARATOR)
+            ? (is_executable($node) ? $node : null)
+            : $this->executableFinder->find($node);
+    }
+
     /** @return array<string, mixed> */
     public function run(string $action, string $value, ?string $site = null): array
     {
-        $finder = new ExecutableFinder;
-        $node = (string) config('movie_imports.node');
-        $node = str_contains($node, '/') ? (is_executable($node) ? $node : null) : $finder->find($node);
+        $node = $this->nodeExecutablePath();
         if ($node === null) {
             throw new RuntimeException('Node.js is unavailable to PHP. Set MOVIE_SOURCE_NODE to its full executable path on this server.');
         }
@@ -29,7 +42,7 @@ class MovieSourceBrowser
 
         $chrome = (string) config('movie_imports.chrome');
         if (! config('movie_imports.cdp_url')) {
-            $chrome = $chrome !== '' ? $chrome : ($finder->find('google-chrome') ?: $finder->find('chromium') ?: $finder->find('chromium-browser') ?: '');
+            $chrome = $chrome !== '' ? $chrome : ($this->executableFinder->find('google-chrome') ?: $this->executableFinder->find('chromium') ?: $this->executableFinder->find('chromium-browser') ?: '');
             if ($chrome === '' || ! is_executable($chrome)) {
                 throw new RuntimeException('Chrome is unavailable to PHP. Install Chrome or set MOVIE_SOURCE_CHROME to its full executable path.');
             }
