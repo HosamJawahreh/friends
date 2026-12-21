@@ -159,11 +159,12 @@ class MovieImportTest extends TestCase
                 ->assertJsonPath('cgroup_memory_limit', 'max');
 
             Process::assertRan(fn ($process): bool => $process->command[0] === $nodePath
-                && $process->command[1] === '--input-type=module'
-                && $process->command[2] === '-e'
-                && str_contains($process->command[3], "import { getHeapStatistics } from 'node:v8'")
-                && str_contains($process->command[3], "fetch('http://127.0.0.1:49151'")
-                && ! str_contains($process->command[3], 'playwright-core')
+                && $process->command[1] === '--disable-wasm-trap-handler'
+                && $process->command[2] === '--input-type=module'
+                && $process->command[3] === '-e'
+                && str_contains($process->command[4], "import { getHeapStatistics } from 'node:v8'")
+                && str_contains($process->command[4], "fetch('http://127.0.0.1:49151'")
+                && ! str_contains($process->command[4], 'playwright-core')
                 && ($process->environment['MOVIE_SOURCE_CHROME'] ?? null) === $chromePath
                 && ($process->environment['MOVIE_SOURCE_CDP_URL'] ?? null) === 'http://127.0.0.1:9222'
                 && ($process->environment['LD_LIBRARY_PATH'] ?? null) === $libraryPath.PATH_SEPARATOR.$inheritedLibraryPath);

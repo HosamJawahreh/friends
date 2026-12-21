@@ -46,7 +46,7 @@ class MovieSourceBrowser
 
         $processSettings = $this->processSettings();
 
-        $command = [$node, $script, $action, $value];
+        $command = [$node, '--disable-wasm-trap-handler', $script, $action, $value];
 
         if ($site !== null) {
             $command[] = $site;
@@ -247,7 +247,7 @@ JS;
             $sensitiveValues = array_merge($sensitiveValues, $processSettings['sensitive_values']);
             $result = Process::env($processSettings['environment'])
                 ->timeout(15)
-                ->run([$node, '--input-type=module', '-e', $source]);
+                ->run([$node, '--disable-wasm-trap-handler', '--input-type=module', '-e', $source]);
         } catch (Throwable $exception) {
             return $this->failedUndiciDiagnostic(
                 $this->redactSensitiveValues($exception->getMessage(), $sensitiveValues),

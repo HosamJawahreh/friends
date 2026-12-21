@@ -32,7 +32,13 @@ class MovieSourceBrowserTest extends TestCase
         $results = app(MovieSourceBrowser::class)->run('search', 'Example Movie');
 
         $this->assertSame(['results' => []], $results);
-        Process::assertRan([$nodePath, base_path('scripts/movie-source.mjs'), 'search', 'Example Movie']);
+        Process::assertRan([
+            $nodePath,
+            '--disable-wasm-trap-handler',
+            base_path('scripts/movie-source.mjs'),
+            'search',
+            'Example Movie',
+        ]);
     }
 
     public function test_configured_headless_shell_and_library_path_reach_node_without_changing_arguments(): void
@@ -62,6 +68,7 @@ class MovieSourceBrowserTest extends TestCase
             $this->assertSame(['results' => []], $results);
             Process::assertRan(fn ($process): bool => $process->command === [
                 $nodePath,
+                '--disable-wasm-trap-handler',
                 base_path('scripts/movie-source.mjs'),
                 'search',
                 'Example Movie',
@@ -242,6 +249,12 @@ class MovieSourceBrowserTest extends TestCase
         $results = app(MovieSourceBrowser::class)->run('search', 'Example Movie');
 
         $this->assertSame(['results' => []], $results);
-        Process::assertRan(['/usr/local/bin/node', base_path('scripts/movie-source.mjs'), 'search', 'Example Movie']);
+        Process::assertRan([
+            '/usr/local/bin/node',
+            '--disable-wasm-trap-handler',
+            base_path('scripts/movie-source.mjs'),
+            'search',
+            'Example Movie',
+        ]);
     }
 }
