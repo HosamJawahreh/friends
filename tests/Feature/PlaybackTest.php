@@ -102,6 +102,30 @@ class PlaybackTest extends TestCase
             ->assertRedirect(asset('images/seasons/season-01.jpg'));
     }
 
+    public function test_non_friends_episode_posters_use_the_cinematic_placeholder(): void
+    {
+        $series = Series::factory()->create([
+            'title' => 'The Sample Show',
+            'slug' => 'the-sample-show',
+        ]);
+        $episode = $series->episodes()->create([
+            'season_number' => 1,
+            'episode_number' => 1,
+            'title' => 'The Premiere',
+            'filename' => 'The.Sample.Show.S01E01.mp4',
+            'disk_path' => 'series/the-sample-show/Season 01/The.Sample.Show.S01E01.mp4',
+            'is_available' => true,
+        ]);
+        Storage::disk('local')->put(
+            'series/the-sample-show/Season 01/The.Sample.Show.S01E01.poster.webp',
+            File::get(public_path('images/hero/central-perk-cafe.webp')),
+        );
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('episodes.poster', $episode))
+            ->assertRedirect(asset('images/backgrounds/cinematic-movie-placeholder.webp'));
+    }
+
     public function test_unavailable_episode_posters_return_not_found(): void
     {
         $episode = $this->episodeWithFile('0123456789');

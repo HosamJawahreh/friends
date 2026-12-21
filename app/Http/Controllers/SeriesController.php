@@ -66,6 +66,10 @@ class SeriesController extends Controller
     {
         abort_unless($series->is_available, 404);
 
+        if ($series->slug !== 'friends') {
+            return redirect(asset('images/backgrounds/cinematic-movie-placeholder.webp'));
+        }
+
         $posterPath = $series->poster_path === null
             ? null
             : $mediaLibrary->path($series->poster_path);
@@ -77,26 +81,7 @@ class SeriesController extends Controller
                 return redirect(asset('images/seasons/season-01.jpg'));
             }
 
-            $firstEpisode = $series->episodes()
-                ->where('is_available', true)
-                ->orderBy('season_number')
-                ->orderBy('episode_number')
-                ->first();
-
-            if ($firstEpisode !== null) {
-                $videoPath = pathinfo($firstEpisode->disk_path);
-                $episodePosterPath = $mediaLibrary->path(
-                    $videoPath['dirname'].'/'.$videoPath['filename'].'.poster.webp',
-                );
-
-                if ($this->isReadablePoster($episodePosterPath)) {
-                    $posterPath = $episodePosterPath;
-                }
-            }
-
-            if ($posterPath === null) {
-                return redirect(asset('images/backgrounds/cinematic-movie-placeholder.webp'));
-            }
+            return redirect(asset('images/backgrounds/cinematic-movie-placeholder.webp'));
         }
 
         return response()->file($posterPath, [

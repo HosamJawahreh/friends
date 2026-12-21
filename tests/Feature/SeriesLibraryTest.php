@@ -151,7 +151,7 @@ class SeriesLibraryTest extends TestCase
             ->assertDontSee('<script>alert(1)</script>', false);
     }
 
-    public function test_series_poster_uses_an_existing_first_episode_cover_when_no_series_poster_exists(): void
+    public function test_non_friends_series_poster_uses_the_cinematic_placeholder(): void
     {
         Storage::fake('local');
         $series = Series::factory()->create([
@@ -172,9 +172,7 @@ class SeriesLibraryTest extends TestCase
 
         $this->actingAs(User::factory()->create())
             ->get(route('series.poster', $series))
-            ->assertOk()
-            ->assertHeader('Content-Type', 'image/webp')
-            ->assertHeader('X-Content-Type-Options', 'nosniff');
+            ->assertRedirect(asset('images/backgrounds/cinematic-movie-placeholder.webp'));
     }
 
     public function test_non_friends_series_poster_falls_back_to_cinematic_placeholder(): void

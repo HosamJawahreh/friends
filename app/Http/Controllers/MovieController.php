@@ -107,30 +107,9 @@ class MovieController extends Controller
         ]);
     }
 
-    public function poster(Movie $movie, PrivateMediaLibrary $mediaLibrary): BinaryFileResponse|RedirectResponse
+    public function poster(Movie $movie): RedirectResponse
     {
         abort_unless($movie->is_available, 404);
-
-        $posterRelativePath = $movie->poster_path;
-        $candidatePaths = [];
-
-        if (is_string($posterRelativePath) && strtolower(pathinfo($posterRelativePath, PATHINFO_EXTENSION)) === 'webp') {
-            $candidatePaths[] = $posterRelativePath;
-        }
-
-        $videoPath = pathinfo($movie->disk_path);
-        $candidatePaths[] = $videoPath['dirname'].'/'.$videoPath['filename'].'.poster.webp';
-
-        foreach (array_unique($candidatePaths) as $candidatePath) {
-            $posterPath = $mediaLibrary->path($candidatePath);
-
-            if ($posterPath !== null && is_file($posterPath) && is_readable($posterPath)) {
-                return response()->file($posterPath, [
-                    'Cache-Control' => 'private, no-store',
-                    'X-Content-Type-Options' => 'nosniff',
-                ])->setPrivate();
-            }
-        }
 
         return redirect(asset('images/backgrounds/cinematic-movie-placeholder.webp'));
     }

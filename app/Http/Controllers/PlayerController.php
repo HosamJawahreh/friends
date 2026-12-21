@@ -65,13 +65,17 @@ class PlayerController extends Controller
         $episode->loadMissing('series');
         abort_unless($episode->is_available && $episode->series?->is_available, 404);
 
+        if ($episode->series?->slug !== 'friends') {
+            return redirect(asset('images/backgrounds/cinematic-movie-placeholder.webp'));
+        }
+
         $videoPath = pathinfo($episode->disk_path);
         $posterRelativePath = $videoPath['dirname'].'/'.$videoPath['filename'].'.poster.webp';
         $posterPath = $mediaLibrary->path($posterRelativePath);
 
         if ($posterPath === null || ! is_file($posterPath) || ! is_readable($posterPath)) {
             if ($episode->series?->slug !== 'friends') {
-                return redirect()->route('series.poster', $episode->series);
+                return redirect(asset('images/backgrounds/cinematic-movie-placeholder.webp'));
             }
 
             $season = str_pad((string) $episode->season_number, 2, '0', STR_PAD_LEFT);
