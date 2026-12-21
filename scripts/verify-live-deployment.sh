@@ -15,3 +15,5 @@ printf 'Diagnostic route: '
 "$php_bin" artisan route:list --path=manage/library/movies/{movie}/diagnostic --json
 printf 'Movie routes: '
 "$php_bin" artisan route:list --path=movies/{movie}/stream --json
+printf 'Movie preparation source: '
+grep -n 'prepare' app/Http/Controllers/Admin/MoviePreparationController.php | head -10
