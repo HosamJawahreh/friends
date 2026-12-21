@@ -1,4 +1,4 @@
-<div class="video-frame" id="video-frame" style="--player-poster: url('{{ $posterUrl }}')">
+<div class="video-frame is-loading" id="video-frame" style="--player-poster: url('{{ $posterUrl }}')">
     <video id="episode-player" aria-label="{{ $title }}" playsinline preload="metadata" poster="{{ $posterUrl }}">
         <source src="{{ $streamUrl }}" type="video/mp4">
         @if ($subtitleAvailable && $subtitleUrl)
@@ -6,7 +6,10 @@
         @endif
         Your browser does not support HTML video.
     </video>
-    <div class="video-loading" id="video-loading" role="status">{{ $loadingLabel }}<span>…</span></div>
+    <div class="video-loading" id="video-loading" role="status" aria-label="Loading video">
+        <span class="video-loading-dots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>
+        <span class="video-loading-message" hidden></span>
+    </div>
     <div class="player-topline">
         <span class="player-brand-mark">{{ $brandLabel }} <i aria-hidden="true">•</i> TV</span>
         <span>{{ $mediaLabel }}</span>

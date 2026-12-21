@@ -172,7 +172,8 @@ class MovieTest extends TestCase
             ->assertHeader('Accept-Ranges', 'bytes')
             ->assertHeader('Content-Range', 'bytes 2-5/10')
             ->assertHeader('Content-Length', '4')
-            ->assertHeader('X-LiteSpeed-Location', Storage::disk('local')->path($path))
+            ->assertHeaderMissing('X-LiteSpeed-Location')
+            ->assertHeaderMissing('X-Sendfile')
             ->assertStreamedContent('2345');
     }
 
@@ -203,6 +204,10 @@ class MovieTest extends TestCase
             ->assertOk()
             ->assertSee('id="video-frame"', false)
             ->assertSee('id="episode-player"', false)
+            ->assertSee('class="video-frame is-loading"', false)
+            ->assertSee('class="video-loading-dots"', false)
+            ->assertSee('class="video-loading-message" hidden', false)
+            ->assertDontSee('Getting your movie ready')
             ->assertSee('id="play-toggle"', false)
             ->assertSee('id="video-seek"', false)
             ->assertSee('id="fullscreen-toggle"', false)

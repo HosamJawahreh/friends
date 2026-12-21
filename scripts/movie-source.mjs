@@ -1,0 +1,195 @@
+import { chromium } from 'playwright-core';
+import { spawn } from 'node:child_process';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const sites = [
+  { name: 'FaselHD', origin: 'https://web122112x.faselhdx.life', path: '/movies/' },
+  { name: 'EgyDead', origin: 'https://tv10.egydead.live', path: '/' },
+];
+
+const normalize = value => value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const wanted = normalize(process.argv[3] || '');
+const action = process.argv[2];
+let browser;
+let chrome;
+let profile;
+
+async function openBrowser() {
+  if (process.env.MOVIE_SOURCE_CDP_URL) {
+    browser = await chromium.connectOverCDP(process.env.MOVIE_SOURCE_CDP_URL);
+    return;
+  }
+  profile = await mkdtemp(join(tmpdir(), 'friends-movie-chrome-'));
+  const port = 40000 + Math.floor(Math.random() * 20000);
+  const binary = process.env.MOVIE_SOURCE_CHROME || '/usr/bin/google-chrome';
+  const flags = [`--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-dev-shm-usage', '--no-sandbox', '--disable-gpu'];
+  if (!process.env.DISPLAY) flags.push('--headless=new');
+  chrome = spawn(binary, flags, { stdio: 'ignore' });
+  for (let attempt = 0; attempt < 40; attempt++) {
+    try {
+      browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`, { timeout: 1500 });
+      return;
+    } catch {
+      if (chrome.exitCode !== null) break;
+      await new Promise(resolve => setTimeout(resolve, 500));
+    }
+  }
+  throw new Error('Chrome could not start. Configure MOVIE_SOURCE_CDP_URL to a local browser or install Chrome with a display.');
+}
+
+async function pageFor(url) {
+  const page = await browser.contexts()[0].newPage();
+  await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 });
+  if ((await page.title()).includes('Just a moment')) {
+    await page.waitForTimeout(20000);
+  }
+  return page;
+}
+
+function allowed(url, site) {
+  try {
+    const parsed = new URL(url);
+    const hostAllowed = site.name === 'FaselHD' ? /^web\d+x\.faselhdx\.life$/.test(parsed.hostname) : parsed.hostname === 'tv10.egydead.live';
+    return hostAllowed && parsed.pathname.startsWith(site.path) && parsed.pathname !== '/' && parsed.protocol === 'https:';
+  } catch { return false; }
+}
+
+async function searchSite(site) {
+  const page = await pageFor(`${site.origin}/?s=${encodeURIComponent(process.argv[3])}`);
+  try {
+    const entries = await page.locator('a[href]').evaluateAll(links => links.map(link => ({
+      url: link.href,
+      title: link.querySelector('img')?.alt || link.getAttribute('title') || link.innerText || '',
+      poster: link.querySelector('img')?.getAttribute('data-src') || link.querySelector('img')?.src || '',
+    })));
+    const terms = wanted.split(' ').filter(Boolean);
+    const matches = entries.filter(item => allowed(item.url, site) && terms.every(term => normalize(item.title).includes(term)));
+    return matches.slice(0, 5).map(item => ({ ...item, site: site.name }));
+  } finally { await page.close(); }
+}
+
+async function resolveFasel(page) {
+  const frameUrl = await page.locator('iframe[data-src*="video_player"]').first().getAttribute('data-src');
+  if (!frameUrl) throw new Error('FaselHD player is unavailable.');
+  const framePage = await pageFor(frameUrl);
+  try {
+    await framePage.waitForFunction(() => window.hlsPlaylist?.sources?.[0]?.file, null, { timeout: 15000 });
+    const master = await framePage.evaluate(() => window.hlsPlaylist.sources[0].file);
+    const response = await framePage.request.get(master, { headers: { Referer: page.url() }, timeout: 30000 });
+    if (!response.ok()) throw new Error('FaselHD playlist is unavailable.');
+    const body = await response.text();
+    const lines = body.split(/\r?\n/);
+    const variants = [];
+    for (let i = 0; i < lines.length; i++) {
+      if (!lines[i].startsWith('#EXT-X-STREAM-INF:')) continue;
+      const height = Number(lines[i].match(/RESOLUTION=\d+x(\d+)/)?.[1] || 0);
+      const next = lines.slice(i + 1).find(line => line.trim() && !line.startsWith('#'));
+      if (next) variants.push({ quality: height, url: new URL(next, master).href });
+    }
+    if (!variants.length) variants.push({ quality: 0, url: master });
+    variants.sort((a, b) => (a.quality > 720) - (b.quality > 720) || (a.quality > 720 ? a.quality - b.quality : b.quality - a.quality));
+    for (const variant of variants) {
+      try {
+        const playlist = await framePage.request.get(variant.url, { headers: { Referer: page.url() }, timeout: 15000 });
+        if (playlist.ok()) {
+          const contents = await playlist.text();
+          variant.duration = [...contents.matchAll(/#EXTINF:([\d.]+)/g)].reduce((sum, match) => sum + Number(match[1]), 0);
+        }
+      } catch { /* FFmpeg will report an unavailable variant. */ }
+    }
+    return variants;
+  } finally { await framePage.close(); }
+}
+
+async function resolveStreamHg(url) {
+  const host = await pageFor(url);
+  try {
+    host.on('popup', popup => popup.close().catch(() => {}));
+    let masterResponse;
+    host.on('response', response => {
+      if (response.url().startsWith('https://vsembed.com/e/') && response.url().endsWith('/master.txt')) masterResponse = response;
+    });
+    for (let click = 0; click < 4 && !masterResponse; click++) {
+      await host.locator('#player-button-container').click({ force: true, timeout: 5000 }).catch(() => {});
+      await host.waitForTimeout(2500);
+    }
+    if (!masterResponse) throw new Error('StreamHG player did not expose a playlist.');
+    const master = masterResponse.url();
+    const lines = (await masterResponse.text()).split(/\r?\n/);
+    const variants = [];
+    for (let i = 0; i < lines.length; i++) {
+      if (!lines[i].startsWith('#EXT-X-STREAM-INF:')) continue;
+      const quality = Number(lines[i].match(/RESOLUTION=\d+x(\d+)/)?.[1] || 0);
+      const next = lines.slice(i + 1).find(line => line.trim() && !line.startsWith('#'));
+      if (!next) continue;
+      const variantUrl = new URL(next, master).href;
+      const response = await host.request.get(variantUrl, { headers: { Referer: host.url() }, timeout: 15000 });
+      if (!response.ok()) continue;
+      const contents = await response.text();
+      const duration = [...contents.matchAll(/#EXTINF:([\d.]+)/g)].reduce((sum, match) => sum + Number(match[1]), 0);
+      const firstSegment = contents.split(/\r?\n/).find(line => line.startsWith('https://'));
+      if (duration > 1200 && firstSegment) {
+        try {
+          const segment = await host.request.get(firstSegment, { timeout: 8000 });
+          if (segment.ok() && (await segment.body()).length > 1000) variants.push({ quality, url: variantUrl, duration, format: 'hls', referer: host.url() });
+        } catch { /* Ignore streams whose media segments cannot be reached. */ }
+      }
+    }
+    variants.sort((a, b) => (a.quality > 720) - (b.quality > 720) || (a.quality > 720 ? a.quality - b.quality : b.quality - a.quality));
+    return variants;
+  } finally { await host.close(); }
+}
+
+async function resolve(url) {
+  const site = sites.find(item => allowed(url, item));
+  if (!site) throw new Error('Unsupported movie URL.');
+  const page = await pageFor(url);
+  try {
+    if (site.name === 'FaselHD') return { site: site.name, variants: await resolveFasel(page) };
+    const form = page.locator('form:has(input[name="View"])').first();
+    if (await form.count()) {
+      await Promise.allSettled([page.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 20000 }), form.evaluate(element => element.submit())]);
+    }
+    const links = await page.locator('.serversList [data-link], .serversList a[href], a.ser-link[href]').evaluateAll(elements => elements.map(element => element.dataset.link || element.href).filter(Boolean));
+    for (const link of links) {
+      let parsed;
+      try { parsed = new URL(link); } catch { continue; }
+      if (parsed.protocol !== 'https:') continue;
+      if (['hgcloud.to', 'streamhg.com'].includes(parsed.hostname)) {
+        try {
+          const variants = await resolveStreamHg(link);
+          if (variants.length) return { site: site.name, variants };
+        } catch { /* Try the next host. */ }
+      }
+      if (/\.(m3u8|mp4)(\?|$)/i.test(link)) return { site: site.name, variants: [{ quality: 0, url: link }] };
+    }
+    throw new Error('EgyDead has no verified playable stream at present.');
+  } finally { await page.close(); }
+}
+
+try {
+  await openBrowser();
+  if (action === 'search') {
+    if (!wanted) throw new Error('Movie title is required.');
+    const results = [];
+    const errors = [];
+    for (const site of sites.filter(item => !process.argv[4] || item.name === process.argv[4])) {
+      try {
+        const matches = await searchSite(site);
+        if (matches.length) { results.push(...matches); break; }
+      } catch (error) { errors.push(`${site.name}: ${error.message}`); }
+    }
+    console.log(JSON.stringify({ results, errors }));
+  } else if (action === 'resolve') {
+    console.log(JSON.stringify(await resolve(process.argv[3] || '')));
+  } else throw new Error('Unknown action.');
+} catch (error) {
+  console.error(error.message);
+  process.exitCode = 1;
+} finally {
+  await browser?.close().catch(() => {});
+  chrome?.kill();
+  if (profile) await rm(profile, { recursive: true, force: true }).catch(() => {});
+}

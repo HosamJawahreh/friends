@@ -1,0 +1,101 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Jobs\ImportMovie;
+use App\Models\Movie;
+use App\Models\MovieImport;
+use App\Models\User;
+use App\Support\MovieImportIdentity;
+use App\Support\MovieLibraryWriter;
+use App\Support\MovieSourceBrowser;
+use App\Support\PosterArtworkGenerator;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
+use Mockery;
+use Tests\TestCase;
+
+class MovieImportTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_only_admins_can_search_and_queue_movie_imports(): void
+    {
+        $member = User::factory()->create(['is_admin' => false]);
+
+        $this->actingAs($member)->get(route('admin.library.movies.source-search', ['title' => 'Joker 2019']))->assertForbidden();
+        $this->actingAs($member)->post(route('admin.library.movies.import'), ['candidate' => 'invalid'])->assertForbidden();
+    }
+
+    public function test_admin_can_preview_a_movie_and_queue_a_signed_candidate(): void
+    {
+        Queue::fake();
+        $admin = User::factory()->create(['is_admin' => true]);
+        $candidate = [
+            'site' => 'FaselHD',
+            'title' => 'Example Movie 2019',
+            'url' => 'https://web122118x.faselhdx.life/movies/example-movie-2019',
+            'poster' => 'https://static.faselhdcdn.com/example.jpg',
+        ];
+        $browser = Mockery::mock(MovieSourceBrowser::class);
+        $browser->shouldReceive('run')->once()->with('search', 'Example Movie 2019')->andReturn(['results' => [$candidate], 'errors' => []]);
+        $this->app->instance(MovieSourceBrowser::class, $browser);
+
+        $this->actingAs($admin)
+            ->get(route('admin.library.movies.source-search', ['title' => 'Example Movie 2019']))
+            ->assertOk()
+            ->assertSee('Example Movie 2019')
+            ->assertSee('Import this movie');
+
+        $this->actingAs($admin)
+            ->post(route('admin.library.movies.import'), ['candidate' => Crypt::encryptString(json_encode($candidate))])
+            ->assertRedirect(route('admin.library.movies.create'));
+
+        $this->assertDatabaseHas('movie_imports', ['title' => 'Example Movie 2019', 'status' => 'queued']);
+        Queue::assertPushed(ImportMovie::class, 1);
+    }
+
+    public function test_existing_movie_is_not_queued_again(): void
+    {
+        Queue::fake();
+        $admin = User::factory()->create(['is_admin' => true]);
+        Movie::query()->create([
+            'title' => 'Joker', 'description' => '', 'filename' => 'joker.mp4',
+            'disk_path' => 'movies/joker.mp4', 'poster_path' => null,
+            'file_size_bytes' => 1000, 'is_available' => true,
+        ]);
+        $candidate = [
+            'site' => 'FaselHD', 'title' => 'فيلم Joker 2019 مترجم',
+            'url' => 'https://web122118x.faselhdx.life/movies/joker-2019', 'poster' => '',
+        ];
+
+        $this->actingAs($admin)
+            ->post(route('admin.library.movies.import'), ['candidate' => Crypt::encryptString(json_encode($candidate))])
+            ->assertSessionHasErrors('candidate');
+
+        $this->assertDatabaseCount('movie_imports', 0);
+        Queue::assertNothingPushed();
+    }
+
+    public function test_source_failure_never_publishes_a_partial_movie(): void
+    {
+        Storage::fake('local');
+        $admin = User::factory()->create(['is_admin' => true]);
+        $import = MovieImport::query()->create([
+            'user_id' => $admin->getKey(), 'title' => 'Unavailable Film 2019',
+            'source' => 'FaselHD', 'source_url' => 'https://web122118x.faselhdx.life/movies/unavailable-film-2019',
+            'status' => 'queued',
+        ]);
+        $browser = Mockery::mock(MovieSourceBrowser::class);
+        $browser->shouldReceive('run')->once()->with('resolve', $import->source_url)->andThrow(new \RuntimeException('Player unavailable'));
+        $browser->shouldReceive('run')->once()->with('search', $import->title, 'EgyDead')->andReturn(['results' => []]);
+
+        (new ImportMovie($import->getKey()))->handle($browser, app(MovieImportIdentity::class), app(MovieLibraryWriter::class), app(PosterArtworkGenerator::class));
+
+        $this->assertDatabaseHas('movie_imports', ['id' => $import->getKey(), 'status' => 'failed']);
+        $this->assertDatabaseCount('movies', 0);
+        Storage::disk('local')->assertEmpty();
+    }
+}

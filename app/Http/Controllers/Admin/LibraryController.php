@@ -5,10 +5,12 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Episode;
 use App\Models\Movie;
+use App\Models\MovieImport;
 use App\Models\Series;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
+use Symfony\Component\Process\ExecutableFinder;
 
 class LibraryController extends Controller
 {
@@ -28,6 +30,8 @@ class LibraryController extends Controller
         ]);
         $search = trim($filters['q'] ?? '');
 
+        $finder = new ExecutableFinder;
+
         return view('admin.library.create-movie', [
             'movies' => Movie::query()
                 ->where('is_available', true)
@@ -41,6 +45,12 @@ class LibraryController extends Controller
                 ->paginate(12)
                 ->withQueryString(),
             'search' => $search,
+            'imports' => MovieImport::query()->latest()->limit(10)->get(),
+            'importToolsReady' => $finder->find('node') !== null
+                && $finder->find('ffmpeg') !== null
+                && $finder->find('ffprobe') !== null
+                && (config('movie_imports.cdp_url') || is_executable((string) config('movie_imports.chrome'))),
+            'importBrowserHeaded' => (bool) (config('movie_imports.cdp_url') || getenv('DISPLAY')),
         ]);
     }
 

@@ -22,12 +22,45 @@ if (playerPage && video) {
     const resumeAt = Number(playerPage.dataset.resume || 0);
     const mediaKind = playerPage.dataset.mediaKind || 'episode';
     const mediaLabel = mediaKind === 'movie' ? 'movie' : 'episode';
+    const loadingMessage = loading?.querySelector('.video-loading-message');
     const nextUrl = playerPage.dataset.nextUrl;
     let lastSavedAt = -1;
     let saving = null;
     let hideControlsTimer;
     let skipFeedbackTimer;
     let captionsEnabled = false;
+
+    const showLoading = (label) => {
+        if (!loading) {
+            return;
+        }
+
+        loading.hidden = false;
+        loading.classList.remove('has-message');
+        loading.setAttribute('aria-label', label);
+        frame?.classList.add('is-loading');
+
+        if (loadingMessage) {
+            loadingMessage.textContent = '';
+            loadingMessage.hidden = true;
+        }
+    };
+
+    const showLoadingMessage = (message) => {
+        if (!loading) {
+            return;
+        }
+
+        loading.hidden = false;
+        loading.classList.add('has-message');
+        loading.setAttribute('aria-label', message);
+        frame?.classList.add('is-loading');
+
+        if (loadingMessage) {
+            loadingMessage.textContent = message;
+            loadingMessage.hidden = false;
+        }
+    };
 
     const saveProgress = async (keepalive = false, force = false) => {
         if (!Number.isFinite(video.duration) || video.duration <= 0) {
@@ -455,10 +488,6 @@ if (playerPage && video) {
         updateCaptions();
         updatePlaybackState();
 
-        if (loading) {
-            loading.hidden = true;
-        }
-
         if (playerPage.dataset.autoplay === '1') {
             video.play().catch(() => {
                 if (status) {
@@ -472,20 +501,15 @@ if (playerPage && video) {
         if (loading) {
             loading.hidden = true;
         }
+        frame?.classList.remove('is-loading');
     });
 
     video.addEventListener('waiting', () => {
-        if (loading && video.currentTime > 0) {
-            loading.textContent = `Buffering ${mediaLabel}…`;
-            loading.hidden = false;
-        }
+        showLoading(`Buffering ${mediaLabel}`);
     });
 
     video.addEventListener('error', () => {
-        if (loading) {
-            loading.textContent = 'This video could not be loaded. Check the file and try again.';
-            loading.hidden = false;
-        }
+        showLoadingMessage('This video could not be loaded. Check the file and try again.');
         const streamUrl = video.currentSrc || video.querySelector('source')?.src;
         if (streamUrl) {
             fetch(streamUrl, {
@@ -493,13 +517,9 @@ if (playerPage && video) {
                 cache: 'no-store',
                 credentials: 'same-origin',
             }).then((response) => {
-                if (loading) {
-                    loading.textContent = `The video stream returned HTTP ${response.status}.`;
-                }
+                showLoadingMessage(`The video stream returned HTTP ${response.status}.`);
             }).catch(() => {
-                if (loading) {
-                    loading.textContent = 'The video stream could not be reached.';
-                }
+                showLoadingMessage('The video stream could not be reached.');
             });
         }
         showControls(false);
@@ -525,6 +545,7 @@ if (playerPage && video) {
         if (loading) {
             loading.hidden = true;
         }
+        frame?.classList.remove('is-loading');
         updatePlaybackState();
         showControls();
     });

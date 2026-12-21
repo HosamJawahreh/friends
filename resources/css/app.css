@@ -253,15 +253,27 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .watch-column { min-width: 0; }
 .video-frame { position: relative; isolation: isolate; overflow: hidden; aspect-ratio: 16 / 9; border: 1px solid rgba(255, 255, 255, .1); background: #050505 var(--player-poster) center / contain no-repeat; box-shadow: 0 19px 55px rgba(0, 0, 0, .3); }
 .video-frame video { display: block; width: 100%; height: 100%; background: #050505; object-fit: contain; }
-.video-loading { position: absolute; top: 50%; left: 50%; display: flex; align-items: baseline; gap: 4px; color: #d9c9b9; font-family: Georgia, serif; font-size: 17px; pointer-events: none; transform: translate(-50%, -50%); }
-.video-loading span { color: var(--orange); animation: pulse 1s infinite alternate; }
-@keyframes pulse { to { opacity: .3; } }
+.video-loading { position: absolute; z-index: 4; inset: 0; display: grid; place-items: center; pointer-events: none; }
+.video-loading-dots { display: flex; align-items: center; gap: 9px; filter: drop-shadow(0 0 10px rgba(255,255,255,.2)); }
+.video-loading-dots i { display: block; width: 9px; height: 9px; border-radius: 50%; animation: friends-loading-dot 1.05s ease-in-out infinite; }
+.video-loading-dots i:nth-child(3n + 1) { background: #e61e2a; box-shadow: 0 0 12px rgba(230,30,42,.35); }
+.video-loading-dots i:nth-child(3n + 2) { background: #f5c542; box-shadow: 0 0 12px rgba(245,197,66,.35); }
+.video-loading-dots i:nth-child(3n) { background: #14a8e0; box-shadow: 0 0 12px rgba(20,168,224,.35); }
+.video-loading-dots i:nth-child(1), .video-loading-dots i:nth-child(4) { animation-delay: -.72s; }
+.video-loading-dots i:nth-child(2), .video-loading-dots i:nth-child(5) { animation-delay: -.48s; }
+.video-loading-dots i:nth-child(3), .video-loading-dots i:nth-child(6) { animation-delay: -.24s; }
+.video-loading-message { max-width: min(420px, 85%); padding: 12px 16px; border: 1px solid rgba(255,255,255,.12); border-radius: 4px; background: rgba(8,8,8,.88); color: #f0e9e1; font-size: 12px; line-height: 1.5; text-align: center; }
+.video-loading-message[hidden], .video-loading.has-message .video-loading-dots { display: none; }
+.video-loading.has-message { padding: 20px; }
+@keyframes friends-loading-dot { 0%, 80%, 100% { opacity: .45; transform: translateY(0) scale(.72); } 40% { opacity: 1; transform: translateY(-5px) scale(1.05); } }
+@media (prefers-reduced-motion: reduce) { .video-loading-dots i { animation: none; opacity: 1; } }
 .player-topline { position: absolute; z-index: 2; top: 0; right: 0; left: 0; display: flex; align-items: center; justify-content: space-between; padding: 19px 22px 38px; background: linear-gradient(180deg, rgba(0,0,0,.68), transparent); color: rgba(255,255,255,.72); font-size: 9px; letter-spacing: .12em; pointer-events: none; transition: opacity .25s ease; }
 .player-brand-mark { color: #fff; font-size: 10px; font-weight: 750; letter-spacing: .2em; }
 .player-brand-mark i { margin: 0 2px; color: var(--orange); font-style: normal; }
 .player-center-play { position: absolute; z-index: 3; top: 50%; left: 50%; display: grid; width: 70px; height: 70px; place-items: center; padding: 0; border: 1px solid rgba(255,255,255,.55); border-radius: 50%; background: rgba(10,10,10,.5); color: #fff; cursor: pointer; opacity: 0; pointer-events: none; transform: translate(-50%, -50%) scale(.92); transition: opacity .2s ease, transform .2s ease, background .2s ease; backdrop-filter: blur(7px); }
 .player-center-play svg { width: 27px; height: 27px; fill: currentColor; }
 .video-frame.is-paused .player-center-play { opacity: 1; pointer-events: auto; transform: translate(-50%, -50%) scale(1); }
+.video-frame.is-loading .player-center-play { opacity: 0; pointer-events: none; }
 .player-center-play:hover { background: rgba(247,201,72,.92); color: #15110a; transform: translate(-50%, -50%) scale(1.05); }
 .player-tap-zone { position: absolute; z-index: 2; top: 15%; bottom: 17%; display: grid; width: 25%; place-items: center; border: 0; background: transparent; color: #fff; cursor: pointer; touch-action: manipulation; }
 .player-tap-back { left: 0; }

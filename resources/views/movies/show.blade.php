@@ -19,7 +19,6 @@
                     'posterUrl' => route('movies.poster', $movie),
                     'brandLabel' => 'FRIENDS',
                     'mediaLabel' => 'MOVIE',
-                    'loadingLabel' => 'Getting your movie ready',
                     'subtitleUrl' => null,
                     'subtitleAvailable' => false,
                 ])

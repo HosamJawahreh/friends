@@ -3,6 +3,7 @@
 use App\Http\Controllers\AccountController;
 use App\Http\Controllers\Admin\LibraryController;
 use App\Http\Controllers\Admin\MovieAdminController;
+use App\Http\Controllers\Admin\MovieImportController;
 use App\Http\Controllers\Admin\MoviePreparationController;
 use App\Http\Controllers\Admin\MovieUploadController;
 use App\Http\Controllers\Admin\MovieUploadSessionController;
@@ -56,6 +57,8 @@ Route::middleware(['auth', EnsureUserDeviceSession::class])->group(function (): 
     Route::middleware('can:manage-users')->prefix('manage/library')->name('admin.library.')->group(function (): void {
         Route::get('/', [LibraryController::class, 'index'])->name('index');
         Route::get('/movies/create', [LibraryController::class, 'createMovie'])->name('movies.create');
+        Route::get('/movies/source-search', [MovieImportController::class, 'search'])->middleware('throttle:10,1')->name('movies.source-search');
+        Route::post('/movies/import', [MovieImportController::class, 'store'])->middleware('throttle:10,1')->name('movies.import');
         Route::get('/series/create', [LibraryController::class, 'createSeries'])->name('series.create');
         Route::post('/movies', [MovieUploadController::class, 'store'])
             ->middleware('throttle:10,1')

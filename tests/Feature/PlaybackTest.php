@@ -33,7 +33,8 @@ class PlaybackTest extends TestCase
             ->assertHeader('Content-Range', 'bytes 2-5/10')
             ->assertHeader('Content-Length', '4')
             ->assertHeader('X-Accel-Buffering', 'no')
-            ->assertHeader('X-LiteSpeed-Location', Storage::disk('local')->path($episode->disk_path))
+            ->assertHeaderMissing('X-LiteSpeed-Location')
+            ->assertHeaderMissing('X-Sendfile')
             ->assertStreamedContent('2345');
     }
 
@@ -149,6 +150,10 @@ class PlaybackTest extends TestCase
             ->assertSee('id="video-frame"', false)
             ->assertSee('id="tap-backward"', false)
             ->assertSee('id="tap-forward"', false)
+            ->assertSee('class="video-frame is-loading"', false)
+            ->assertSee('class="video-loading-dots"', false)
+            ->assertSee('class="video-loading-message" hidden', false)
+            ->assertDontSee('Getting your episode ready')
             ->assertSee('id="video-seek"', false)
             ->assertSee('id="brightness-toggle"', false)
             ->assertSee('id="brightness-level"', false)

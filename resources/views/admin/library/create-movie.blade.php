@@ -15,8 +15,41 @@
         @if (session('status'))
             <div class="library-studio-status" role="status">{{ session('status') }}</div>
         @endif
+        @if ($errors->any())
+            <div class="library-studio-status" role="alert">{{ $errors->first() }}</div>
+        @endif
 
         <div class="library-studio-column library-studio-single-column">
+            <section class="admin-panel library-managed-panel">
+                <div class="eyebrow">FIND A MOVIE</div>
+                <h2>Import from a source</h2>
+                <p>Search FaselHD first, then EgyDead. Review the movie poster and title before starting an import. Completed files must be 2 GB or less.</p>
+                @unless ($importToolsReady)
+                    <p role="alert">Automatic imports need Node, Chrome, FFmpeg and FFprobe on this server, or a configured local Chrome CDP connection.</p>
+                @endunless
+                @if ($importToolsReady && ! $importBrowserHeaded)
+                    <p role="status">Chrome will run without a display. If a source blocks it, configure a local headed Chrome through MOVIE_SOURCE_CDP_URL.</p>
+                @endif
+                <form method="GET" action="{{ route('admin.library.movies.source-search') }}" class="search-form">
+                    <label class="sr-only" for="source-movie-title">Movie title</label>
+                    <input id="source-movie-title" name="title" maxlength="100" minlength="3" required placeholder="Movie title and year">
+                    <button type="submit">Find movie</button>
+                </form>
+                @if ($imports->isNotEmpty())
+                    <h3>Recent imports</h3>
+                    <a class="text-button" href="{{ route('admin.library.movies.create') }}">Refresh status ↻</a>
+                    <ul class="library-managed-list">
+                        @foreach ($imports as $import)
+                            <li class="library-managed-row">
+                                <span class="library-managed-copy"><strong>{{ $import->title }}</strong><small>{{ $import->source }} · {{ ucfirst($import->status) }}</small>
+                                    @if ($import->error)<small>{{ $import->error }}</small>@endif
+                                </span>
+                                @if ($import->movie_id)<a class="text-button" href="{{ route('admin.library.movies.show', $import->movie_id) }}">View →</a>@endif
+                            </li>
+                        @endforeach
+                    </ul>
+                @endif
+            </section>
             @include('admin.episodes.partials.upload-form', ['kind' => 'movie'])
 
             <section class="admin-panel library-managed-panel">

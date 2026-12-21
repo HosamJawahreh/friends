@@ -20,7 +20,7 @@
         <a class="back-link" href="{{ $series->slug === 'friends' ? route('home') : route('series.show', $series) }}"><span aria-hidden="true">←</span> Back to {{ $series->slug === 'friends' ? 'Friends episodes' : $series->title }}</a>
         <div class="player-layout">
             <section class="watch-column">
-                <div class="video-frame" id="video-frame" style="--player-poster: url('{{ $episodePosterUrl }}')">
+                <div class="video-frame is-loading" id="video-frame" style="--player-poster: url('{{ $episodePosterUrl }}')">
                     <video id="episode-player" aria-label="{{ $episode->title }}" playsinline preload="metadata" poster="{{ $episodePosterUrl }}">
                         <source src="{{ route('episodes.stream', $episode) }}" type="video/mp4">
                         @if ($episode->subtitle_path)
@@ -28,7 +28,10 @@
                         @endif
                         Your browser does not support HTML video.
                     </video>
-                    <div class="video-loading" id="video-loading" role="status">Getting your episode ready<span>…</span></div>
+                    <div class="video-loading" id="video-loading" role="status" aria-label="Loading video">
+                        <span class="video-loading-dots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>
+                        <span class="video-loading-message" hidden></span>
+                    </div>
                     <div class="player-topline">
                         <span class="player-brand-mark">{{ $series->slug === 'friends' ? 'FRIENDS' : $series->title }} <i aria-hidden="true">•</i> TV</span>
                         <span>S{{ str_pad((string) $episode->season_number, 2, '0', STR_PAD_LEFT) }} · E{{ str_pad((string) $episode->episode_number, 2, '0', STR_PAD_LEFT) }}</span>
