@@ -132,7 +132,7 @@ class MovieController extends Controller
             }
         }
 
-        return redirect(asset('images/backgrounds/player-poster.webp'));
+        return redirect(asset('images/backgrounds/cinematic-movie-placeholder.webp'));
     }
 
     public function stream(Request $request, Movie $movie, PrivateMediaLibrary $mediaLibrary): BinaryFileResponse|StreamedResponse

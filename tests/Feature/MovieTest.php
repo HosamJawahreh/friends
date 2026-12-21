@@ -250,7 +250,7 @@ class MovieTest extends TestCase
 
         $this->actingAs(User::factory()->create())
             ->get(route('movies.poster', $movie))
-            ->assertRedirect(asset('images/backgrounds/player-poster.webp'));
+            ->assertRedirect(asset('images/backgrounds/cinematic-movie-placeholder.webp'));
     }
 
     public function test_movie_poster_uses_the_movie_sidecar_when_poster_path_is_stale(): void

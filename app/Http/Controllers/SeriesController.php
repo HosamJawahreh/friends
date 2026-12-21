@@ -95,7 +95,7 @@ class SeriesController extends Controller
             }
 
             if ($posterPath === null) {
-                return redirect(asset('images/backgrounds/player-poster.webp'));
+                return redirect(asset('images/backgrounds/cinematic-movie-placeholder.webp'));
             }
         }
 

@@ -177,6 +177,19 @@ class SeriesLibraryTest extends TestCase
             ->assertHeader('X-Content-Type-Options', 'nosniff');
     }
 
+    public function test_non_friends_series_poster_falls_back_to_cinematic_placeholder(): void
+    {
+        Storage::fake('local');
+        $series = Series::factory()->create([
+            'title' => 'The Sample Show',
+            'slug' => 'the-sample-show',
+        ]);
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('series.poster', $series))
+            ->assertRedirect(asset('images/backgrounds/cinematic-movie-placeholder.webp'));
+    }
+
     public function test_library_filters_reject_unrecognized_media_types(): void
     {
         $this->actingAs(User::factory()->create())
