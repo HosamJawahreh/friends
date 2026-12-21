@@ -20,39 +20,75 @@
             @include('admin.episodes.partials.upload-form', ['kind' => 'movie'])
 
             <section class="admin-panel library-managed-panel">
-                <div class="section-heading">
-                    <div>
-                        <div class="eyebrow">IN YOUR COLLECTION</div>
-                        <h2>Movies <span class="admin-count">{{ $movies->total() }}</span></h2>
+                <div class="library-managed-toolbar">
+                    <div class="section-heading">
+                        <div>
+                            <div class="eyebrow">IN YOUR COLLECTION</div>
+                            <h2>Movies <span class="admin-count" data-library-count>{{ $movies->total() }}</span></h2>
+                        </div>
                     </div>
+                    <form class="search-form library-managed-search" method="GET" action="{{ route('admin.library.movies.create') }}"
+                          role="search" data-live-search data-current-query="{{ $search }}">
+                        <label class="sr-only" for="managed-movie-search">Search managed movies</label>
+                        <span aria-hidden="true">⌕</span>
+                        <input id="managed-movie-search" name="q" value="{{ $search }}" maxlength="100" placeholder="Search movies..." autocomplete="off">
+                        @if ($search !== '')
+                            <a class="clear-search" href="{{ route('admin.library.movies.create') }}" aria-label="Clear movie search">×</a>
+                        @endif
+                    </form>
                 </div>
-                @if ($movies->isNotEmpty())
-                    <ul class="library-managed-list">
-                        @foreach ($movies as $movie)
-                            <li class="library-managed-row">
-                                <span class="library-managed-art"><img src="{{ route('movies.poster', $movie) }}" alt="" loading="lazy"></span>
-                                <span class="library-managed-copy">
-                                    <strong>{{ $movie->title }}</strong>
-                                    @if ($movie->description)
-                                        <small>{{ $movie->description }}</small>
+                <p class="library-search-feedback sr-only" data-search-feedback role="status" aria-live="polite"></p>
+
+                <div data-library-results>
+                    @if ($movies->isNotEmpty())
+                        <ul class="library-managed-list">
+                            @foreach ($movies as $movie)
+                                <li class="library-managed-row">
+                                    <span class="library-managed-art"><img src="{{ route('movies.poster', $movie) }}" alt="" loading="lazy"></span>
+                                    <span class="library-managed-copy">
+                                        <strong>{{ $movie->title }}</strong>
+                                        @if ($movie->description)
+                                            <small>{{ $movie->description }}</small>
+                                        @endif
+                                        <small>{{ $movie->filename }}</small>
+                                    </span>
+                                    <span class="library-managed-actions">
+                                        <span class="library-managed-kind">MOVIE</span>
+                                        <form method="POST" action="{{ route('admin.library.movies.prepare', $movie) }}">
+                                            @csrf
+                                            <button class="text-button" type="submit">Prepare for browser <span aria-hidden="true">↻</span></button>
+                                        </form>
+                                        <a class="text-button" href="{{ route('admin.library.movies.show', $movie) }}">View <span aria-hidden="true">→</span></a>
+                                    </span>
+                                </li>
+                            @endforeach
+                        </ul>
+                        @if ($movies->hasPages())
+                            <nav class="library-pagination" aria-label="Movie pagination">
+                                <span class="library-pagination-summary">
+                                    Showing {{ $movies->firstItem() }}&ndash;{{ $movies->lastItem() }} of {{ $movies->total() }} movies
+                                </span>
+                                <div class="library-pagination-controls">
+                                    @if ($movies->previousPageUrl())
+                                        <a href="{{ $movies->previousPageUrl() }}" rel="prev">Previous</a>
+                                    @else
+                                        <span aria-disabled="true">Previous</span>
                                     @endif
-                                    <small>{{ $movie->filename }}</small>
-                                </span>
-                                <span class="library-managed-actions">
-                                    <span class="library-managed-kind">MOVIE</span>
-                                    <form method="POST" action="{{ route('admin.library.movies.prepare', $movie) }}">
-                                        @csrf
-                                        <button class="text-button" type="submit">Prepare for browser <span aria-hidden="true">↻</span></button>
-                                    </form>
-                                    <a class="text-button" href="{{ route('admin.library.movies.show', $movie) }}">View <span aria-hidden="true">→</span></a>
-                                </span>
-                            </li>
-                        @endforeach
-                    </ul>
-                    {{ $movies->links() }}
-                @else
-                    <p class="library-studio-empty">Your uploaded movies will appear here.</p>
-                @endif
+                                    <span class="library-pagination-current" aria-current="page">Page {{ $movies->currentPage() }}</span>
+                                    @if ($movies->nextPageUrl())
+                                        <a href="{{ $movies->nextPageUrl() }}" rel="next">Next</a>
+                                    @else
+                                        <span aria-disabled="true">Next</span>
+                                    @endif
+                                </div>
+                            </nav>
+                        @endif
+                    @else
+                        <p class="library-studio-empty">
+                            {{ $search !== '' ? 'No movies match your search.' : 'Your uploaded movies will appear here.' }}
+                        </p>
+                    @endif
+                </div>
             </section>
         </div>
     </div>

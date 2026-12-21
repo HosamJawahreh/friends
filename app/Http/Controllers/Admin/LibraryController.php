@@ -21,26 +21,55 @@ class LibraryController extends Controller
         ]);
     }
 
-    public function createMovie(): View
+    public function createMovie(Request $request): View
     {
+        $filters = $request->validate([
+            'q' => ['nullable', 'string', 'max:100'],
+        ]);
+        $search = trim($filters['q'] ?? '');
+
         return view('admin.library.create-movie', [
             'movies' => Movie::query()
                 ->where('is_available', true)
+                ->when($search !== '', fn (Builder $query) => $query->where(function (Builder $query) use ($search): void {
+                    $query->where('title', 'like', "%{$search}%")
+                        ->orWhere('description', 'like', "%{$search}%")
+                        ->orWhere('filename', 'like', "%{$search}%");
+                }))
                 ->orderByDesc('created_at')
-                ->paginate(12),
+                ->orderByDesc('id')
+                ->paginate(12)
+                ->withQueryString(),
+            'search' => $search,
         ]);
     }
 
     public function createSeries(Request $request): View
     {
+        $filters = $request->validate([
+            'q' => ['nullable', 'string', 'max:100'],
+        ]);
+        $search = trim($filters['q'] ?? '');
         $selectedSeriesId = filter_var($request->query('series'), FILTER_VALIDATE_INT);
 
         return view('admin.library.create-series', [
             'series' => Series::query()
                 ->withCount(['episodes as available_episodes_count' => fn (Builder $query) => $query->where('is_available', true)])
+                ->when($search !== '', fn (Builder $query) => $query->where(function (Builder $query) use ($search): void {
+                    $query->where('title', 'like', "%{$search}%")
+                        ->orWhere('description', 'like', "%{$search}%")
+                        ->orWhere('slug', 'like', "%{$search}%");
+                }))
+                ->orderBy('title')
+                ->orderBy('id')
+                ->paginate(12)
+                ->withQueryString(),
+            'seriesOptions' => Series::query()
+                ->select(['id', 'title', 'slug', 'season_count', 'is_available'])
                 ->orderBy('title')
                 ->get(),
             'selectedSeriesId' => $selectedSeriesId === false ? null : $selectedSeriesId,
+            'search' => $search,
         ]);
     }
 }

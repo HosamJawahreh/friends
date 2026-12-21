@@ -2072,7 +2072,6 @@ if (
     librarySearchForm instanceof HTMLFormElement
     && librarySearchInput instanceof HTMLInputElement
     && libraryResults instanceof HTMLElement
-    && libraryFilterTabs instanceof HTMLElement
     && librarySearchFeedback instanceof HTMLElement
 ) {
     let searchTimeout;
@@ -2141,14 +2140,29 @@ if (
             const nextFilterTabs = responseDocument.querySelector('.library-filter-tabs');
             const nextSearchForm = responseDocument.querySelector('[data-live-search]');
 
-            if (!nextResults || !nextFilterTabs || !nextSearchForm || requestNumber !== searchRequestNumber) {
+            if (
+                !nextResults
+                || !nextSearchForm
+                || (libraryFilterTabs && !nextFilterTabs)
+                || requestNumber !== searchRequestNumber
+            ) {
                 throw new Error('The library search response was incomplete.');
             }
 
             libraryResults.replaceWith(nextResults);
             libraryResults = nextResults;
-            libraryFilterTabs.replaceWith(nextFilterTabs);
-            libraryFilterTabs = nextFilterTabs;
+
+            if (libraryFilterTabs && nextFilterTabs) {
+                libraryFilterTabs.replaceWith(nextFilterTabs);
+                libraryFilterTabs = nextFilterTabs;
+            }
+
+            const currentLibraryCount = document.querySelector('[data-library-count]');
+            const nextLibraryCount = responseDocument.querySelector('[data-library-count]');
+
+            if (currentLibraryCount && nextLibraryCount) {
+                currentLibraryCount.textContent = nextLibraryCount.textContent;
+            }
 
             const currentClearLink = librarySearchForm.querySelector('.clear-search');
             const nextClearLink = nextSearchForm.querySelector('.clear-search');

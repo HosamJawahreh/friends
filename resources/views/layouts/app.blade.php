@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="theme-color" content="#0b0b0b">
-    <link rel="icon" type="image/svg+xml" href="{{ asset('images/branding/favicon.svg') }}?v=2">
+    <link rel="icon" type="image/png" href="{{ asset('images/branding/friends-library-favicon.png') }}?v=1">
     <title>@yield('title', 'Friends Library') · {{ config('app.name', 'Friends Library') }}</title>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>

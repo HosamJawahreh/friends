@@ -54,33 +54,70 @@
 
             @include('admin.episodes.partials.upload-form', [
                 'kind' => 'series-episodes',
-                'series' => $series,
+                'series' => $seriesOptions,
                 'selectedSeriesId' => $selectedSeriesId,
             ])
 
             <section class="admin-panel library-managed-panel">
-                <div class="section-heading">
-                    <div>
-                        <div class="eyebrow">SERIES ALREADY IN YOUR LIBRARY</div>
-                        <h2>Series <span class="admin-count">{{ $series->count() }}</span></h2>
+                <div class="library-managed-toolbar">
+                    <div class="section-heading">
+                        <div>
+                            <div class="eyebrow">SERIES ALREADY IN YOUR LIBRARY</div>
+                            <h2>Series <span class="admin-count" data-library-count>{{ $series->total() }}</span></h2>
+                        </div>
                     </div>
+                    <form class="search-form library-managed-search" method="GET" action="{{ route('admin.library.series.create') }}"
+                          role="search" data-live-search data-current-query="{{ $search }}">
+                        <label class="sr-only" for="managed-series-search">Search managed series</label>
+                        <span aria-hidden="true">⌕</span>
+                        <input id="managed-series-search" name="q" value="{{ $search }}" maxlength="100" placeholder="Search series..." autocomplete="off">
+                        @if ($search !== '')
+                            <a class="clear-search" href="{{ route('admin.library.series.create') }}" aria-label="Clear series search">×</a>
+                        @endif
+                    </form>
                 </div>
-                @if ($series->isNotEmpty())
-                    <ul class="library-managed-list">
-                        @foreach ($series as $item)
-                            <li class="library-managed-row">
-                                <span class="library-managed-art"><img src="{{ route('series.poster', $item) }}" alt="" loading="lazy"></span>
-                                <span class="library-managed-copy">
-                                    <strong>{{ $item->title }}</strong>
-                                    <small>{{ $item->season_count }} {{ $item->season_count === 1 ? 'season' : 'seasons' }} · {{ $item->available_episodes_count }} {{ $item->available_episodes_count === 1 ? 'episode' : 'episodes' }} available</small>
+                <p class="library-search-feedback sr-only" data-search-feedback role="status" aria-live="polite"></p>
+
+                <div data-library-results>
+                    @if ($series->isNotEmpty())
+                        <ul class="library-managed-list">
+                            @foreach ($series as $item)
+                                <li class="library-managed-row">
+                                    <span class="library-managed-art"><img src="{{ route('series.poster', $item) }}" alt="" loading="lazy"></span>
+                                    <span class="library-managed-copy">
+                                        <strong>{{ $item->title }}</strong>
+                                        <small>{{ $item->season_count }} {{ $item->season_count === 1 ? 'season' : 'seasons' }} · {{ $item->available_episodes_count }} {{ $item->available_episodes_count === 1 ? 'episode' : 'episodes' }} available</small>
+                                    </span>
+                                    <span class="library-managed-kind">SERIES</span>
+                                </li>
+                            @endforeach
+                        </ul>
+                        @if ($series->hasPages())
+                            <nav class="library-pagination" aria-label="Series pagination">
+                                <span class="library-pagination-summary">
+                                    Showing {{ $series->firstItem() }}&ndash;{{ $series->lastItem() }} of {{ $series->total() }} series
                                 </span>
-                                <span class="library-managed-kind">SERIES</span>
-                            </li>
-                        @endforeach
-                    </ul>
-                @else
-                    <p class="library-studio-empty">Create your first series above. Its episode uploader will be ready on this page.</p>
-                @endif
+                                <div class="library-pagination-controls">
+                                    @if ($series->previousPageUrl())
+                                        <a href="{{ $series->previousPageUrl() }}" rel="prev">Previous</a>
+                                    @else
+                                        <span aria-disabled="true">Previous</span>
+                                    @endif
+                                    <span class="library-pagination-current" aria-current="page">Page {{ $series->currentPage() }}</span>
+                                    @if ($series->nextPageUrl())
+                                        <a href="{{ $series->nextPageUrl() }}" rel="next">Next</a>
+                                    @else
+                                        <span aria-disabled="true">Next</span>
+                                    @endif
+                                </div>
+                            </nav>
+                        @endif
+                    @else
+                        <p class="library-studio-empty">
+                            {{ $search !== '' ? 'No series match your search.' : 'Create your first series above. Its episode uploader will be ready on this page.' }}
+                        </p>
+                    @endif
+                </div>
             </section>
         </div>
     </div>
