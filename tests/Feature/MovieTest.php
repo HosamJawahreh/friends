@@ -177,6 +177,55 @@ class MovieTest extends TestCase
             ->assertStreamedContent('2345');
     }
 
+    public function test_open_ended_movie_ranges_return_a_bounded_chunk(): void
+    {
+        Storage::fake('local');
+        $maxRangeSize = 8 * 1024 * 1024;
+        $path = 'movies/a-large-movie.mp4';
+        Storage::disk('local')->put($path, str_repeat('x', $maxRangeSize + 64));
+        $movie = $this->createMovie('A Large Movie', basename($path), true, $path);
+
+        $this->actingAs(User::factory()->create())
+            ->withHeader('Range', 'bytes=0-')
+            ->get(route('movies.stream', $movie))
+            ->assertStatus(206)
+            ->assertHeader('Content-Range', 'bytes 0-8388607/8388672')
+            ->assertHeader('Content-Length', '8388608')
+            ->assertStreamedContent(str_repeat('x', $maxRangeSize));
+    }
+
+    public function test_large_explicit_movie_ranges_return_a_bounded_chunk(): void
+    {
+        Storage::fake('local');
+        $maxRangeSize = 8 * 1024 * 1024;
+        $path = 'movies/a-large-movie.mp4';
+        Storage::disk('local')->put($path, str_repeat('x', $maxRangeSize + 64));
+        $movie = $this->createMovie('A Large Movie', basename($path), true, $path);
+
+        $this->actingAs(User::factory()->create())
+            ->withHeader('Range', 'bytes=0-99999999')
+            ->get(route('movies.stream', $movie))
+            ->assertStatus(206)
+            ->assertHeader('Content-Range', 'bytes 0-8388607/8388672')
+            ->assertHeader('Content-Length', '8388608');
+    }
+
+    public function test_large_movie_suffix_ranges_return_the_final_bounded_chunk(): void
+    {
+        Storage::fake('local');
+        $maxRangeSize = 8 * 1024 * 1024;
+        $path = 'movies/a-large-movie.mp4';
+        Storage::disk('local')->put($path, str_repeat('x', $maxRangeSize + 64));
+        $movie = $this->createMovie('A Large Movie', basename($path), true, $path);
+
+        $this->actingAs(User::factory()->create())
+            ->withHeader('Range', 'bytes=-8388672')
+            ->get(route('movies.stream', $movie))
+            ->assertStatus(206)
+            ->assertHeader('Content-Range', 'bytes 64-8388671/8388672')
+            ->assertHeader('Content-Length', '8388608');
+    }
+
     public function test_movie_initial_request_uses_native_binary_delivery(): void
     {
         Storage::fake('local');

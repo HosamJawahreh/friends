@@ -8,6 +8,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class PrivateMediaLibrary
 {
+    private const MAX_RANGE_SIZE = 8 * 1024 * 1024;
+
     public function path(string $relativePath): ?string
     {
         $rootPath = Storage::disk('local')->path('');
@@ -77,11 +79,18 @@ class PrivateMediaLibrary
                     return $this->rangeNotSatisfiable($size);
                 }
 
-                $start = max(0, $size - $suffixLength);
+                $start = max(0, $size - min($suffixLength, self::MAX_RANGE_SIZE));
                 $end = $size - 1;
             } else {
                 $start = (int) $range[1];
-                $end = $range[2] === '' ? $size - 1 : min((int) $range[2], $size - 1);
+
+                if ($start >= $size) {
+                    return $this->rangeNotSatisfiable($size);
+                }
+
+                $requestedEnd = $range[2] === '' ? $size - 1 : (int) $range[2];
+                $maxEnd = $start + min(self::MAX_RANGE_SIZE - 1, $size - 1 - $start);
+                $end = min($requestedEnd, $maxEnd);
             }
 
             if ($start >= $size || $start > $end) {

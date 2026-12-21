@@ -38,6 +38,19 @@ class PlaybackTest extends TestCase
             ->assertStreamedContent('2345');
     }
 
+    public function test_open_ended_episode_ranges_return_a_bounded_chunk(): void
+    {
+        $maxRangeSize = 8 * 1024 * 1024;
+        $episode = $this->episodeWithFile(str_repeat('x', $maxRangeSize + 64));
+
+        $this->actingAs(User::factory()->create())
+            ->withHeader('Range', 'bytes=0-')
+            ->get(route('episodes.stream', $episode))
+            ->assertStatus(206)
+            ->assertHeader('Content-Range', 'bytes 0-8388607/8388672')
+            ->assertHeader('Content-Length', '8388608');
+    }
+
     public function test_invalid_video_ranges_return_416(): void
     {
         $episode = $this->episodeWithFile('0123456789');
