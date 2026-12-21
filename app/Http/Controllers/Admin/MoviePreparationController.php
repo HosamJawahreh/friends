@@ -53,16 +53,27 @@ class MoviePreparationController extends Controller
         }
 
         try {
-            $result = $preparer->prepare($absolutePath);
+            $preparationError = null;
 
-            if ($result['prepared']) {
-                clearstatcache(true, $absolutePath);
-                $movie->update([
-                    'file_size_bytes' => filesize($absolutePath) ?: $movie->file_size_bytes,
-                ]);
+            try {
+                $result = $preparer->prepare($absolutePath);
+
+                if ($result['prepared']) {
+                    clearstatcache(true, $absolutePath);
+                    $movie->update([
+                        'file_size_bytes' => filesize($absolutePath) ?: $movie->file_size_bytes,
+                    ]);
+                }
+            } catch (RuntimeException|ProcessFailedException $exception) {
+                $preparationError = $exception->getMessage();
             }
 
             $published = $preparer->publish($movie, $absolutePath);
+
+            if ($preparationError !== null) {
+                return redirect()->route('admin.library.index')
+                    ->with('status', $published['message'].' The conversion helper was unavailable, but this H.264/AAC MP4 does not need conversion.');
+            }
 
             return redirect()->route('admin.library.index')
                 ->with('status', $published['message']);

@@ -198,6 +198,24 @@ class MovieTest extends TestCase
             ->assertDontSee('controls=""', false);
     }
 
+    public function test_the_movie_player_uses_a_published_browser_mirror_when_available(): void
+    {
+        Storage::fake('local');
+        $path = 'movies/a-family-favorite.mp4';
+        Storage::disk('local')->put($path, '0123456789');
+        $movie = $this->createMovie('A Family Favorite', basename($path), true, $path);
+        $movie->update([
+            'public_stream_token' => str_repeat('a', 64),
+            'public_stream_path' => 'media/movies/'.str_repeat('a', 64).'/a-family-favorite.mp4',
+        ]);
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('movies.show', $movie))
+            ->assertOk()
+            ->assertSee($movie->public_stream_path, false)
+            ->assertDontSee(route('movies.stream', $movie), false);
+    }
+
     public function test_movie_stream_requires_an_authenticated_session(): void
     {
         $movie = $this->createMovie('A Family Favorite', 'A.Family.Favorite.mp4');
