@@ -2221,3 +2221,155 @@ if (
         submitChangedSearch();
     });
 }
+
+const userSearchForm = document.querySelector('[data-user-live-search]');
+const userSearchInput = userSearchForm?.querySelector('input[name="q"]');
+let userResults = document.querySelector('[data-user-results]');
+const userSearchFeedback = document.querySelector('[data-user-search-feedback]');
+
+if (
+    userSearchForm instanceof HTMLFormElement
+    && userSearchInput instanceof HTMLInputElement
+    && userResults instanceof HTMLElement
+    && userSearchFeedback instanceof HTMLElement
+) {
+    let userSearchTimeout;
+    let userSearchController = null;
+    let userSearchRequestNumber = 0;
+    let isComposingUserSearch = false;
+
+    const updateUserSearch = async () => {
+        window.clearTimeout(userSearchTimeout);
+        const query = userSearchInput.value.trim();
+
+        if (query === (userSearchForm.dataset.currentQuery || '').trim()) {
+            userSearchController?.abort();
+            userSearchController = null;
+            userSearchRequestNumber += 1;
+            userSearchFeedback.textContent = '';
+            userSearchFeedback.classList.add('sr-only');
+            userSearchFeedback.classList.remove('is-error');
+            return;
+        }
+
+        userSearchController?.abort();
+        const controller = new AbortController();
+        userSearchController = controller;
+        const requestNumber = ++userSearchRequestNumber;
+        const requestUrl = new URL(userSearchForm.action, window.location.href);
+        const parameters = new URLSearchParams();
+
+        new FormData(userSearchForm).forEach((value, key) => {
+            if (typeof value === 'string' && value !== '') {
+                parameters.set(key, value);
+            }
+        });
+
+        if (query === '') {
+            parameters.delete('q');
+        } else {
+            parameters.set('q', query);
+        }
+
+        parameters.delete('page');
+        requestUrl.search = parameters.toString();
+        userSearchFeedback.classList.add('sr-only');
+        userSearchFeedback.classList.remove('is-error');
+        userSearchFeedback.textContent = 'Searching accounts...';
+
+        try {
+            const response = await fetch(requestUrl, {
+                headers: {
+                    Accept: 'text/html',
+                    'X-Requested-With': 'XMLHttpRequest',
+                },
+                credentials: 'same-origin',
+                signal: controller.signal,
+            });
+
+            if (!response.ok) {
+                throw new Error(`Account search failed (${response.status}).`);
+            }
+
+            const responseDocument = new DOMParser().parseFromString(await response.text(), 'text/html');
+            const nextResults = responseDocument.querySelector('[data-user-results]');
+            const nextSearchForm = responseDocument.querySelector('[data-user-live-search]');
+
+            if (!nextResults || !nextSearchForm || requestNumber !== userSearchRequestNumber) {
+                throw new Error('The account search response was incomplete.');
+            }
+
+            userResults.replaceWith(nextResults);
+            userResults = nextResults;
+            userSearchForm.dataset.currentQuery = query;
+
+            const currentClearLink = userSearchForm.querySelector('.clear-search');
+            const nextClearLink = nextSearchForm.querySelector('.clear-search');
+
+            if (currentClearLink && nextClearLink) {
+                currentClearLink.replaceWith(nextClearLink);
+            } else if (currentClearLink) {
+                currentClearLink.remove();
+            } else if (nextClearLink) {
+                userSearchForm.append(nextClearLink);
+            }
+
+            window.history.replaceState(window.history.state, '', `${requestUrl.pathname}${requestUrl.search}`);
+            userSearchFeedback.textContent = 'Account search results updated.';
+        } catch (error) {
+            if (error.name === 'AbortError' || requestNumber !== userSearchRequestNumber) {
+                return;
+            }
+
+            userSearchFeedback.classList.remove('sr-only');
+            userSearchFeedback.classList.add('is-error');
+            userSearchFeedback.textContent = 'Search could not be updated. Check your connection and try again.';
+        } finally {
+            if (userSearchController === controller) {
+                userSearchController = null;
+            }
+        }
+    };
+
+    const submitChangedUserSearch = () => {
+        window.clearTimeout(userSearchTimeout);
+
+        if (userSearchInput.value.trim() === (userSearchForm.dataset.currentQuery || '').trim()) {
+            userSearchController?.abort();
+            userSearchController = null;
+            userSearchRequestNumber += 1;
+            userSearchFeedback.textContent = '';
+            userSearchFeedback.classList.add('sr-only');
+            userSearchFeedback.classList.remove('is-error');
+            return;
+        }
+
+        userSearchController?.abort();
+        userSearchController = null;
+        userSearchRequestNumber += 1;
+        userSearchFeedback.textContent = '';
+        userSearchFeedback.classList.add('sr-only');
+        userSearchFeedback.classList.remove('is-error');
+        userSearchTimeout = window.setTimeout(() => {
+            void updateUserSearch();
+        }, 300);
+    };
+
+    userSearchInput.addEventListener('input', () => {
+        if (!isComposingUserSearch) {
+            submitChangedUserSearch();
+        }
+    });
+    userSearchForm.addEventListener('submit', (event) => {
+        event.preventDefault();
+        void updateUserSearch();
+    });
+    userSearchInput.addEventListener('compositionstart', () => {
+        isComposingUserSearch = true;
+        window.clearTimeout(userSearchTimeout);
+    });
+    userSearchInput.addEventListener('compositionend', () => {
+        isComposingUserSearch = false;
+        submitChangedUserSearch();
+    });
+}

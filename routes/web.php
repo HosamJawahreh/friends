@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AccountController;
 use App\Http\Controllers\Admin\LibraryController;
 use App\Http\Controllers\Admin\MovieAdminController;
 use App\Http\Controllers\Admin\MoviePreparationController;
@@ -15,6 +16,7 @@ use App\Http\Controllers\MovieProgressController;
 use App\Http\Controllers\PlayerController;
 use App\Http\Controllers\SeriesController;
 use App\Http\Controllers\WatchProgressController;
+use App\Http\Middleware\EnsureUserDeviceSession;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('guest')->group(function (): void {
@@ -22,8 +24,14 @@ Route::middleware('guest')->group(function (): void {
     Route::post('/login', [SessionController::class, 'store'])->middleware('throttle:10,1')->name('login.store');
 });
 
-Route::middleware('auth')->group(function (): void {
+Route::middleware(['auth', EnsureUserDeviceSession::class])->group(function (): void {
     Route::post('/logout', [SessionController::class, 'destroy'])->name('logout');
+    Route::get('/account', [AccountController::class, 'edit'])->name('account.edit');
+    Route::patch('/account', [AccountController::class, 'update'])->name('account.update');
+    Route::post('/account/children', [AccountController::class, 'storeChild'])
+        ->middleware('throttle:10,1')
+        ->name('account.children.store');
+    Route::delete('/account/children/{child}', [AccountController::class, 'destroyChild'])->name('account.children.destroy');
     Route::get('/', [CatalogController::class, 'index'])->name('home');
     Route::get('/seasons/{season}', [CatalogController::class, 'season'])
         ->where('season', '([1-9]|10)')

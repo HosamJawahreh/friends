@@ -4,17 +4,39 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class UserManagementController extends Controller
 {
-    public function index(): View
+    public function index(Request $request): View
     {
+        $filters = $request->validate([
+            'q' => ['nullable', 'string', 'max:100'],
+        ]);
+        $search = trim($filters['q'] ?? '');
+
         return view('admin.users.index', [
-            'users' => User::query()->orderBy('name')->get(),
+            'users' => User::query()
+                ->with('parent:id,name')
+                ->withCount([
+                    'children',
+                    'deviceSessions as active_devices_count' => fn (Builder $query) => $query
+                        ->where('last_activity_at', '>=', now()->subMinutes((int) config('session.lifetime'))),
+                ])
+                ->when($search !== '', fn (Builder $query) => $query->where(function (Builder $query) use ($search): void {
+                    $query->where('name', 'like', "%{$search}%")
+                        ->orWhere('email', 'like', "%{$search}%");
+                }))
+                ->orderBy('name')
+                ->orderBy('id')
+                ->simplePaginate(24)
+                ->withQueryString(),
+            'search' => $search,
         ]);
     }
 
@@ -25,6 +47,8 @@ class UserManagementController extends Controller
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
             'password' => ['required', 'string', 'min:12', 'confirmed'],
             'is_admin' => ['sometimes', 'boolean'],
+            'device_limit' => ['sometimes', 'required', 'integer', 'between:1,100'],
+            'child_account_limit' => ['sometimes', 'required', 'integer', 'between:0,100'],
         ]);
 
         User::query()->create([
@@ -32,6 +56,8 @@ class UserManagementController extends Controller
             'email' => strtolower($data['email']),
             'password' => $data['password'],
             'is_admin' => (bool) ($data['is_admin'] ?? false),
+            'device_limit' => (int) ($data['device_limit'] ?? 1),
+            'child_account_limit' => (int) ($data['child_account_limit'] ?? 0),
         ]);
 
         return redirect()->route('admin.users.index')->with('status', 'Account created.');
@@ -43,6 +69,9 @@ class UserManagementController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
             'is_admin' => ['required', 'boolean'],
+            'device_limit' => ['sometimes', 'required', 'integer', 'between:1,100'],
+            'child_account_limit' => ['sometimes', 'required', 'integer', 'between:0,100'],
+            'password' => ['nullable', 'string', 'min:12', 'confirmed'],
         ]);
 
         if ($user->is($request->user()) && ! $data['is_admin']) {
@@ -53,7 +82,20 @@ class UserManagementController extends Controller
             return back()->withErrors(['is_admin' => 'The last administrator cannot be demoted.']);
         }
 
-        $user->update($data);
+        $user->fill([
+            'name' => $data['name'],
+            'email' => strtolower($data['email']),
+            'is_admin' => (bool) $data['is_admin'],
+            'device_limit' => (int) ($data['device_limit'] ?? $user->device_limit),
+            'child_account_limit' => (int) ($data['child_account_limit'] ?? $user->child_account_limit),
+        ]);
+
+        if (filled($data['password'] ?? null)) {
+            $user->password = $data['password'];
+            $user->remember_token = Str::random(60);
+        }
+
+        $user->save();
 
         return redirect()->route('admin.users.index')->with('status', 'Account updated.');
     }

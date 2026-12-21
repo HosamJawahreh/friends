@@ -29,6 +29,21 @@ class AdminUserManagementTest extends TestCase
             ->assertSee($admin->email);
     }
 
+    public function test_account_manager_escapes_user_supplied_names(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        User::factory()->create([
+            'name' => "Family <script>alert('x')</script>",
+            'email' => 'script@example.com',
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.users.index'))
+            ->assertOk()
+            ->assertSee('&lt;script&gt;', false)
+            ->assertDontSee("<script>alert('x')</script>", false);
+    }
+
     public function test_administrators_can_create_members_and_other_administrators(): void
     {
         $admin = User::factory()->create(['is_admin' => true]);
@@ -46,6 +61,8 @@ class AdminUserManagementTest extends TestCase
         $this->assertDatabaseHas('users', [
             'email' => 'member@example.com',
             'is_admin' => false,
+            'device_limit' => 1,
+            'child_account_limit' => 0,
         ]);
         self::assertTrue(Hash::check($password, User::query()->where('email', 'member@example.com')->firstOrFail()->password));
 
@@ -93,6 +110,10 @@ class AdminUserManagementTest extends TestCase
                 'name' => 'Updated Member',
                 'email' => $member->email,
                 'is_admin' => '1',
+                'device_limit' => '3',
+                'child_account_limit' => '2',
+                'password' => 'a-new-secure-password',
+                'password_confirmation' => 'a-new-secure-password',
             ])
             ->assertRedirect(route('admin.users.index'));
 
@@ -100,7 +121,10 @@ class AdminUserManagementTest extends TestCase
             'id' => $member->id,
             'name' => 'Updated Member',
             'is_admin' => true,
+            'device_limit' => 3,
+            'child_account_limit' => 2,
         ]);
+        self::assertTrue(Hash::check('a-new-secure-password', $member->fresh()->password));
 
         $this->delete(route('admin.users.destroy', $member))
             ->assertRedirect(route('admin.users.index'));
@@ -130,5 +154,51 @@ class AdminUserManagementTest extends TestCase
             'id' => $admin->id,
             'is_admin' => true,
         ]);
+    }
+
+    public function test_administrators_can_assign_a_new_password_to_their_own_account(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        $newPassword = 'a-new-admin-account-password';
+
+        $this->actingAs($admin)
+            ->patch(route('admin.users.update', $admin), [
+                'name' => $admin->name,
+                'email' => $admin->email,
+                'is_admin' => '1',
+                'device_limit' => 1,
+                'child_account_limit' => 0,
+                'password' => $newPassword,
+                'password_confirmation' => $newPassword,
+            ])
+            ->assertRedirect(route('admin.users.index'));
+
+        self::assertTrue(Hash::check($newPassword, $admin->fresh()->password));
+    }
+
+    public function test_administrators_can_search_and_paginate_accounts(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        User::factory()->create([
+            'name' => 'Searchable Family Member',
+            'email' => 'find-me@example.com',
+        ]);
+        User::factory()->create([
+            'name' => 'Unrelated Family Member',
+            'email' => 'not-this-one@example.com',
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.users.index', ['q' => 'find-me']))
+            ->assertOk()
+            ->assertSee('find-me@example.com')
+            ->assertDontSee('not-this-one@example.com');
+
+        User::factory()->count(24)->create();
+
+        $this->get(route('admin.users.index'))
+            ->assertOk()
+            ->assertSee('Showing 1&ndash;24 accounts', false)
+            ->assertSee('page=2', false);
     }
 }

@@ -445,13 +445,30 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .admin-form > .admin-checkbox { margin: 16px 0 5px; }
 .account-list-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
 .account-list-heading h2 { display: flex; align-items: center; gap: 9px; }
-.account-list-heading h2 span { display: grid; width: 22px; height: 22px; place-items: center; border: 1px solid var(--line); border-radius: 50%; color: #aaa39b; font-family: inherit; font-size: 9px; }
 .account-list { border-top: 1px solid var(--line); }
-.account-row { display: grid; grid-template-columns: 35px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 15px 0; border-bottom: 1px solid var(--line); }
+.account-search-form { width: min(280px, 48%); }
+.account-row { display: grid; grid-template-columns: 35px minmax(0, 1fr); align-items: start; gap: 10px 12px; padding: 15px 0; border-bottom: 1px solid var(--line); }
 .account-avatar { display: grid; width: 34px; height: 34px; place-items: center; border: 1px solid rgba(247,201,72,.35); border-radius: 50%; background: rgba(247,201,72,.08); color: var(--orange-light); font-family: Georgia, serif; font-size: 15px; }
-.account-edit-form { min-width: 0; }
+.account-overview { display: flex; min-width: 0; flex-direction: column; gap: 4px; }
+.account-identity { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; color: #eee8df; font-size: 12px; }
+.account-email, .account-parent-note { overflow-wrap: anywhere; color: #a8a098; font-size: 10px; }
+.account-access-summary { color: #c4bcb2; font-size: 9px; }
+.account-role-badge { padding: 3px 6px; border: 1px solid rgba(247,201,72,.24); border-radius: 2px; color: var(--orange-light); font-size: 8px; letter-spacing: .04em; }
+.account-row-controls { display: flex; grid-column: 2; align-items: center; justify-content: space-between; gap: 14px; min-width: 0; }
+.account-editor { flex: 1; min-width: 0; }
+.account-edit-trigger { display: inline-flex; min-height: 28px; align-items: center; color: var(--orange-light); font-size: 9px; }
+.account-edit-trigger::marker { color: var(--orange-light); }
+.account-edit-form { display: grid; gap: 10px; min-width: 0; margin-top: 11px; }
 .account-edit-fields { display: grid; grid-template-columns: minmax(90px, .8fr) minmax(120px, 1.2fr); gap: 7px; }
-.account-edit-fields input { height: 31px; font-size: 9px; }
+.account-edit-fields > div, .account-limit-fields > div { min-width: 0; }
+.account-edit-fields label, .account-limit-fields label { display: block; margin: 0 0 5px; color: #a8a098; font-size: 8px; }
+.account-edit-fields label span { color: #77716c; }
+.account-edit-fields input, .account-limit-fields input { width: 100%; min-width: 0; height: 34px; padding: 0 9px; border: 1px solid rgba(255,255,255,.12); border-radius: 2px; background: #0b0b0b; color: var(--ink); font-size: 10px; }
+.account-limit-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.admin-form .account-limit-fields { margin-top: 14px; }
+.admin-form .account-limit-fields label { margin-bottom: 6px; color: #d3ccc4; font-size: 10px; }
+.admin-form .account-limit-fields input { height: 38px; padding: 0 10px; font-size: 11px; }
+.account-edit-fields input:focus, .account-limit-fields input:focus { border-color: rgba(247,201,72,.7); outline: none; }
 .account-row-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; }
 .account-role { color: #a8a098; }
 .account-save, .account-delete { padding: 5px; font-size: 9px; }
@@ -459,6 +476,22 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .account-delete { color: #d58e83; }
 .account-delete:hover { color: #ffaaa1; }
 .you-label { color: #817a73; font-size: 8px; letter-spacing: .14em; }
+.account-empty-state { padding: 25px 10px; text-align: left; }
+.account-empty-state h3 { margin: 8px 0 5px; font-family: Georgia, serif; font-size: 18px; font-weight: 400; }
+.account-empty-state p { margin: 0; color: var(--muted); font-size: 10px; }
+.account-page-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; }
+.account-settings-grid { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); align-items: start; gap: 18px; }
+.account-form-submit { margin-top: 17px; }
+.account-limit-summary { display: grid; gap: 6px; margin-top: 22px; padding-top: 17px; border-top: 1px solid var(--line); }
+.account-limit-summary strong { color: #e8dfd3; font-size: 11px; font-weight: 500; }
+.account-limit-summary p, .account-quota-notice p { margin: 0; color: #968e85; font-size: 9px; line-height: 1.65; }
+.account-quota-notice { margin-top: 18px; padding: 14px; border: 1px solid rgba(247,201,72,.18); background: rgba(247,201,72,.045); }
+.account-quota-notice strong { display: block; margin-bottom: 5px; color: #e8dfd3; font-size: 10px; font-weight: 500; }
+.child-account-list { margin-top: 22px; border-top: 1px solid var(--line); }
+.child-account-row { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.child-account-identity { display: grid; min-width: 0; gap: 4px; }
+.child-account-identity strong { color: #e8dfd3; font-size: 10px; font-weight: 500; }
+.child-account-identity span { overflow-wrap: anywhere; color: #a8a098; font-size: 9px; }
 
 .upload-page > .episode-upload-panel { margin-bottom: 48px; }
 .upload-panel-heading, .upload-queue-toolbar, .upload-overall-heading, .uploaded-episodes-heading { display: flex; align-items: center; justify-content: space-between; gap: 18px; }
@@ -738,6 +771,17 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
     .admin-heading { align-items: start; flex-direction: column; gap: 16px; }
     .admin-heading .button { min-height: 36px; }
     .admin-grid { grid-template-columns: 1fr; }
+    .account-settings-grid { grid-template-columns: 1fr; }
+    .account-page-actions { width: 100%; align-items: stretch; flex-direction: column; }
+    .account-page-actions .button { width: 100%; }
+    .account-list-heading { align-items: stretch; flex-direction: column; gap: 10px; }
+    .account-search-form { width: 100%; }
+    .account-row { grid-template-columns: 30px minmax(0, 1fr); gap: 9px; }
+    .account-avatar { width: 30px; height: 30px; }
+    .account-row-controls { align-items: flex-start; }
+    .account-edit-fields { grid-template-columns: minmax(0, 1fr); }
+    .account-limit-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .child-account-row { grid-template-columns: 30px minmax(0, 1fr) auto; gap: 8px; }
     .library-studio-columns { grid-template-columns: 1fr; }
     .admin-panel { padding: 17px; }
     .upload-page > .episode-upload-panel { margin-bottom: 37px; }
