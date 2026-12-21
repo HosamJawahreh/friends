@@ -20,20 +20,42 @@
         @endif
 
         <div class="library-studio-column library-studio-single-column">
-            <section class="admin-panel library-managed-panel">
-                <div class="eyebrow">FIND A MOVIE</div>
-                <h2>Import from a source</h2>
-                <p>Search FaselHD first, then EgyDead. Review the movie poster and title before starting an import. Completed files must be 2 GB or less.</p>
+            <section class="admin-panel library-managed-panel movie-source-panel">
+                <div class="movie-source-heading">
+                    <div>
+                        <div class="eyebrow"><span class="eyebrow-dot"></span> SOURCE SEARCH</div>
+                        <h2>Find a movie to import</h2>
+                    </div>
+                    <ul class="movie-source-badges" aria-label="Available movie sources">
+                        <li>FaselHD</li>
+                        <li>EgyDead</li>
+                    </ul>
+                </div>
+                <p class="movie-source-description">Search by title; adding the release year can help find the right version. Review the poster before starting an import.</p>
                 @unless ($importToolsReady)
-                    <p role="alert">Automatic imports need Node, Chrome, FFmpeg and FFprobe on this server, or a configured local Chrome CDP connection.</p>
+                    <p class="movie-source-readiness" role="alert">Import search needs Node.js, a local browser or remote Chromium CDP connection, FFmpeg and FFprobe.</p>
                 @endunless
                 @if ($importToolsReady && ! $importBrowserHeaded)
-                    <p role="status">Chrome will run without a display. If a source blocks it, configure a local headed Chrome through MOVIE_SOURCE_CDP_URL.</p>
+                    <p class="movie-source-readiness" role="status">The local browser will run headlessly. You can configure a remote Chromium connection with MOVIE_SOURCE_CDP_URL.</p>
                 @endif
-                <form method="GET" action="{{ route('admin.library.movies.source-search') }}" class="search-form">
-                    <label class="sr-only" for="source-movie-title">Movie title</label>
-                    <input id="source-movie-title" name="title" maxlength="100" minlength="3" required placeholder="Movie title and year">
-                    <button type="submit">Find movie</button>
+                <form method="GET" action="{{ route('admin.library.movies.source-search') }}" class="movie-source-form">
+                    <label for="source-movie-title">Movie title or year</label>
+                    <div class="movie-source-search-control">
+                        <span class="movie-source-search-icon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none">
+                                <circle cx="10.8" cy="10.8" r="6.8" stroke="currentColor" stroke-width="1.7" />
+                                <path d="m16 16 4.2 4.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+                            </svg>
+                        </span>
+                        <input id="source-movie-title" name="title" maxlength="100" minlength="3" required autocomplete="off" placeholder="e.g. The Matrix 1999">
+                        <button class="movie-source-submit" type="submit">
+                            <span>Find movie</span>
+                            <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                                <path d="M4 10h11m-4-4 4 4-4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+                            </svg>
+                        </button>
+                    </div>
+                    <p class="movie-source-hint">Searches FaselHD first, then EgyDead.</p>
                 </form>
                 @if ($imports->isNotEmpty())
                     <h3>Recent imports</h3>
