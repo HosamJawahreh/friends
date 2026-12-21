@@ -118,7 +118,7 @@ class MovieImportTest extends TestCase
         $this->actingAs($member)->get(route('admin.library.diagnostics.node-undici'))->assertForbidden();
     }
 
-    public function test_admin_can_run_temporary_undici_diagnostic_without_launching_browser(): void
+    public function test_admin_can_run_temporary_undici_and_chromium_diagnostics(): void
     {
         $admin = User::factory()->create(['is_admin' => true]);
         $nodePath = '/opt/alt/alt-nodejs22/root/usr/bin/node';
@@ -134,8 +134,27 @@ class MovieImportTest extends TestCase
             'movie_imports.ld_library_path' => $libraryPath,
         ]);
         Process::preventStrayProcesses();
-        Process::fake([
-            '*' => Process::result(output: json_encode([
+        Process::fake(function ($process) use ($chromePath, $libraryPath) {
+            if (str_contains(implode(' ', $process->command), 'movie-chrome-diagnostic.mjs')) {
+                return Process::result(output: json_encode([
+                    'status' => 'failed',
+                    'chrome_executable_accessible' => true,
+                    'configured_library_directory_accessible' => true,
+                    'navigation_succeeded' => false,
+                    'launch_exception' => [
+                        'name' => 'Error',
+                        'message' => 'CDP connection failed for '.$chromePath,
+                        'stack' => 'Error: CDP connection failed at '.$chromePath.':1:1',
+                    ],
+                    'spawn_exception' => null,
+                    'browser_logs' => [
+                        ['type' => 'warning', 'message' => 'Chromium log mentions '.$libraryPath],
+                    ],
+                    'stderr' => 'Chromium stderr mentions '.$chromePath,
+                ], JSON_THROW_ON_ERROR), exitCode: 1);
+            }
+
+            return Process::result(output: json_encode([
                 'undici_status' => 'UNDICI_WASM_OK',
                 'failure' => null,
                 'node_version' => 'v22.24.0',
@@ -145,18 +164,27 @@ class MovieImportTest extends TestCase
                 'proc_self_limits' => 'Max address space         unlimited',
                 'cgroup_memory_usage' => '1000000',
                 'cgroup_memory_limit' => 'max',
-            ], JSON_THROW_ON_ERROR)),
-        ]);
+            ], JSON_THROW_ON_ERROR));
+        });
 
         try {
-            $this->actingAs($admin)
+            $response = $this->actingAs($admin)
                 ->get(route('admin.library.diagnostics.node-undici'))
                 ->assertOk()
                 ->assertHeader('Cache-Control', 'no-store, private')
                 ->assertJsonPath('undici_status', 'UNDICI_WASM_OK')
                 ->assertJsonPath('node_version', 'v22.24.0')
                 ->assertJsonPath('node_options_memory_flags', [])
-                ->assertJsonPath('cgroup_memory_limit', 'max');
+                ->assertJsonPath('cgroup_memory_limit', 'max')
+                ->assertJsonPath('chromium.status', 'failed')
+                ->assertJsonPath('chromium.chrome_executable_accessible', true)
+                ->assertJsonPath('chromium.configured_library_directory_accessible', true)
+                ->assertJsonPath('chromium.launch_exception.name', 'Error')
+                ->assertJsonPath('chromium.launch_exception.message', 'CDP connection failed for [redacted]')
+                ->assertJsonPath('chromium.launch_exception.stack', 'Error: CDP connection failed at [redacted]:1:1')
+                ->assertJsonPath('chromium.browser_logs.0.type', 'warning')
+                ->assertJsonPath('chromium.stderr', 'Chromium stderr mentions [redacted]')
+                ->assertJsonPath('chromium.node_exit_code', 1);
 
             Process::assertRan(fn ($process): bool => $process->command[0] === $nodePath
                 && $process->command[1] === '--disable-wasm-trap-handler'
@@ -168,6 +196,18 @@ class MovieImportTest extends TestCase
                 && ($process->environment['MOVIE_SOURCE_CHROME'] ?? null) === $chromePath
                 && ($process->environment['MOVIE_SOURCE_CDP_URL'] ?? null) === 'http://127.0.0.1:9222'
                 && ($process->environment['LD_LIBRARY_PATH'] ?? null) === $libraryPath.PATH_SEPARATOR.$inheritedLibraryPath);
+
+            Process::assertRan(fn ($process): bool => $process->command === [
+                $nodePath,
+                '--disable-wasm-trap-handler',
+                base_path('scripts/movie-chrome-diagnostic.mjs'),
+            ] && ($process->environment['MOVIE_SOURCE_CHROME'] ?? null) === $chromePath
+                && ($process->environment['MOVIE_SOURCE_CDP_URL'] ?? null) === 'http://127.0.0.1:9222'
+                && ($process->environment['LD_LIBRARY_PATH'] ?? null) === $libraryPath.PATH_SEPARATOR.$inheritedLibraryPath);
+
+            foreach ([$chromePath, $libraryPath] as $sensitivePath) {
+                $this->assertStringNotContainsString($sensitivePath, $response->getContent());
+            }
         } finally {
             if ($originalLibraryPath === false) {
                 putenv('LD_LIBRARY_PATH');

@@ -125,6 +125,33 @@ class MovieSourceBrowserTest extends TestCase
         $this->assertIsString($diagnostic['proc_self_limits']);
     }
 
+    public function test_chromium_diagnostic_returns_actual_launch_errors_without_paths(): void
+    {
+        $nodePath = (new ExecutableFinder)->find('node');
+        if ($nodePath === null) {
+            $this->markTestSkipped('Node.js is unavailable in this test environment.');
+        }
+
+        $chromePath = base_path('missing-chrome-diagnostic');
+        config([
+            'movie_imports.node' => $nodePath,
+            'movie_imports.chrome' => $chromePath,
+            'movie_imports.cdp_url' => 'http://127.0.0.1:9222',
+            'movie_imports.ld_library_path' => '',
+        ]);
+
+        $diagnostic = app(MovieSourceBrowser::class)->runChromiumDiagnostic();
+        $diagnosticJson = json_encode($diagnostic, JSON_THROW_ON_ERROR);
+
+        $this->assertSame('failed', $diagnostic['status']);
+        $this->assertFalse($diagnostic['chrome_executable_accessible']);
+        $this->assertIsArray($diagnostic['launch_exception']);
+        $this->assertStringContainsString('connect ECONNREFUSED', $diagnostic['launch_exception']['message']);
+        $this->assertStringContainsString('ENOENT', $diagnostic['spawn_exception']['message']);
+        $this->assertStringNotContainsString($chromePath, $diagnosticJson);
+        $this->assertStringNotContainsString('No diagnostic output', $diagnosticJson);
+    }
+
     public function test_node_process_failure_is_reported(): void
     {
         $nodePath = '/opt/alt/alt-nodejs22/root/usr/bin/node';

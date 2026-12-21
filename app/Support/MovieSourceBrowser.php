@@ -301,6 +301,143 @@ JS;
 
     /**
      * @return array{
+     *     status: string,
+     *     chrome_executable_accessible: bool|null,
+     *     configured_library_directory_accessible: bool|null,
+     *     navigation_succeeded: bool,
+     *     launch_exception: array{name: string|null, message: string, stack: string}|null,
+     *     spawn_exception: array{name: string|null, message: string, stack: string}|null,
+     *     browser_logs: array<int, array<string, string>>,
+     *     stderr: string,
+     *     node_stderr: string,
+     *     node_exit_code: int|null,
+     *     process_error: string|null
+     * }
+     */
+    public function runChromiumDiagnostic(): array
+    {
+        $node = $this->nodeExecutablePath();
+
+        if ($node === null) {
+            return $this->failedChromiumDiagnostic('Node.js is unavailable to PHP.', []);
+        }
+
+        $sensitiveValues = [$node, base_path()];
+
+        try {
+            $processSettings = $this->processSettings();
+        } catch (Throwable $exception) {
+            return $this->failedChromiumDiagnostic(
+                $this->formatDiagnosticException($exception),
+                $sensitiveValues,
+            );
+        }
+
+        $sensitiveValues = array_merge($sensitiveValues, $processSettings['sensitive_values']);
+        $script = base_path('scripts/movie-chrome-diagnostic.mjs');
+
+        try {
+            $result = Process::env($processSettings['environment'])
+                ->path(base_path())
+                ->timeout(120)
+                ->run([$node, '--disable-wasm-trap-handler', $script]);
+        } catch (Throwable $exception) {
+            return $this->failedChromiumDiagnostic(
+                $this->formatDiagnosticException($exception),
+                $sensitiveValues,
+            );
+        }
+
+        $report = json_decode($result->output(), true);
+
+        if (is_array($report) && is_string($report['status'] ?? null)) {
+            $report['node_stderr'] = trim($result->errorOutput());
+            $report['node_exit_code'] = $result->exitCode();
+
+            return $this->sanitizeChromiumDiagnostic($report, $sensitiveValues);
+        }
+
+        $processError = trim($result->errorOutput()) ?: trim($result->output());
+
+        return $this->failedChromiumDiagnostic($processError, $sensitiveValues, $result->exitCode());
+    }
+
+    /**
+     * @param  array<int, string>  $sensitiveValues
+     * @return array<string, mixed>
+     */
+    private function failedChromiumDiagnostic(string $processError, array $sensitiveValues, ?int $exitCode = null): array
+    {
+        return $this->sanitizeChromiumDiagnostic([
+            'status' => 'failed',
+            'chrome_executable_accessible' => null,
+            'configured_library_directory_accessible' => null,
+            'navigation_succeeded' => false,
+            'launch_exception' => null,
+            'spawn_exception' => null,
+            'browser_logs' => [],
+            'stderr' => '',
+            'node_stderr' => '',
+            'node_exit_code' => $exitCode,
+            'process_error' => $processError,
+        ], $sensitiveValues);
+    }
+
+    /**
+     * @param  array<string, mixed>  $report
+     * @param  array<int, string>  $sensitiveValues
+     * @return array<string, mixed>
+     */
+    private function sanitizeChromiumDiagnostic(array $report, array $sensitiveValues): array
+    {
+        foreach ($report as $key => $value) {
+            if (is_string($value)) {
+                $report[$key] = $this->sanitizeDiagnosticText($value, $sensitiveValues);
+            } elseif (is_array($value)) {
+                $report[$key] = $this->sanitizeDiagnosticArray($value, $sensitiveValues);
+            }
+        }
+
+        return $report;
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $values
+     * @param  array<int, string>  $sensitiveValues
+     * @return array<array-key, mixed>
+     */
+    private function sanitizeDiagnosticArray(array $values, array $sensitiveValues): array
+    {
+        foreach ($values as $key => $value) {
+            if (is_string($value)) {
+                $values[$key] = $this->sanitizeDiagnosticText($value, $sensitiveValues);
+            } elseif (is_array($value)) {
+                $values[$key] = $this->sanitizeDiagnosticArray($value, $sensitiveValues);
+            }
+        }
+
+        return $values;
+    }
+
+    /**
+     * @param  array<int, string>  $sensitiveValues
+     */
+    private function sanitizeDiagnosticText(string $message, array $sensitiveValues): string
+    {
+        $message = $this->redactSensitiveValues($message, $sensitiveValues);
+
+        return preg_replace('~(?<![\w:])/(?:[^/\s"\'<>]+/)*[^/\s"\'<>]*~', '[filesystem path]', $message) ?? $message;
+    }
+
+    private function formatDiagnosticException(Throwable $exception): string
+    {
+        $stack = $exception->getTraceAsString();
+
+        return $exception::class.': '.$exception->getMessage().($stack !== '' ? "\n".$stack : '');
+    }
+
+    /**
+     * @return array{
      *     chrome: string,
      *     cdp_url: string,
      *     environment: array<string, string>,
