@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Movie;
 use App\Support\BrowserMoviePreparer;
+use App\Support\LiveSchemaGuard;
 use App\Support\PrivateMediaLibrary;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Storage;
@@ -17,7 +18,9 @@ class MoviePreparationController extends Controller
         Movie $movie,
         BrowserMoviePreparer $preparer,
         PrivateMediaLibrary $mediaLibrary,
+        LiveSchemaGuard $schemaGuard,
     ): RedirectResponse {
+        $schemaGuard->ensureMovieStreamColumns();
         $absolutePath = $mediaLibrary->path($movie->disk_path);
 
         $resolvedAbsolutePath = $absolutePath;
