@@ -2,7 +2,6 @@
 
 use App\Http\Controllers\Admin\LibraryController;
 use App\Http\Controllers\Admin\MovieAdminController;
-use App\Http\Controllers\Admin\MovieDiagnosticController;
 use App\Http\Controllers\Admin\MoviePreparationController;
 use App\Http\Controllers\Admin\MovieUploadController;
 use App\Http\Controllers\Admin\MovieUploadSessionController;
@@ -53,15 +52,9 @@ Route::middleware('auth')->group(function (): void {
         Route::get('/movies/{movie}/edit', [MovieAdminController::class, 'edit'])->name('movies.edit');
         Route::patch('/movies/{movie}', [MovieAdminController::class, 'update'])->name('movies.update');
         Route::delete('/movies/{movie}', [MovieAdminController::class, 'destroy'])->name('movies.destroy');
-        Route::post('/movies/{movie}/poster/generate', [MovieAdminController::class, 'generatePoster'])
-            ->middleware('throttle:10,1')
-            ->name('movies.poster.generate');
         Route::post('/movies/{movie}/prepare', [MoviePreparationController::class, 'store'])
             ->middleware('throttle:10,1')
             ->name('movies.prepare');
-        Route::get('/movies/{movie}/diagnostic', [MovieDiagnosticController::class, 'show'])
-            ->middleware('throttle:30,1')
-            ->name('movies.diagnostic');
         Route::post('/movies/uploads', [MovieUploadSessionController::class, 'store'])
             ->middleware('throttle:10,1')
             ->name('movies.uploads.store');
