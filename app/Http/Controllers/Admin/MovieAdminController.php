@@ -56,7 +56,7 @@ class MovieAdminController extends Controller
             }
 
             try {
-                $posterContents = $artworkGenerator->convertToWebp($contents)['contents'];
+                $posterContents = $artworkGenerator->convertToPortraitWebp($contents, 1280, 720)['contents'];
             } catch (RuntimeException $exception) {
                 return back()->withErrors(['poster' => $exception->getMessage()]);
             }

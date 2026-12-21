@@ -281,9 +281,12 @@ class MovieUploadTest extends TestCase
         $movie = Movie::query()->sole();
         $this->assertSame('A private movie with custom artwork.', $movie->description);
         Storage::disk('local')->assertExists($movie->poster_path);
-        self::assertTrue(WebpImageValidator::isValidContents(
-            Storage::disk('local')->get($movie->poster_path),
-        ));
+        $posterContents = Storage::disk('local')->get($movie->poster_path);
+        self::assertTrue(WebpImageValidator::isValidContents($posterContents));
+        $imageInfo = getimagesizefromstring($posterContents);
+        self::assertIsArray($imageInfo);
+        self::assertSame(1280, $imageInfo[0]);
+        self::assertSame(720, $imageInfo[1]);
     }
 
     public function test_movie_upload_rejects_an_invalid_poster_before_storing_the_movie(): void

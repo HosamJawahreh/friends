@@ -402,8 +402,12 @@ class PosterArtworkGenerator
             ];
 
         foreach ($candidates as $fontPath) {
-            if (is_file($fontPath) && is_readable($fontPath)) {
-                return $fontPath;
+            try {
+                if (is_file($fontPath) && is_readable($fontPath)) {
+                    return $fontPath;
+                }
+            } catch (ErrorException) {
+                continue;
             }
         }
 
