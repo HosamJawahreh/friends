@@ -33,6 +33,7 @@ class PlaybackTest extends TestCase
             ->assertHeader('Content-Range', 'bytes 2-5/10')
             ->assertHeader('Content-Length', '4')
             ->assertHeader('X-Accel-Buffering', 'no')
+            ->assertHeader('X-LiteSpeed-Location', Storage::disk('local')->path($episode->disk_path))
             ->assertStreamedContent('2345');
     }
 

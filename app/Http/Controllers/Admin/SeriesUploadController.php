@@ -56,7 +56,7 @@ class SeriesUploadController extends Controller
             }
         }
 
-        Series::query()->create([
+        $series = Series::query()->create([
             'title' => trim($data['title']),
             'slug' => $slug,
             'description' => isset($data['description']) ? trim($data['description']) : null,
@@ -66,7 +66,7 @@ class SeriesUploadController extends Controller
         ]);
 
         return redirect()
-            ->route('admin.library.index')
+            ->route('admin.library.series.create', ['series' => $series->id])
             ->with('status', 'Series added to your library.');
     }
 
@@ -78,7 +78,7 @@ class SeriesUploadController extends Controller
             'episode_number' => ['required', 'integer', 'min:1', 'max:99'],
             'episode' => [
                 'required',
-                FileRule::types(['mp4'])->max('500mb'),
+                FileRule::types(['mp4'])->max('2048mb'),
                 'extensions:mp4',
             ],
         ], [
@@ -94,7 +94,7 @@ class SeriesUploadController extends Controller
             'episode_number.max' => 'Episode numbers cannot be greater than 99.',
             'episode.required' => 'Choose one episode file to upload.',
             'episode.file' => 'The selected episode could not be read as an uploaded file.',
-            'episode.max' => 'Each episode must be 500 MB or smaller.',
+            'episode.max' => 'Each episode must be 2 GB or smaller.',
             'episode.extensions' => 'Episode filenames must use the .mp4 extension.',
             'episode.mimes' => 'Only valid MP4 video content can be uploaded.',
         ]);
@@ -187,7 +187,8 @@ class SeriesUploadController extends Controller
                 'episode_number' => $episodeNumber,
             ],
             [
-                'title' => $this->episodeTitle($filename, $metadata, $episodeNumber),
+                'upload_id' => null,
+                'title' => EpisodeFilename::title($filename, $metadata, $episodeNumber),
                 'filename' => $filename,
                 'disk_path' => $storedPath,
                 'subtitle_path' => $subtitlePath,
@@ -237,25 +238,5 @@ class SeriesUploadController extends Controller
         }
 
         return $slug;
-    }
-
-    /**
-     * Use a parsed episode title when present, otherwise fall back to the filename.
-     *
-     * @param  array{season: int, episode: int, title: string}|null  $metadata
-     */
-    private function episodeTitle(string $filename, ?array $metadata, int $episodeNumber): string
-    {
-        if ($metadata !== null) {
-            return $metadata['title'] !== "Episode {$metadata['episode']}"
-                ? $metadata['title']
-                : "Episode {$episodeNumber}";
-        }
-
-        $filenameTitle = trim(preg_replace('/[._-]+/', ' ', pathinfo($filename, PATHINFO_FILENAME)) ?? '');
-
-        return $filenameTitle !== '' && ! preg_match('/^Episode \d+$/i', $filenameTitle)
-            ? $filenameTitle
-            : "Episode {$episodeNumber}";
     }
 }

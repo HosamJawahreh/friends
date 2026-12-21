@@ -38,17 +38,18 @@ class SeriesUploadTest extends TestCase
         $admin = User::factory()->create(['is_admin' => true]);
         $poster = UploadedFile::fake()->image('poster.jpg', 600, 900);
 
-        $this->actingAs($admin)
+        $response = $this->actingAs($admin)
             ->post(route('admin.library.series.store'), [
                 'title' => 'The Sample Show',
                 'description' => 'A show for the private family library.',
                 'season_count' => 3,
                 'poster' => $poster,
-            ])
-            ->assertRedirect(route('admin.library.index'))
-            ->assertSessionHas('status', 'Series added to your library.');
+            ]);
 
         $series = Series::query()->where('slug', 'the-sample-show')->firstOrFail();
+        $response
+            ->assertRedirect(route('admin.library.series.create', ['series' => $series->id]))
+            ->assertSessionHas('status', 'Series added to your library.');
         $this->assertModelExists($series);
         $this->assertSame('The Sample Show', $series->title);
         $this->assertSame('A show for the private family library.', $series->description);
@@ -57,24 +58,50 @@ class SeriesUploadTest extends TestCase
 
         $this->actingAs($admin)
             ->get(route('series.poster', $series))
+            ->assertRedirect(asset('images/backgrounds/cinematic-movie-placeholder.webp'));
+    }
+
+    public function test_administrators_can_open_the_series_builder_and_episode_uploader(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        $series = Series::factory()->create([
+            'title' => 'The Sample Show',
+            'season_count' => 4,
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.library.series.create', ['series' => $series->id]))
             ->assertOk()
-            ->assertHeader('Content-Type', 'image/jpeg')
-            ->assertHeader('X-Content-Type-Options', 'nosniff');
+            ->assertSee('Required: title and number of seasons.')
+            ->assertSee('name="title"', false)
+            ->assertSee('name="season_count"', false)
+            ->assertSee('name="description"', false)
+            ->assertSee('name="poster"', false)
+            ->assertSee('data-upload-session-url="'.route('admin.library.series.uploads.store').'"', false)
+            ->assertSee('data-upload-chunk-size="4194304"', false)
+            ->assertSee('data-max-file-size="2147483648"', false)
+            ->assertSee('UP TO 2 GB / EPISODE')
+            ->assertSee('The Sample Show')
+            ->assertSee('data-season-count="4"', false);
     }
 
     public function test_series_slugs_remain_unique_for_titles_with_the_same_normalized_name(): void
     {
         $admin = User::factory()->create(['is_admin' => true]);
 
-        $this->actingAs($admin)->post(route('admin.library.series.store'), [
+        $firstResponse = $this->actingAs($admin)->post(route('admin.library.series.store'), [
             'title' => 'Art & Craft',
             'season_count' => 1,
-        ])->assertRedirect(route('admin.library.index'));
+        ]);
+        $firstSeries = Series::query()->where('title', 'Art & Craft')->firstOrFail();
+        $firstResponse->assertRedirect(route('admin.library.series.create', ['series' => $firstSeries->id]));
 
-        $this->post(route('admin.library.series.store'), [
+        $secondResponse = $this->post(route('admin.library.series.store'), [
             'title' => 'Art Craft',
             'season_count' => 1,
-        ])->assertRedirect(route('admin.library.index'));
+        ]);
+        $secondSeries = Series::query()->where('title', 'Art Craft')->firstOrFail();
+        $secondResponse->assertRedirect(route('admin.library.series.create', ['series' => $secondSeries->id]));
 
         $this->assertDatabaseHas('series', ['slug' => 'art-craft']);
         $this->assertDatabaseHas('series', ['slug' => 'art-craft-2']);

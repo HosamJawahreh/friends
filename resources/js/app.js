@@ -994,7 +994,6 @@ if (moviePage && movieVideo) {
 document.querySelectorAll('[data-series-upload], [data-movie-upload]').forEach((panel) => {
     const isMovieUpload = panel.hasAttribute('data-movie-upload');
     const isSeriesUpload = panel.hasAttribute('data-series-upload');
-    const uploadType = isMovieUpload ? 'movie' : 'episode';
     const uploadLabel = isMovieUpload ? 'movies' : 'episodes';
     const movieForm = panel.querySelector('[data-movie-upload-form]');
     const movieTitleInput = movieForm?.querySelector('[name="title"]');
@@ -1015,12 +1014,13 @@ document.querySelectorAll('[data-series-upload], [data-movie-upload]').forEach((
     const refreshButton = panel.querySelector('[data-upload-refresh]');
     const maxFileSize = Number(panel.dataset.maxFileSize) || 500_000 * 1024;
     const maxConcurrentUploads = Number(panel.dataset.uploadConcurrency) || 2;
-    const movieSessionUrl = panel.dataset.uploadSessionUrl;
-    const movieChunkSize = Number(panel.dataset.uploadChunkSize) || 4 * 1024 * 1024;
+    const uploadSessionUrl = panel.dataset.uploadSessionUrl;
+    const uploadChunkSize = Number(panel.dataset.uploadChunkSize) || 4 * 1024 * 1024;
     const movieSessionStorageKey = 'friends-tv:movie-upload-session';
+    const episodeSessionStorageKey = 'friends-tv:series-episode-upload-sessions';
     const defaultHelpText = isMovieUpload
         ? 'Movies upload in small private chunks. If interrupted, select the same file again to resume; chunking improves reliability, not internet speed.'
-        : 'Two files upload at a time. Assign a season and episode number to each file before uploading.';
+        : 'Episodes upload one at a time in small private chunks. If interrupted, reselect the same file and episode details to resume.';
     let items = [];
     let running = false;
     let cursor = 0;
@@ -1095,6 +1095,18 @@ document.querySelectorAll('[data-series-upload], [data-movie-upload]').forEach((
         }
     };
 
+    const episodeDetails = (item) => ({
+        seriesId: Number(seriesSelect.value),
+        seasonNumber: Number(item.seasonInput.value),
+        episodeNumber: Number(item.episodeInput.value),
+    });
+
+    const sameEpisodeDetails = (first, second) => (
+        first?.seriesId === second.seriesId
+        && first?.seasonNumber === second.seasonNumber
+        && first?.episodeNumber === second.episodeNumber
+    );
+
     const updateSeriesEpisodeDetails = () => {
         if (!isSeriesUpload) {
             return;
@@ -1127,20 +1139,30 @@ document.querySelectorAll('[data-series-upload], [data-movie-upload]').forEach((
                 && Number(candidate.episodeInput.value) === episodeNumber
             ));
 
+            const details = episodeDetails(item);
+
+            if (item.uploadId && !sameEpisodeDetails(item.uploadDetails, details)) {
+                item.uploadId = null;
+                item.uploadDetails = null;
+                item.transferred = 0;
+            }
+
             setStatus(
                 item,
                 isDuplicate ? 'This season and episode are listed more than once' : 'Ready to upload',
                 isDuplicate ? 'invalid' : 'ready',
             );
+
+            if (!isDuplicate) {
+                void restoreSeriesEpisodeUpload(item);
+            }
         });
     };
 
     const updateQueueControls = () => {
         const readyCount = items.filter((item) => item.state === 'ready').length;
-        const retryableMovieCount = isMovieUpload
-            ? items.filter((item) => item.state === 'failed').length
-            : 0;
-        const availableCount = readyCount + retryableMovieCount;
+        const retryableCount = items.filter((item) => item.state === 'failed').length;
+        const availableCount = readyCount + retryableCount;
         const incompleteMovieDetails = isMovieUpload && items.some((item) => item.state === 'needs-details');
         const incompleteEpisodeDetails = isSeriesUpload && items.some((item) => item.state === 'needs-details');
         let queueHelpText = defaultHelpText;
@@ -1148,8 +1170,8 @@ document.querySelectorAll('[data-series-upload], [data-movie-upload]').forEach((
         summary.textContent = items.length === 0
             ? 'No files selected'
             : `${items.length} file${items.length === 1 ? '' : 's'} selected · ${
-                retryableMovieCount > 0
-                    ? `${readyCount + retryableMovieCount} ready or retryable`
+                retryableCount > 0
+                    ? `${readyCount + retryableCount} ready or retryable`
                     : `${readyCount} ready`
             }`;
         if (incompleteMovieDetails) {
@@ -1179,7 +1201,7 @@ document.querySelectorAll('[data-series-upload], [data-movie-upload]').forEach((
         }
 
         if (file.size > maxFileSize) {
-            return `This file is larger than the ${isMovieUpload ? '2 GB' : '500 MB'} limit.`;
+            return `This file is larger than the 2 GB ${isMovieUpload ? 'movie' : 'episode'} limit.`;
         }
 
         if (isMovieUpload) {
@@ -1269,6 +1291,10 @@ document.querySelectorAll('[data-series-upload], [data-movie-upload]').forEach((
                 fileError: error,
                 seasonInput,
                 episodeInput,
+                uploadId: null,
+                uploadDetails: null,
+                restoreKey: null,
+                isRestoringUpload: false,
             };
             const initialState = error ? 'invalid' : (isMovieUpload || isSeriesUpload ? 'needs-details' : 'ready');
             const initialStatus = error || (isMovieUpload
@@ -1343,9 +1369,62 @@ document.querySelectorAll('[data-series-upload], [data-movie-upload]').forEach((
         }
     };
 
-    const movieSessionPath = (uploadId) => `${movieSessionUrl}/${encodeURIComponent(uploadId)}`;
+    const episodeSessionKey = (item, details = episodeDetails(item)) => JSON.stringify([
+        item.file.name,
+        item.file.size,
+        item.file.lastModified,
+        details.seriesId,
+        details.seasonNumber,
+        details.episodeNumber,
+    ]);
 
-    const requestMovieJson = async (url, options = {}) => {
+    const readEpisodeUploadSessions = () => {
+        try {
+            const value = localStorage.getItem(episodeSessionStorageKey);
+            const sessions = value ? JSON.parse(value) : {};
+
+            return sessions && typeof sessions === 'object' && !Array.isArray(sessions) ? sessions : {};
+        } catch {
+            return {};
+        }
+    };
+
+    const readEpisodeUploadSession = (item, details = episodeDetails(item)) => (
+        readEpisodeUploadSessions()[episodeSessionKey(item, details)] || null
+    );
+
+    const saveEpisodeUploadSession = (item, uploadId, details) => {
+        try {
+            const sessions = readEpisodeUploadSessions();
+            sessions[episodeSessionKey(item, details)] = {
+                uploadId,
+                filename: item.file.name,
+                fileSize: item.file.size,
+                fileLastModified: item.file.lastModified,
+            };
+            localStorage.setItem(episodeSessionStorageKey, JSON.stringify(sessions));
+        } catch {
+            throw new Error('This browser could not save the episode resume marker. Enable browser storage before uploading.');
+        }
+    };
+
+    const clearEpisodeUploadSession = (item, uploadId, details = item.uploadDetails || episodeDetails(item)) => {
+        try {
+            const sessions = readEpisodeUploadSessions();
+            const key = episodeSessionKey(item, details);
+
+            if (sessions[key]?.uploadId === uploadId) {
+                delete sessions[key];
+                localStorage.setItem(episodeSessionStorageKey, JSON.stringify(sessions));
+            }
+        } catch {
+            helpText.textContent = 'Upload finished. Browser storage could not clear its episode resume marker.';
+        }
+    };
+
+    const uploadSessionPath = (uploadId) => `${uploadSessionUrl}/${encodeURIComponent(uploadId)}`;
+
+    const requestUploadJson = async (url, options = {}) => {
         const headers = new Headers(options.headers || {});
         headers.set('Accept', 'application/json');
         if (options.method && options.method !== 'GET') {
@@ -1368,7 +1447,10 @@ document.querySelectorAll('[data-series-upload], [data-movie-upload]').forEach((
             const validationMessage = payload?.errors
                 ? Object.values(payload.errors).flat()[0]
                 : null;
-            const error = new Error(validationMessage || payload?.message || `Upload failed (${response.status}).`);
+            const message = validationMessage || payload?.message || (response.status === 413
+                ? 'The server rejected this request size. Allow 16 MB request bodies for posters; videos are sent in 4 MB chunks.'
+                : `Upload failed (${response.status}).`);
+            const error = new Error(message);
             error.status = response.status;
             error.payload = payload;
             throw error;
@@ -1377,7 +1459,98 @@ document.querySelectorAll('[data-series-upload], [data-movie-upload]').forEach((
         return payload;
     };
 
-    const fetchMovieUploadStatus = (uploadId) => requestMovieJson(movieSessionPath(uploadId), { cache: 'no-store' });
+    const fetchUploadStatus = (uploadId) => requestUploadJson(uploadSessionPath(uploadId), { cache: 'no-store' });
+
+    const episodeUploadLabel = (episode, fallback = 'Episode uploaded') => episode
+        ? `${episode.series} · S${String(episode.season).padStart(2, '0')}E${String(episode.number).padStart(2, '0')}`
+        : fallback;
+
+    const restoreSeriesEpisodeUpload = async (item) => {
+        const details = episodeDetails(item);
+        if (
+            !details.seriesId
+            || !details.seasonNumber
+            || !details.episodeNumber
+            || item.isRestoringUpload
+        ) {
+            return;
+        }
+
+        const key = episodeSessionKey(item, details);
+        if (item.restoreKey === key) {
+            return;
+        }
+        item.restoreKey = key;
+
+        const savedSession = readEpisodeUploadSession(item, details);
+        if (
+            !savedSession?.uploadId
+            || savedSession.filename !== item.file.name
+            || Number(savedSession.fileSize) !== item.file.size
+            || Number(savedSession.fileLastModified) !== item.file.lastModified
+        ) {
+            return;
+        }
+
+        item.isRestoringUpload = true;
+        setStatus(item, 'Checking for an interrupted upload…', 'checking');
+
+        try {
+            const status = await fetchUploadStatus(savedSession.uploadId);
+            if (!items.includes(item) || !sameEpisodeDetails(episodeDetails(item), details)) {
+                return;
+            }
+
+            if (
+                Number(status.series_id) !== details.seriesId
+                || Number(status.season_number) !== details.seasonNumber
+                || Number(status.episode_number) !== details.episodeNumber
+                || status.filename !== item.file.name
+                || Number(status.file_size_bytes) !== item.file.size
+                || Number(status.file_last_modified) !== item.file.lastModified
+            ) {
+                clearEpisodeUploadSession(item, savedSession.uploadId, details);
+                setStatus(item, 'The saved upload belongs to different episode details. Start a new upload.', 'ready');
+                return;
+            }
+
+            item.uploadId = savedSession.uploadId;
+            item.uploadDetails = details;
+            item.transferred = Number(status.offset) || 0;
+
+            if (status.status === 'complete') {
+                clearEpisodeUploadSession(item, savedSession.uploadId, details);
+                refreshButton.hidden = false;
+                const result = status.result || {};
+                const label = episodeUploadLabel(result.episode, status.series_title);
+                setStatus(item, result.warning ? `${label} · cover pending` : `${label} · ready`, result.warning ? 'warning' : 'complete');
+                if (result.warning) {
+                    item.status.title = result.warning;
+                }
+            } else {
+                setStatus(item, item.transferred > 0
+                    ? `Ready to resume · ${Math.round(item.transferred / item.file.size * 100)}% saved`
+                    : 'Ready to resume this episode', 'ready');
+            }
+        } catch (error) {
+            if (!items.includes(item) || !sameEpisodeDetails(episodeDetails(item), details)) {
+                return;
+            }
+
+            if (error.status === 404) {
+                clearEpisodeUploadSession(item, savedSession.uploadId, details);
+                setStatus(item, 'The saved episode upload expired. Start a new upload.', 'ready');
+            } else {
+                setStatus(item, error.message || 'Could not check the saved episode upload. Try again to resume it.', 'ready');
+            }
+        } finally {
+            item.isRestoringUpload = false;
+            updateQueueControls();
+            if (items.includes(item) && !sameEpisodeDetails(episodeDetails(item), details)) {
+                void restoreSeriesEpisodeUpload(item);
+            }
+        }
+    };
 
     const restoreMovieUpload = async (item) => {
         const savedSession = readMovieUploadSession();
@@ -1392,7 +1565,7 @@ document.querySelectorAll('[data-series-upload], [data-movie-upload]').forEach((
 
         setStatus(item, 'Checking for an interrupted upload…', 'checking');
         try {
-            const status = await fetchMovieUploadStatus(savedSession.uploadId);
+            const status = await fetchUploadStatus(savedSession.uploadId);
             if (!items.includes(item)) {
                 return;
             }
@@ -1451,7 +1624,7 @@ document.querySelectorAll('[data-series-upload], [data-movie-upload]').forEach((
 
         if (uploadId) {
             try {
-                const status = await fetchMovieUploadStatus(uploadId);
+                const status = await fetchUploadStatus(uploadId);
                 item.uploadId = uploadId;
                 movieTitleInput.value = status.title;
                 movieDescriptionInput.value = status.description;
@@ -1468,7 +1641,7 @@ document.querySelectorAll('[data-series-upload], [data-movie-upload]').forEach((
 
         uploadId = typeof crypto.randomUUID === 'function'
             ? crypto.randomUUID()
-            : createMovieUploadId();
+            : createUploadId();
         item.uploadId = uploadId;
         saveMovieUploadSession(item, uploadId);
 
@@ -1483,15 +1656,15 @@ document.querySelectorAll('[data-series-upload], [data-movie-upload]').forEach((
             body.append('poster', posterInput.files[0]);
         }
 
-        return requestMovieJson(movieSessionUrl, { method: 'POST', body });
+        return requestUploadJson(uploadSessionUrl, { method: 'POST', body });
     };
 
-    const uploadMovieChunk = (item, uploadId, start, end) => new Promise((resolve, reject) => {
+    const uploadChunk = (item, uploadId, start, end) => new Promise((resolve, reject) => {
         const request = new XMLHttpRequest();
         const chunk = item.file.slice(start, end);
         const body = new FormData();
         body.append('chunk', chunk, item.file.name);
-        request.open('POST', movieSessionPath(uploadId));
+        request.open('POST', uploadSessionPath(uploadId));
         request.setRequestHeader('Accept', 'application/json');
         request.setRequestHeader('X-CSRF-TOKEN', document.querySelector('meta[name="csrf-token"]').content);
         request.setRequestHeader('Content-Range', `bytes ${start}-${end - 1}/${item.file.size}`);
@@ -1510,7 +1683,13 @@ document.querySelectorAll('[data-series-upload], [data-movie-upload]').forEach((
             }
 
             if (request.status >= 200 && request.status < 300) {
-                resolve(Number(payload?.offset));
+                const offset = Number(payload?.offset);
+                if (Number.isInteger(offset)) {
+                    resolve(offset);
+                    return;
+                }
+
+                reject(new Error('The server returned an invalid upload offset.'));
                 return;
             }
 
@@ -1531,7 +1710,7 @@ document.querySelectorAll('[data-series-upload], [data-movie-upload]').forEach((
 
     const sleep = (duration) => new Promise((resolve) => window.setTimeout(resolve, duration));
 
-    const createMovieUploadId = () => {
+    const createUploadId = () => {
         const bytes = new Uint8Array(16);
         crypto.getRandomValues(bytes);
         bytes[6] = (bytes[6] & 0x0f) | 0x40;
@@ -1543,35 +1722,66 @@ document.querySelectorAll('[data-series-upload], [data-movie-upload]').forEach((
 
     const uploadMovie = async (item) => {
         let status = await beginMovieUpload(item);
-        let offset = Number(status.offset) || 0;
-        item.transferred = offset;
-
         if (status.status === 'complete') {
-            const result = status.result || {};
-            clearMovieUploadSession(item.uploadId);
-            const label = result.movie?.title || status.title || 'Uploaded';
-            setStatus(item, result.warning ? `${label} · cover pending` : `${label} · ready`, result.warning ? 'warning' : 'complete');
-            if (result.warning) {
-                item.status.title = result.warning;
-            }
+            completeUpload(item, status.result || {}, status.title);
 
             return;
         }
 
+        status = await uploadRemainingChunks(item, item.uploadId, status, 'movie');
+        if (status.status === 'complete') {
+            completeUpload(item, status.result || {}, status.title);
+
+            return;
+        }
+
+        setStatus(item, 'Finalizing movie in your private library…', 'uploading');
+        const result = await requestUploadJson(`${uploadSessionPath(item.uploadId)}/complete`, { method: 'POST' });
+        completeUpload(item, result, status.title);
+    };
+
+    const beginSeriesEpisodeUpload = async (item) => {
+        const details = episodeDetails(item);
+        const savedSession = readEpisodeUploadSession(item, details);
+        const canResumeCurrentSession = item.uploadId && sameEpisodeDetails(item.uploadDetails, details);
+        const uploadId = canResumeCurrentSession
+            ? item.uploadId
+            : savedSession?.uploadId || createUploadId();
+
+        item.uploadId = uploadId;
+        item.uploadDetails = details;
+        saveEpisodeUploadSession(item, uploadId, details);
+
+        const body = new FormData();
+        body.append('upload_id', uploadId);
+        body.append('series_id', String(details.seriesId));
+        body.append('season_number', String(details.seasonNumber));
+        body.append('episode_number', String(details.episodeNumber));
+        body.append('filename', item.file.name);
+        body.append('file_size_bytes', String(item.file.size));
+        body.append('file_last_modified', String(item.file.lastModified));
+
+        return requestUploadJson(uploadSessionUrl, { method: 'POST', body });
+    };
+
+    const uploadRemainingChunks = async (item, uploadId, status, mediaLabel) => {
+        let offset = Number(status.offset) || 0;
+        item.transferred = offset;
+
         while (offset < item.file.size) {
-            const end = Math.min(item.file.size, offset + movieChunkSize);
+            const end = Math.min(item.file.size, offset + uploadChunkSize);
             let nextOffset = offset;
 
             for (let attempt = 0; attempt < 4; attempt += 1) {
                 try {
-                    nextOffset = await uploadMovieChunk(item, item.uploadId, offset, end);
+                    nextOffset = await uploadChunk(item, uploadId, offset, end);
                     if (nextOffset > offset) {
                         break;
                     }
                     throw new Error('The server has not advanced the saved upload offset.');
                 } catch (error) {
                     try {
-                        status = await fetchMovieUploadStatus(item.uploadId);
+                        status = await fetchUploadStatus(uploadId);
                         if (status.status === 'complete') {
                             nextOffset = item.file.size;
                             break;
@@ -1596,7 +1806,7 @@ document.querySelectorAll('[data-series-upload], [data-movie-upload]').forEach((
             }
 
             if (nextOffset < offset || nextOffset > item.file.size) {
-                throw new Error('The server returned an invalid movie upload offset.');
+                throw new Error(`The server returned an invalid ${mediaLabel} upload offset.`);
             }
 
             offset = nextOffset;
@@ -1606,27 +1816,44 @@ document.querySelectorAll('[data-series-upload], [data-movie-upload]').forEach((
             }
         }
 
-        status = await fetchMovieUploadStatus(item.uploadId);
-        if (status.status === 'complete') {
-            const result = status.result || {};
-            clearMovieUploadSession(item.uploadId);
-            const label = result.movie?.title || status.title || 'Uploaded';
-            setStatus(item, result.warning ? `${label} · cover pending` : `${label} · ready`, result.warning ? 'warning' : 'complete');
-            if (result.warning) {
-                item.status.title = result.warning;
-            }
+        return fetchUploadStatus(uploadId);
+    };
 
-            return;
+    const completeUpload = (item, result, fallbackLabel) => {
+        if (isMovieUpload) {
+            clearMovieUploadSession(item.uploadId);
+        } else {
+            clearEpisodeUploadSession(item, item.uploadId);
         }
 
-        setStatus(item, 'Finalizing movie in your private library…', 'uploading');
-        const result = await requestMovieJson(`${movieSessionPath(item.uploadId)}/complete`, { method: 'POST' });
-        clearMovieUploadSession(item.uploadId);
-        const label = result.movie?.title || 'Uploaded';
+        const label = isMovieUpload
+            ? result.movie?.title || fallbackLabel || 'Uploaded'
+            : episodeUploadLabel(result.episode, fallbackLabel);
         setStatus(item, result.warning ? `${label} · cover pending` : `${label} · ready`, result.warning ? 'warning' : 'complete');
         if (result.warning) {
             item.status.title = result.warning;
         }
+        refreshButton.hidden = false;
+    };
+
+    const uploadSeriesEpisode = async (item) => {
+        let status = await beginSeriesEpisodeUpload(item);
+        if (status.status === 'complete') {
+            completeUpload(item, status.result || {}, status.series_title);
+
+            return;
+        }
+
+        status = await uploadRemainingChunks(item, item.uploadId, status, 'episode');
+        if (status.status === 'complete') {
+            completeUpload(item, status.result || {}, status.series_title);
+
+            return;
+        }
+
+        setStatus(item, 'Finalizing episode in your private library…', 'uploading');
+        const result = await requestUploadJson(`${uploadSessionPath(item.uploadId)}/complete`, { method: 'POST' });
+        completeUpload(item, result, status.series_title);
     };
 
     const upload = (item) => {
@@ -1636,81 +1863,13 @@ document.querySelectorAll('[data-series-upload], [data-movie-upload]').forEach((
             });
         }
 
-        return new Promise((resolve) => {
-        const request = new XMLHttpRequest();
-        const body = new FormData();
-        body.append(uploadType, item.file, item.file.name);
         if (isSeriesUpload) {
-            body.append('series_id', seriesSelect.value);
-            body.append('season_number', item.seasonInput.value);
-            body.append('episode_number', item.episodeInput.value);
+            return uploadSeriesEpisode(item).catch((error) => {
+                setStatus(item, error.message || 'Episode upload failed. Retry to resume the saved chunks.', 'failed');
+            });
         }
 
-        request.open('POST', panel.dataset.uploadUrl);
-        request.setRequestHeader('Accept', 'application/json');
-        request.setRequestHeader('X-CSRF-TOKEN', document.querySelector('meta[name="csrf-token"]').content);
-        request.upload.addEventListener('progress', (event) => {
-            if (event.lengthComputable) {
-                item.transferred = Math.min(item.file.size, event.loaded);
-                setStatus(item, `Uploading · ${Math.round(event.loaded / event.total * 100)}%`, 'uploading');
-            }
-        });
-
-        request.addEventListener('load', () => {
-            let payload = null;
-            try {
-                payload = JSON.parse(request.responseText);
-            } catch {
-                payload = null;
-            }
-
-            if (request.status >= 200 && request.status < 300) {
-                item.transferred = item.file.size;
-                const uploadedFile = payload?.[uploadType];
-                const result = isMovieUpload
-                    ? (uploadedFile?.title || 'Uploaded')
-                    : uploadedFile
-                        ? `${uploadedFile.series} · S${String(uploadedFile.season).padStart(2, '0')}E${String(uploadedFile.number).padStart(2, '0')}`
-                        : 'Uploaded';
-                setStatus(item, payload?.warning ? `${result} · cover pending` : `${result} · ready`, payload?.warning ? 'warning' : 'complete');
-                if (payload?.warning) {
-                    item.status.title = payload.warning;
-                }
-            } else {
-                const validationMessage = payload?.errors?.title?.[0]
-                    || payload?.errors?.description?.[0]
-                    || payload?.errors?.poster?.[0]
-                    || payload?.errors?.filename?.[0]
-                    || payload?.errors?.file_size_bytes?.[0]
-                    || payload?.errors?.series_id?.[0]
-                    || payload?.errors?.season_number?.[0]
-                    || payload?.errors?.episode_number?.[0]
-                    || payload?.errors?.episode?.[0]
-                    || payload?.errors?.movie?.[0];
-                const message = payload?.message === 'The POST data is too large.'
-                    ? (isMovieUpload
-                        ? 'PHP rejected this request because its post_max_size is too low. Set post_max_size to 2100M and upload_max_filesize to 2G in DirectAdmin.'
-                        : 'PHP rejected this request because its post_max_size is too low. Use composer serve:uploads locally, or set post_max_size to 520M and upload_max_filesize to 500M in DirectAdmin.')
-                    : validationMessage || payload?.message
-                        || (request.status === 413
-                            ? 'The hosting server rejected this size. Check the DirectAdmin PHP upload limits.'
-                            : `Upload failed (${request.status || 'network error'}). Check your connection or server limits.`);
-                setStatus(item, message, 'failed');
-            }
-
-            resolve();
-        });
-
-        request.addEventListener('error', () => {
-            setStatus(item, 'Upload interrupted. Check your connection and select the file again.', 'failed');
-            resolve();
-        });
-        request.addEventListener('abort', () => {
-            setStatus(item, 'Upload was interrupted. Select this file again to retry.', 'failed');
-            resolve();
-        });
-        request.send(body);
-        });
+        return Promise.resolve();
     };
 
     const finishQueue = () => {
@@ -1718,7 +1877,9 @@ document.querySelectorAll('[data-series-upload], [data-movie-upload]').forEach((
         const needsAttention = items.some((item) => ['failed', 'invalid', 'needs-details', 'warning'].includes(item.state));
         const uploadedCount = items.filter((item) => ['complete', 'warning'].includes(item.state)).length;
         startButton.textContent = needsAttention
-            ? (isMovieUpload && items.some((item) => item.state === 'failed') ? 'Retry / resume movie' : 'Review upload results')
+            ? (items.some((item) => item.state === 'failed')
+                ? (isMovieUpload ? 'Retry / resume movie' : 'Retry / resume episodes')
+                : 'Review upload results')
             : 'Uploads complete';
         clearButton.disabled = false;
         fileInput.disabled = false;
@@ -1749,7 +1910,7 @@ document.querySelectorAll('[data-series-upload], [data-movie-upload]').forEach((
         while (running && activeUploads < maxConcurrentUploads && cursor < items.length) {
             const item = items[cursor];
             cursor += 1;
-            if (item.state !== 'ready') {
+            if (item.state !== 'ready' && item.state !== 'failed') {
                 continue;
             }
 
@@ -1802,8 +1963,8 @@ document.querySelectorAll('[data-series-upload], [data-movie-upload]').forEach((
         event?.preventDefault();
         if (
             running
-            || !items.some((item) => item.state === 'ready' || (isMovieUpload && item.state === 'failed'))
-            || (isMovieUpload && items.some((item) => !['ready', 'failed'].includes(item.state)))
+            || !items.some((item) => ['ready', 'failed'].includes(item.state))
+            || ((isMovieUpload || isSeriesUpload) && items.some((item) => !['ready', 'failed', 'complete', 'warning', 'invalid'].includes(item.state)))
             || (isSeriesUpload && (!seriesSelect.value || items.some((item) => item.state === 'needs-details')))
         ) {
             return;
@@ -1827,7 +1988,7 @@ document.querySelectorAll('[data-series-upload], [data-movie-upload]').forEach((
         clearButton.disabled = true;
         dropzone.classList.add('is-uploading');
         items.forEach((item) => {
-            if (item.state === 'ready' || (isMovieUpload && item.state === 'failed')) {
+            if (item.state === 'ready' || item.state === 'failed') {
                 if (!item.uploadId) {
                     item.transferred = 0;
                 }
@@ -1900,3 +2061,163 @@ document.querySelectorAll('[data-series-upload], [data-movie-upload]').forEach((
     });
     updateQueueControls();
 });
+
+const librarySearchForm = document.querySelector('[data-live-search]');
+const librarySearchInput = librarySearchForm?.querySelector('input[name="q"]');
+let libraryResults = document.querySelector('[data-library-results]');
+let libraryFilterTabs = document.querySelector('.library-filter-tabs');
+const librarySearchFeedback = document.querySelector('[data-search-feedback]');
+
+if (
+    librarySearchForm instanceof HTMLFormElement
+    && librarySearchInput instanceof HTMLInputElement
+    && libraryResults instanceof HTMLElement
+    && libraryFilterTabs instanceof HTMLElement
+    && librarySearchFeedback instanceof HTMLElement
+) {
+    let searchTimeout;
+    let isComposing = false;
+    let activeSearchController = null;
+    let searchRequestNumber = 0;
+
+    const updateLibrarySearch = async () => {
+        window.clearTimeout(searchTimeout);
+        const query = librarySearchInput.value.trim();
+
+        if (query === (librarySearchForm.dataset.currentQuery || '').trim()) {
+            activeSearchController?.abort();
+            activeSearchController = null;
+            searchRequestNumber += 1;
+            librarySearchFeedback.textContent = '';
+            librarySearchFeedback.classList.add('sr-only');
+            librarySearchFeedback.classList.remove('is-error');
+            return;
+        }
+
+        activeSearchController?.abort();
+        const controller = new AbortController();
+        activeSearchController = controller;
+        const requestNumber = ++searchRequestNumber;
+        const requestUrl = new URL(librarySearchForm.action, window.location.href);
+        const parameters = new URLSearchParams();
+
+        new FormData(librarySearchForm).forEach((value, key) => {
+            if (typeof value === 'string' && value !== '') {
+                parameters.set(key, value);
+            }
+        });
+
+        if (query === '') {
+            parameters.delete('q');
+        } else {
+            parameters.set('q', query);
+        }
+
+        if (parameters.get('type') === 'all') {
+            parameters.delete('type');
+        }
+
+        requestUrl.search = parameters.toString();
+        librarySearchFeedback.classList.add('sr-only');
+        librarySearchFeedback.classList.remove('is-error');
+        librarySearchFeedback.textContent = 'Searching your library…';
+
+        try {
+            const response = await fetch(requestUrl, {
+                headers: {
+                    Accept: 'text/html',
+                    'X-Requested-With': 'XMLHttpRequest',
+                },
+                credentials: 'same-origin',
+                signal: controller.signal,
+            });
+
+            if (!response.ok) {
+                throw new Error(`Library search failed (${response.status}).`);
+            }
+
+            const responseDocument = new DOMParser().parseFromString(await response.text(), 'text/html');
+            const nextResults = responseDocument.querySelector('[data-library-results]');
+            const nextFilterTabs = responseDocument.querySelector('.library-filter-tabs');
+            const nextSearchForm = responseDocument.querySelector('[data-live-search]');
+
+            if (!nextResults || !nextFilterTabs || !nextSearchForm || requestNumber !== searchRequestNumber) {
+                throw new Error('The library search response was incomplete.');
+            }
+
+            libraryResults.replaceWith(nextResults);
+            libraryResults = nextResults;
+            libraryFilterTabs.replaceWith(nextFilterTabs);
+            libraryFilterTabs = nextFilterTabs;
+
+            const currentClearLink = librarySearchForm.querySelector('.clear-search');
+            const nextClearLink = nextSearchForm.querySelector('.clear-search');
+
+            if (currentClearLink && nextClearLink) {
+                currentClearLink.replaceWith(nextClearLink);
+            } else if (currentClearLink) {
+                currentClearLink.remove();
+            } else if (nextClearLink) {
+                librarySearchForm.append(nextClearLink);
+            }
+
+            librarySearchForm.dataset.currentQuery = query;
+            window.history.replaceState(window.history.state, '', `${requestUrl.pathname}${requestUrl.search}`);
+            librarySearchFeedback.textContent = 'Library search results updated.';
+        } catch (error) {
+            if (error.name === 'AbortError' || requestNumber !== searchRequestNumber) {
+                return;
+            }
+
+            librarySearchFeedback.classList.remove('sr-only');
+            librarySearchFeedback.classList.add('is-error');
+            librarySearchFeedback.textContent = 'Search could not be updated. Check your connection and try again.';
+        } finally {
+            if (activeSearchController === controller) {
+                activeSearchController = null;
+            }
+        }
+    };
+
+    const submitChangedSearch = () => {
+        window.clearTimeout(searchTimeout);
+
+        if (librarySearchInput.value.trim() === (librarySearchForm.dataset.currentQuery || '').trim()) {
+            activeSearchController?.abort();
+            activeSearchController = null;
+            searchRequestNumber += 1;
+            librarySearchFeedback.textContent = '';
+            librarySearchFeedback.classList.add('sr-only');
+            librarySearchFeedback.classList.remove('is-error');
+            return;
+        }
+
+        activeSearchController?.abort();
+        activeSearchController = null;
+        searchRequestNumber += 1;
+        librarySearchFeedback.textContent = '';
+        librarySearchFeedback.classList.add('sr-only');
+        librarySearchFeedback.classList.remove('is-error');
+        searchTimeout = window.setTimeout(() => {
+            void updateLibrarySearch();
+        }, 300);
+    };
+
+    librarySearchInput.addEventListener('input', () => {
+        if (!isComposing) {
+            submitChangedSearch();
+        }
+    });
+    librarySearchForm.addEventListener('submit', (event) => {
+        event.preventDefault();
+        void updateLibrarySearch();
+    });
+    librarySearchInput.addEventListener('compositionstart', () => {
+        isComposing = true;
+        window.clearTimeout(searchTimeout);
+    });
+    librarySearchInput.addEventListener('compositionend', () => {
+        isComposing = false;
+        submitChangedSearch();
+    });
+}

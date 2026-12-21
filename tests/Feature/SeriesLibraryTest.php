@@ -41,6 +41,8 @@ class SeriesLibraryTest extends TestCase
         $this->actingAs($user)
             ->get(route('friends-library.index', ['type' => 'all']))
             ->assertOk()
+            ->assertSee('data-live-search', false)
+            ->assertSee('data-library-results', false)
             ->assertSee($series->title)
             ->assertSee($movie->title)
             ->assertSee(route('series.show', $series), false)
@@ -55,6 +57,55 @@ class SeriesLibraryTest extends TestCase
             ->assertOk()
             ->assertSee($series->title)
             ->assertDontSee($movie->title);
+    }
+
+    public function test_friends_library_shows_the_latest_24_mixed_items_with_simple_pagination(): void
+    {
+        $this->travelTo('2026-12-21 12:00:00');
+
+        for ($itemNumber = 1; $itemNumber <= 25; $itemNumber++) {
+            $title = sprintf('Library Search Item %02d', $itemNumber);
+
+            if ($itemNumber % 2 === 0) {
+                Movie::query()->create([
+                    'title' => $title,
+                    'filename' => sprintf('Library.Search.Item.%02d.mp4', $itemNumber),
+                    'disk_path' => sprintf('movies/Library.Search.Item.%02d.mp4', $itemNumber),
+                    'file_size_bytes' => 100,
+                    'is_available' => true,
+                ]);
+            } else {
+                Series::factory()->create([
+                    'title' => $title,
+                    'slug' => sprintf('library-search-item-%02d', $itemNumber),
+                ]);
+            }
+
+            $this->travel(1)->seconds();
+        }
+
+        $user = User::factory()->create();
+
+        $firstPage = $this->actingAs($user)
+            ->get(route('friends-library.index', ['type' => 'all', 'q' => 'Library Search']))
+            ->assertOk()
+            ->assertSee('Library Search Item 25')
+            ->assertSee('Library Search Item 02')
+            ->assertDontSee('Library Search Item 01')
+            ->assertSee('Showing 1&ndash;24', false)
+            ->assertSee('Next')
+            ->assertSee('page=2', false)
+            ->assertSee('type=all', false)
+            ->assertSee('q=Library%20Search', false);
+
+        self::assertSame(24, substr_count((string) $firstPage->getContent(), 'class="movie-card library-media-card"'));
+
+        $this->get(route('friends-library.index', ['type' => 'all', 'q' => 'Library Search', 'page' => 2]))
+            ->assertOk()
+            ->assertSee('Library Search Item 01')
+            ->assertDontSee('Library Search Item 02')
+            ->assertSee('Page 2')
+            ->assertDontSee('rel="next"', false);
     }
 
     public function test_series_season_pages_only_list_episodes_from_that_series(): void

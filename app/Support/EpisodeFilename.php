@@ -5,6 +5,24 @@ namespace App\Support;
 class EpisodeFilename
 {
     /**
+     * @param  array{season: int, episode: int, title: string}|null  $metadata
+     */
+    public static function title(string $filename, ?array $metadata, int $episodeNumber): string
+    {
+        if ($metadata !== null) {
+            return $metadata['title'] !== "Episode {$metadata['episode']}"
+                ? $metadata['title']
+                : "Episode {$episodeNumber}";
+        }
+
+        $filenameTitle = trim(preg_replace('/[._-]+/', ' ', pathinfo($filename, PATHINFO_FILENAME)) ?? '');
+
+        return $filenameTitle !== '' && ! preg_match('/^Episode \d+$/i', $filenameTitle)
+            ? $filenameTitle
+            : "Episode {$episodeNumber}";
+    }
+
+    /**
      * @return array{season: int, episode: int, title: string}|null
      */
     public static function parse(string $filename): ?array

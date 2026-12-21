@@ -8,12 +8,10 @@
 <section class="admin-panel episode-upload-panel"
          @if ($isMovieUpload) data-movie-upload @elseif ($isSeriesEpisodeUpload) data-series-upload @endif
          data-upload-url="{{ $isMovieUpload ? route('admin.library.movies.store') : route('admin.library.episodes.store') }}"
-         @if ($isMovieUpload)
-             data-upload-session-url="{{ route('admin.library.movies.uploads.store') }}"
-             data-upload-chunk-size="{{ \App\Support\ResumableMovieUpload::CHUNK_SIZE }}"
-         @endif
-         data-max-file-size="{{ $isMovieUpload ? 2147483648 : 512000000 }}"
-         data-upload-concurrency="{{ $isMovieUpload ? 1 : 2 }}">
+         data-upload-session-url="{{ $isMovieUpload ? route('admin.library.movies.uploads.store') : route('admin.library.series.uploads.store') }}"
+         data-upload-chunk-size="{{ \App\Support\ResumableUpload::CHUNK_SIZE }}"
+         data-max-file-size="2147483648"
+         data-upload-concurrency="1">
     <div class="upload-panel-heading">
         <div>
             <div class="eyebrow">{{ $isMovieUpload ? 'MOVIE NIGHT · PRIVATE COLLECTION' : 'EPISODES · PRIVATE COLLECTION' }}</div>
@@ -21,10 +19,10 @@
             <p class="admin-panel-copy">
                 {{ $isMovieUpload
                     ? 'Enter a title and description, choose an optional poster, then upload one MP4. Large uploads can resume after a connection drop or page reload.'
-                    : 'Choose a series, season, and episode number for each MP4. Existing .poster.webp artwork is kept; missing posters are generated automatically.' }}
+                    : 'Choose a series, season, and episode number for each MP4. Episodes up to 2 GB upload in resumable chunks and can continue after a connection drop or page reload.' }}
             </p>
         </div>
-        <span class="upload-size-badge">{{ $isMovieUpload ? 'UP TO 2 GB / MOVIE' : 'UP TO 500 MB / FILE' }}</span>
+        <span class="upload-size-badge">{{ $isMovieUpload ? 'UP TO 2 GB / MOVIE' : 'UP TO 2 GB / EPISODE' }}</span>
     </div>
 
     @if ($isMovieUpload)
@@ -56,11 +54,11 @@
                 <option value="">Choose a series</option>
                 @foreach ($series as $item)
                     @if ($item->is_available && $item->slug !== 'friends')
-                        <option value="{{ $item->id }}" data-season-count="{{ $item->season_count }}">{{ $item->title }}</option>
+                        <option value="{{ $item->id }}" data-season-count="{{ $item->season_count }}" @selected((int) $selectedSeriesId === $item->id)>{{ $item->title }}</option>
                     @endif
                 @endforeach
             </select>
-            <span class="optional-label">Friends episodes are managed by the existing Friends library scanner.</span>
+            <span class="optional-label">Friends episodes stay on the existing Friends library scanner.</span>
         </label>
     @endif
 
@@ -96,7 +94,7 @@
     </div>
 
     <ol class="upload-file-list" data-upload-file-list aria-label="Selected {{ $uploadLabel }} files"></ol>
-    <p class="upload-help-text" data-upload-help role="status">{{ $isMovieUpload ? 'Movies upload in small private chunks. If interrupted, select the same file again to resume; chunking improves reliability, not internet speed.' : 'Two files upload at a time. Each episode is sent separately so progress and errors are clear.' }}</p>
+    <p class="upload-help-text" data-upload-help role="status">{{ $isMovieUpload ? 'Movies upload in small private chunks. If interrupted, select the same file again to resume; chunking improves reliability, not internet speed.' : 'Episodes upload one at a time in small private chunks. If interrupted, reselect the same file and episode details to resume.' }}</p>
     <button class="text-button upload-refresh-button" data-upload-refresh type="button" hidden>Refresh library <span aria-hidden="true">↻</span></button>
     @if ($isMovieUpload)
         </form>

@@ -9,7 +9,6 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\File;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
-use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class PlayerController extends Controller
 {
@@ -89,11 +88,11 @@ class PlayerController extends Controller
         ])->setPrivate();
     }
 
-    public function stream(Request $request, Episode $episode, PrivateMediaLibrary $mediaLibrary): StreamedResponse
+    public function stream(Episode $episode, PrivateMediaLibrary $mediaLibrary): BinaryFileResponse
     {
         abort_unless($episode->is_available && $episode->series?->is_available, 404);
 
-        return $mediaLibrary->stream($episode->disk_path, $request->header('Range'));
+        return $mediaLibrary->binaryStream($episode->disk_path);
     }
 
     public function subtitle(Episode $episode, PrivateMediaLibrary $mediaLibrary)

@@ -11,7 +11,6 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
-use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class MovieController extends Controller
 {
@@ -44,10 +43,10 @@ class MovieController extends Controller
                         ->orWhere('filename', 'like', "%{$search}%");
                 });
             })
-            ->orderBy('title')
-            ->orderBy('media_type')
-            ->orderBy('id')
-            ->paginate(24)
+            ->orderByDesc('created_at')
+            ->orderByDesc('media_type')
+            ->orderByDesc('id')
+            ->simplePaginate(24)
             ->withQueryString();
 
         $pageItems = $items->getCollection();
@@ -136,16 +135,10 @@ class MovieController extends Controller
         return redirect(asset('images/backgrounds/cinematic-movie-placeholder.webp'));
     }
 
-    public function stream(Request $request, Movie $movie, PrivateMediaLibrary $mediaLibrary): BinaryFileResponse|StreamedResponse
+    public function stream(Movie $movie, PrivateMediaLibrary $mediaLibrary): BinaryFileResponse
     {
         abort_unless($movie->is_available, 404);
 
-        $rangeHeader = $request->header('Range');
-
-        if ($rangeHeader === null) {
-            return $mediaLibrary->binaryStream($movie->disk_path);
-        }
-
-        return $mediaLibrary->stream($movie->disk_path, $rangeHeader);
+        return $mediaLibrary->binaryStream($movie->disk_path);
     }
 }

@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable([
     'series_id',
+    'upload_id',
     'season_number',
     'episode_number',
     'title',

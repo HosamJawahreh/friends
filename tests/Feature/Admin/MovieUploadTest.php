@@ -149,12 +149,12 @@ class MovieUploadTest extends TestCase
         }
     }
 
-    public function test_administrators_can_open_the_upload_manager_with_title_and_description_fields(): void
+    public function test_administrators_can_open_the_movie_upload_page(): void
     {
         $admin = User::factory()->create(['is_admin' => true]);
 
         $this->actingAs($admin)
-            ->get(route('admin.library.index'))
+            ->get(route('admin.library.movies.create'))
             ->assertOk()
             ->assertSee('Enter a title and description, choose an optional poster, then upload one MP4')
             ->assertSee('accept=".mp4,video/mp4"', false)
@@ -164,11 +164,24 @@ class MovieUploadTest extends TestCase
             ->assertSee('name="movie"', false)
             ->assertSee('data-upload-chunk-size="4194304"', false)
             ->assertSee('select the same file again to resume')
-            ->assertSee('Create a series')
-            ->assertSee('name="season_count"', false)
             ->assertSee('Library Studio')
             ->assertDontSee('Friends Episodes')
             ->assertDontSee('Add Movies');
+    }
+
+    public function test_library_studio_links_to_separate_movie_and_series_pages(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.library.index'))
+            ->assertOk()
+            ->assertSee(route('admin.library.movies.create'), false)
+            ->assertSee(route('admin.library.series.create'), false)
+            ->assertSee('Add a movie')
+            ->assertSee('Create a series')
+            ->assertDontSee('name="movie"', false)
+            ->assertDontSee('name="season_count"', false);
     }
 
     public function test_administrators_can_upload_a_movie_from_the_browser_form(): void
@@ -187,7 +200,7 @@ class MovieUploadTest extends TestCase
                 'description' => 'A computer hacker learns the world is not what it seems.',
                 'movie' => UploadedFile::fake()->create('The.Matrix.1999.mp4', 1, 'video/mp4'),
             ])
-            ->assertRedirect(route('admin.library.index'))
+            ->assertRedirect(route('admin.library.movies.create'))
             ->assertSessionHas('status', 'Movie uploaded successfully.');
 
         $movie = Movie::query()->sole();
@@ -203,11 +216,11 @@ class MovieUploadTest extends TestCase
         $admin = User::factory()->create(['is_admin' => true]);
 
         $this->actingAs($admin)
-            ->from(route('admin.library.index'))
+            ->from(route('admin.library.movies.create'))
             ->post(route('admin.library.movies.store'), [
                 'movie' => UploadedFile::fake()->create('The.Matrix.1999.mp4', 1, 'video/mp4'),
             ])
-            ->assertRedirect(route('admin.library.index'))
+            ->assertRedirect(route('admin.library.movies.create'))
             ->assertSessionHasErrors(['title', 'description']);
 
         Storage::disk('local')->assertEmpty();
@@ -252,7 +265,7 @@ class MovieUploadTest extends TestCase
         self::assertTrue(WebpImageValidator::isValidContents($poster));
 
         $this->actingAs($admin)
-            ->get(route('admin.library.index'))
+            ->get(route('admin.library.movies.create'))
             ->assertOk()
             ->assertSee($movie->title)
             ->assertSee($movie->description);

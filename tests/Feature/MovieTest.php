@@ -172,6 +172,7 @@ class MovieTest extends TestCase
             ->assertHeader('Accept-Ranges', 'bytes')
             ->assertHeader('Content-Range', 'bytes 2-5/10')
             ->assertHeader('Content-Length', '4')
+            ->assertHeader('X-LiteSpeed-Location', Storage::disk('local')->path($path))
             ->assertStreamedContent('2345');
     }
 
@@ -186,7 +187,8 @@ class MovieTest extends TestCase
             ->get(route('movies.stream', $movie))
             ->assertOk()
             ->assertHeader('Accept-Ranges', 'bytes')
-            ->assertHeader('Content-Length', '10');
+            ->assertHeader('Content-Length', '10')
+            ->assertHeader('X-LiteSpeed-Location', Storage::disk('local')->path($path));
     }
 
     public function test_the_movie_player_uses_the_private_premium_controls(): void
