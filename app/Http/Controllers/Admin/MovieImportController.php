@@ -21,9 +21,8 @@ class MovieImportController extends Controller
         $query = trim($request->validate(['title' => ['required', 'string', 'min:3', 'max:100']])['title']);
         $results = [];
         $error = null;
-        $normalizedQuery = $identity->normalize($query);
         $localMovies = Movie::query()->where('is_available', true)->get()
-            ->filter(fn (Movie $movie): bool => $normalizedQuery !== '' && $identity->normalize($movie->title) === $normalizedQuery);
+            ->filter(fn (Movie $movie): bool => $identity->matchesSearch($movie->title, $query));
 
         try {
             $response = $browser->run('search', $query);
@@ -64,7 +63,7 @@ class MovieImportController extends Controller
         $poster = $candidate['poster'] ?? null;
         $host = parse_url($url ?: '', PHP_URL_HOST);
         $allowed = ($site === 'FaselHD' && preg_match('/^web\d+x\.faselhdx\.life$/', $host ?: '') && str_contains(parse_url($url, PHP_URL_PATH) ?: '', '/movies/'))
-            || ($site === 'EgyDead' && $host === 'tv10.egydead.live');
+            || ($site === 'EgyDead' && $host === 'tv10.egydead.live' && preg_match('/^\/(?:مشاهدة-)?فيلم[-\/]/u', urldecode(parse_url($url, PHP_URL_PATH) ?: '')));
 
         if (! $allowed || ! str_starts_with($url, 'https://') || $title === '' || mb_strlen($title) > 255) {
             return back()->withErrors(['candidate' => 'This movie source is invalid. Search again.']);

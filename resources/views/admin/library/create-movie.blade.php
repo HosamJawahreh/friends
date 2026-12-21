@@ -39,7 +39,7 @@
                     <p class="movie-source-readiness" role="status">The local browser will run headlessly. You can configure a remote Chromium connection with MOVIE_SOURCE_CDP_URL.</p>
                 @endif
                 <form method="GET" action="{{ route('admin.library.movies.source-search') }}" class="movie-source-form">
-                    <label for="source-movie-title">Movie title or year</label>
+                    <label for="source-movie-title">Movie title</label>
                     <div class="movie-source-search-control">
                         <span class="movie-source-search-icon" aria-hidden="true">
                             <svg viewBox="0 0 24 24" fill="none">
@@ -47,7 +47,7 @@
                                 <path d="m16 16 4.2 4.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
                             </svg>
                         </span>
-                        <input id="source-movie-title" name="title" maxlength="100" minlength="3" required autocomplete="off" placeholder="e.g. The Matrix 1999">
+                        <input id="source-movie-title" name="title" maxlength="100" minlength="3" required autocomplete="off" placeholder="e.g. The Equalizer">
                         <button class="movie-source-submit" type="submit">
                             <span>Find movie</span>
                             <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">

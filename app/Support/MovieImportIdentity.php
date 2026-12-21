@@ -16,6 +16,14 @@ class MovieImportIdentity
         return trim(preg_replace('/[^\p{L}\p{N}]+/u', ' ', $title));
     }
 
+    public function matchesSearch(string $title, string $query): bool
+    {
+        $movie = $this->normalize($title);
+        $search = $this->normalize($query);
+
+        return $search !== '' && ($movie === $search || str_starts_with($movie, $search.' '));
+    }
+
     public function exists(string $title): bool
     {
         if ($this->existsInMovies($title)) {

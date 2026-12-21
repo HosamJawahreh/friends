@@ -55,7 +55,10 @@ function allowed(url, site) {
   try {
     const parsed = new URL(url);
     const hostAllowed = site.name === 'FaselHD' ? /^web\d+x\.faselhdx\.life$/.test(parsed.hostname) : parsed.hostname === 'tv10.egydead.live';
-    return hostAllowed && parsed.pathname.startsWith(site.path) && parsed.pathname !== '/' && parsed.protocol === 'https:';
+    const isMovie = site.name === 'FaselHD'
+      ? parsed.pathname.startsWith('/movies/')
+      : /^\/(?:مشاهدة-)?فيلم[-/]/u.test(decodeURIComponent(parsed.pathname));
+    return hostAllowed && isMovie && parsed.protocol === 'https:';
   } catch { return false; }
 }
 
@@ -72,7 +75,7 @@ async function searchSite(site) {
     })));
     const terms = wanted.split(' ').filter(Boolean);
     const matches = entries.filter(item => allowed(item.url, site) && terms.every(term => normalize(item.title).includes(term)));
-    return matches.slice(0, 5).map(item => ({ ...item, site: site.name }));
+    return matches.slice(0, 30).map(item => ({ ...item, site: site.name }));
   } finally { await page.close(); }
 }
 
@@ -181,10 +184,14 @@ try {
     if (!wanted) throw new Error('Movie title is required.');
     const results = [];
     const errors = [];
+    const seen = new Set();
     for (const site of sites.filter(item => !process.argv[4] || item.name === process.argv[4])) {
       try {
         const matches = await searchSite(site);
-        if (matches.length) { results.push(...matches); break; }
+        for (const match of matches) {
+          const key = match.title.toLowerCase().replace(/[^\p{Script=Latin}\p{N}]+/gu, ' ').trim() || normalize(match.title);
+          if (!seen.has(key)) { results.push(match); seen.add(key); }
+        }
       } catch (error) { errors.push(`${site.name}: ${error.message}`); }
     }
     console.log(JSON.stringify({ results, errors }));

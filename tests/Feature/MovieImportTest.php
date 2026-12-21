@@ -40,6 +40,28 @@ class MovieImportTest extends TestCase
             ->assertDontSee('No matching movie was found');
     }
 
+    public function test_title_search_lists_existing_movie_parts_without_a_year(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        foreach (['The Equalizer', 'The Equalizer 2', 'The Equalizer 3', 'The Equalizers'] as $title) {
+            Movie::query()->create([
+                'title' => $title, 'description' => '', 'filename' => $title.'.mp4',
+                'disk_path' => 'movies/'.$title.'.mp4', 'poster_path' => null,
+                'file_size_bytes' => 1000, 'is_available' => true,
+            ]);
+        }
+        $browser = Mockery::mock(MovieSourceBrowser::class);
+        $browser->shouldReceive('run')->once()->with('search', 'The Equalizer')->andReturn(['results' => [], 'errors' => []]);
+        $this->app->instance(MovieSourceBrowser::class, $browser);
+
+        $this->actingAs($admin)
+            ->get(route('admin.library.movies.source-search', ['title' => 'The Equalizer']))
+            ->assertOk()
+            ->assertSee('The Equalizer 2')
+            ->assertSee('The Equalizer 3')
+            ->assertDontSee('The Equalizers');
+    }
+
     public function test_only_admins_can_search_and_queue_movie_imports(): void
     {
         $member = User::factory()->create(['is_admin' => false]);
