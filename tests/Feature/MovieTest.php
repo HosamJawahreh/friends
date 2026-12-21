@@ -266,6 +266,25 @@ class MovieTest extends TestCase
             ->assertRedirect(asset('images/backgrounds/cinematic-movie-placeholder.webp'));
     }
 
+    public function test_library_poster_serves_the_uploaded_movie_sidecar(): void
+    {
+        Storage::fake('local');
+        $sidecarPath = 'movies/A.Family.Favorite.poster.webp';
+        Storage::disk('local')->put(
+            $sidecarPath,
+            base64_decode('UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEAAUAmJaQAA3AA/v89WAAAAA==', true),
+        );
+        $movie = $this->createMovie('A Family Favorite', 'A.Family.Favorite.mp4');
+        $movie->update(['poster_path' => $sidecarPath]);
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('movies.library-poster', $movie))
+            ->assertOk()
+            ->assertHeader('Content-Type', 'image/webp')
+            ->assertHeader('Cache-Control', 'no-store, private')
+            ->assertHeader('X-Content-Type-Options', 'nosniff');
+    }
+
     public function test_movie_poster_requires_an_authenticated_session(): void
     {
         $movie = $this->createMovie('A Family Favorite', 'A.Family.Favorite.mp4');

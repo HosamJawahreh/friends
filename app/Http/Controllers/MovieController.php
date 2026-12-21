@@ -114,6 +114,33 @@ class MovieController extends Controller
         return redirect(asset('images/backgrounds/cinematic-movie-placeholder.webp'));
     }
 
+    public function libraryPoster(Movie $movie, PrivateMediaLibrary $mediaLibrary): BinaryFileResponse|RedirectResponse
+    {
+        abort_unless($movie->is_available, 404);
+
+        $candidatePaths = [];
+
+        if (is_string($movie->poster_path) && strtolower(pathinfo($movie->poster_path, PATHINFO_EXTENSION)) === 'webp') {
+            $candidatePaths[] = $movie->poster_path;
+        }
+
+        $videoPath = pathinfo($movie->disk_path);
+        $candidatePaths[] = $videoPath['dirname'].'/'.$videoPath['filename'].'.poster.webp';
+
+        foreach (array_unique($candidatePaths) as $candidatePath) {
+            $posterPath = $mediaLibrary->path($candidatePath);
+
+            if ($posterPath !== null && is_file($posterPath) && is_readable($posterPath)) {
+                return response()->file($posterPath, [
+                    'Cache-Control' => 'private, no-store',
+                    'X-Content-Type-Options' => 'nosniff',
+                ])->setPrivate();
+            }
+        }
+
+        return redirect(asset('images/backgrounds/cinematic-movie-placeholder.webp'));
+    }
+
     public function stream(Request $request, Movie $movie, PrivateMediaLibrary $mediaLibrary): BinaryFileResponse|StreamedResponse
     {
         abort_unless($movie->is_available, 404);

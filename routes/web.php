@@ -30,6 +30,7 @@ Route::middleware('auth')->group(function (): void {
     Route::get('/movies', [MovieController::class, 'index'])->name('movies.index');
     Route::get('/movies/{movie}', [MovieController::class, 'show'])->name('movies.show');
     Route::get('/movies/{movie}/poster', [MovieController::class, 'poster'])->name('movies.poster');
+    Route::get('/movies/{movie}/library-poster', [MovieController::class, 'libraryPoster'])->name('movies.library-poster');
     Route::get('/movies/{movie}/stream', [MovieController::class, 'stream'])->name('movies.stream');
     Route::post('/movies/{movie}/progress', [MovieProgressController::class, 'store'])->name('movies.progress');
     Route::get('/series/{series}', [SeriesController::class, 'show'])->name('series.show');
