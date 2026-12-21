@@ -41,10 +41,27 @@ class MovieSourceBrowser
         }
 
         $chrome = (string) config('movie_imports.chrome');
-        if (! config('movie_imports.cdp_url')) {
+        $cdpUrl = (string) config('movie_imports.cdp_url');
+        if ($cdpUrl === '') {
             $chrome = $chrome !== '' ? $chrome : ($this->executableFinder->find('google-chrome') ?: $this->executableFinder->find('chromium') ?: $this->executableFinder->find('chromium-browser') ?: '');
             if ($chrome === '' || ! is_executable($chrome)) {
                 throw new RuntimeException('Chrome is unavailable to PHP. Install Chrome or set MOVIE_SOURCE_CHROME to its full executable path.');
+            }
+        }
+
+        $configuredLibraryPath = (string) config('movie_imports.ld_library_path');
+        $inheritedLibraryPath = getenv('LD_LIBRARY_PATH');
+        $inheritedLibraryPath = is_string($inheritedLibraryPath) ? $inheritedLibraryPath : '';
+
+        $processEnvironment = [
+            'MOVIE_SOURCE_CDP_URL' => $cdpUrl,
+            'MOVIE_SOURCE_CHROME' => $chrome,
+        ];
+
+        if ($configuredLibraryPath !== '') {
+            $processEnvironment['LD_LIBRARY_PATH'] = $configuredLibraryPath;
+            if ($inheritedLibraryPath !== '') {
+                $processEnvironment['LD_LIBRARY_PATH'] .= PATH_SEPARATOR.$inheritedLibraryPath;
             }
         }
 
@@ -54,17 +71,22 @@ class MovieSourceBrowser
             $command[] = $site;
         }
 
+        $sensitiveValues = array_merge(
+            [$node, $script, $chrome, $cdpUrl],
+            array_filter(explode(PATH_SEPARATOR, $configuredLibraryPath)),
+            array_filter(explode(PATH_SEPARATOR, $inheritedLibraryPath)),
+        );
+
         try {
-            $result = Process::env([
-                'MOVIE_SOURCE_CDP_URL' => (string) config('movie_imports.cdp_url'),
-                'MOVIE_SOURCE_CHROME' => $chrome,
-            ])->timeout(120)->run($command);
+            $result = Process::env($processEnvironment)->timeout(120)->run($command);
         } catch (Throwable $exception) {
-            throw new RuntimeException('Movie browser could not start: '.$exception->getMessage(), previous: $exception);
+            $detail = $this->redactSensitiveValues($exception->getMessage(), $sensitiveValues);
+            throw new RuntimeException('Movie browser could not start: '.$detail, previous: $exception);
         }
 
         if ($result->failed()) {
             $detail = trim($result->errorOutput()) ?: trim($result->output());
+            $detail = $this->redactSensitiveValues($detail, $sensitiveValues);
             throw new RuntimeException('Movie browser exited with code '.$result->exitCode().': '.($detail ?: 'No diagnostic output. Check server process restrictions.'));
         }
 
@@ -75,5 +97,19 @@ class MovieSourceBrowser
         }
 
         return $data;
+    }
+
+    /**
+     * @param  array<int, string>  $sensitiveValues
+     */
+    private function redactSensitiveValues(string $message, array $sensitiveValues): string
+    {
+        foreach ($sensitiveValues as $sensitiveValue) {
+            if ($sensitiveValue !== '' && (str_starts_with($sensitiveValue, DIRECTORY_SEPARATOR) || str_contains($sensitiveValue, '://'))) {
+                $message = str_replace($sensitiveValue, '[redacted]', $message);
+            }
+        }
+
+        return $message;
     }
 }
