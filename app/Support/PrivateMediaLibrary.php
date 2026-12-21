@@ -149,6 +149,8 @@ class PrivateMediaLibrary
             'Content-Type' => 'video/mp4',
             'X-Accel-Buffering' => 'no',
             'X-Content-Type-Options' => 'nosniff',
+            'X-LiteSpeed-Location' => $path,
+            'X-Sendfile' => $path,
         ]);
         $response->setPrivate();
         $response->setMaxAge(0);
