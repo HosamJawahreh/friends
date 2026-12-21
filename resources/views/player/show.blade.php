@@ -140,9 +140,9 @@
                 </div>
             </div>
             @if ($series->slug === 'friends')
-                @include('catalog.partials.season-grid')
+                @include('catalog.partials.season-grid', ['seasonCounts' => $seasonCounts, 'activeSeason' => $episode->season_number])
             @else
-                @include('series.partials.season-grid', ['series' => $series, 'seasonCounts' => $seasonCounts])
+                @include('series.partials.season-grid', ['series' => $series, 'seasonCounts' => $seasonCounts, 'activeSeason' => $episode->season_number])
             @endif
         </section>
     </div>

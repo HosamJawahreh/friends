@@ -171,6 +171,8 @@ class CatalogTest extends TestCase
             ->assertSee('images/seasons/season-05.jpg')
             ->assertSee('Switch seasons')
             ->assertSee('class="season-grid"', false)
+            ->assertSee('class="season-card is-active"', false)
+            ->assertSee('aria-current="page"', false)
             ->assertDontSee('images/hero/friends-fountain.webp')
             ->assertSee('This season is waiting for its episodes.');
 
@@ -179,6 +181,37 @@ class CatalogTest extends TestCase
         }
 
         $this->get('/seasons/11')->assertNotFound();
+    }
+
+    public function test_season_episode_cards_show_watch_state_and_progress(): void
+    {
+        $user = User::factory()->create();
+        $watchedEpisode = $this->createEpisode('Watched episode', 1, 1);
+        $inProgressEpisode = $this->createEpisode('In progress episode', 1, 2);
+        $newEpisode = $this->createEpisode('New episode', 1, 3);
+
+        $user->watchProgress()->create([
+            'episode_id' => $watchedEpisode->id,
+            'position_seconds' => 100,
+            'duration_seconds' => 100,
+            'completed_at' => now(),
+        ]);
+        $user->watchProgress()->create([
+            'episode_id' => $inProgressEpisode->id,
+            'position_seconds' => 35,
+            'duration_seconds' => 100,
+        ]);
+
+        $response = $this->actingAs($user)->get(route('seasons.show', 1))->assertOk();
+
+        $response->assertSee('aria-label="Season 1, Episode 1: Watched episode (Watched)"', false)
+            ->assertSee('class="season-episode-card is-watched"', false)
+            ->assertSee('class="progress-track is-complete"', false)
+            ->assertSee('aria-label="Season 1, Episode 2: In progress episode (In progress)"', false)
+            ->assertSee('class="season-episode-card is-in-progress"', false)
+            ->assertSee('style="width: 35%"', false)
+            ->assertSee('aria-label="Season 1, Episode 3: New episode"', false)
+            ->assertSee('Episode status legend', false);
     }
 
     public function test_friends_season_pages_do_not_mix_episodes_from_other_series(): void

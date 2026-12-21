@@ -17,10 +17,10 @@
         </section>
 
         <section class="content-section season-episodes">
-            <div class="section-heading library-heading">
+            <div class="section-heading library-heading season-listing-heading">
                 <div>
                     <div class="eyebrow">YOUR PRIVATE SERIES LIBRARY</div>
-                    <h2>{{ $series->title }} · Season {{ $seasonLabel }}</h2>
+                    <h2><span>{{ $series->title }} · Season</span> <em>{{ $seasonLabel }}</em> Episodes <span class="season-title-dots" aria-hidden="true"><i></i><i></i><i></i></span></h2>
                 </div>
                 <form class="search-form" method="GET" action="{{ route('series.seasons.show', ['series' => $series, 'season' => $season]) }}" role="search">
                     <label class="sr-only" for="series-season-search">Search Season {{ $season }} episodes</label>
@@ -54,7 +54,7 @@
                     <h2 id="series-season-navigation-heading">Switch seasons</h2>
                 </div>
             </div>
-            @include('series.partials.season-grid', ['series' => $series, 'seasonCounts' => $seasonCounts])
+            @include('series.partials.season-grid', ['series' => $series, 'seasonCounts' => $seasonCounts, 'activeSeason' => $season])
         </section>
     </div>
 @endsection
