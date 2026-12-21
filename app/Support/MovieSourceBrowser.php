@@ -305,10 +305,19 @@ JS;
      *     chrome_executable_accessible: bool|null,
      *     configured_library_directory_accessible: bool|null,
      *     navigation_succeeded: bool,
+     *     node_rlimit_as: array{soft: string, hard: string}|null,
+     *     chrome_pid: int|null,
+     *     chrome_exit_code: int|null,
+     *     chrome_exit_signal: string|null,
+     *     chrome_rlimit_as: array{soft: string, hard: string}|null,
+     *     rlimit_as_matches: bool|null,
+     *     cdp_port_ever_available: bool,
      *     launch_exception: array{name: string|null, message: string, stack: string}|null,
      *     spawn_exception: array{name: string|null, message: string, stack: string}|null,
      *     browser_logs: array<int, array<string, string>>,
      *     stderr: string,
+     *     stderr_truncated: bool,
+     *     direct_test: array<string, mixed>|null,
      *     node_stderr: string,
      *     node_exit_code: int|null,
      *     process_error: string|null
@@ -373,10 +382,19 @@ JS;
             'chrome_executable_accessible' => null,
             'configured_library_directory_accessible' => null,
             'navigation_succeeded' => false,
+            'node_rlimit_as' => null,
+            'chrome_pid' => null,
+            'chrome_exit_code' => null,
+            'chrome_exit_signal' => null,
+            'chrome_rlimit_as' => null,
+            'rlimit_as_matches' => null,
+            'cdp_port_ever_available' => false,
             'launch_exception' => null,
             'spawn_exception' => null,
             'browser_logs' => [],
             'stderr' => '',
+            'stderr_truncated' => false,
+            'direct_test' => null,
             'node_stderr' => '',
             'node_exit_code' => $exitCode,
             'process_error' => $processError,
@@ -426,7 +444,7 @@ JS;
     {
         $message = $this->redactSensitiveValues($message, $sensitiveValues);
 
-        return preg_replace('~(?<![\w:])/(?:[^/\s"\'<>]+/)*[^/\s"\'<>]*~', '[filesystem path]', $message) ?? $message;
+        return preg_replace('~(?<![\w:<])/(?:[^/\s"\'<>]+/)*[^/\s"\'<>]*~', '[filesystem path]', $message) ?? $message;
     }
 
     private function formatDiagnosticException(Throwable $exception): string

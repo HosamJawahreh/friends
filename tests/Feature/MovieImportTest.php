@@ -141,6 +141,13 @@ class MovieImportTest extends TestCase
                     'chrome_executable_accessible' => true,
                     'configured_library_directory_accessible' => true,
                     'navigation_succeeded' => false,
+                    'node_rlimit_as' => ['soft' => '2146435072', 'hard' => '2146435072'],
+                    'chrome_pid' => 1357,
+                    'chrome_exit_code' => 1,
+                    'chrome_exit_signal' => null,
+                    'chrome_rlimit_as' => ['soft' => '2146435072', 'hard' => '2146435072'],
+                    'rlimit_as_matches' => true,
+                    'cdp_port_ever_available' => false,
                     'launch_exception' => [
                         'name' => 'Error',
                         'message' => 'CDP connection failed for '.$chromePath,
@@ -151,6 +158,20 @@ class MovieImportTest extends TestCase
                         ['type' => 'warning', 'message' => 'Chromium log mentions '.$libraryPath],
                     ],
                     'stderr' => 'Chromium stderr mentions '.$chromePath,
+                    'stderr_truncated' => false,
+                    'direct_test' => [
+                        'pid' => 2468,
+                        'exit_code' => 0,
+                        'exit_signal' => null,
+                        'spawn_error' => null,
+                        'stdout' => '<html><body></body></html>',
+                        'stdout_truncated' => false,
+                        'stderr' => 'dump-dom stderr mentions '.$libraryPath,
+                        'stderr_truncated' => false,
+                        'rlimit_as' => ['soft' => '2146435072', 'hard' => '2146435072'],
+                        'cdp_port_ever_available' => false,
+                        'timed_out' => false,
+                    ],
                 ], JSON_THROW_ON_ERROR), exitCode: 1);
             }
 
@@ -184,6 +205,14 @@ class MovieImportTest extends TestCase
                 ->assertJsonPath('chromium.launch_exception.stack', 'Error: CDP connection failed at [redacted]:1:1')
                 ->assertJsonPath('chromium.browser_logs.0.type', 'warning')
                 ->assertJsonPath('chromium.stderr', 'Chromium stderr mentions [redacted]')
+                ->assertJsonPath('chromium.chrome_pid', 1357)
+                ->assertJsonPath('chromium.chrome_exit_code', 1)
+                ->assertJsonPath('chromium.chrome_exit_signal', null)
+                ->assertJsonPath('chromium.cdp_port_ever_available', false)
+                ->assertJsonPath('chromium.rlimit_as_matches', true)
+                ->assertJsonPath('chromium.direct_test.exit_code', 0)
+                ->assertJsonPath('chromium.direct_test.stdout', '<html><body></body></html>')
+                ->assertJsonPath('chromium.direct_test.stderr', 'dump-dom stderr mentions [redacted]')
                 ->assertJsonPath('chromium.node_exit_code', 1);
 
             Process::assertRan(fn ($process): bool => $process->command[0] === $nodePath

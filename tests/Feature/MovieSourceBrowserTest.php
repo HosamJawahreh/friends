@@ -148,6 +148,10 @@ class MovieSourceBrowserTest extends TestCase
         $this->assertIsArray($diagnostic['launch_exception']);
         $this->assertStringContainsString('connect ECONNREFUSED', $diagnostic['launch_exception']['message']);
         $this->assertStringContainsString('ENOENT', $diagnostic['spawn_exception']['message']);
+        $this->assertStringContainsString('ENOENT', $diagnostic['direct_test']['spawn_error']['message']);
+        $this->assertNotNull($diagnostic['chrome_exit_code']);
+        $this->assertFalse($diagnostic['cdp_port_ever_available']);
+        $this->assertIsArray($diagnostic['node_rlimit_as']);
         $this->assertStringNotContainsString($chromePath, $diagnosticJson);
         $this->assertStringNotContainsString('No diagnostic output', $diagnosticJson);
     }
