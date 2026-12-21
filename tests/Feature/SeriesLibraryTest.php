@@ -22,7 +22,7 @@ class SeriesLibraryTest extends TestCase
             ->assertRedirect(route('login'));
     }
 
-    public function test_friends_tv_filters_the_mixed_library_by_media_type(): void
+    public function test_friends_library_filters_the_mixed_library_by_media_type(): void
     {
         $series = Series::factory()->create([
             'title' => 'The Sample Show',
@@ -39,19 +39,19 @@ class SeriesLibraryTest extends TestCase
         $user = User::factory()->create();
 
         $this->actingAs($user)
-            ->get(route('movies.index', ['type' => 'all']))
+            ->get(route('friends-library.index', ['type' => 'all']))
             ->assertOk()
             ->assertSee($series->title)
             ->assertSee($movie->title)
             ->assertSee(route('series.show', $series), false)
             ->assertSee(route('movies.show', $movie), false);
 
-        $this->get(route('movies.index', ['type' => 'movies']))
+        $this->get(route('friends-library.index', ['type' => 'movies']))
             ->assertOk()
             ->assertSee($movie->title)
             ->assertDontSee($series->title);
 
-        $this->get(route('movies.index', ['type' => 'series']))
+        $this->get(route('friends-library.index', ['type' => 'series']))
             ->assertOk()
             ->assertSee($series->title)
             ->assertDontSee($movie->title);
@@ -124,13 +124,13 @@ class SeriesLibraryTest extends TestCase
         ]);
 
         $this->actingAs($firstUser)
-            ->get(route('movies.index', ['type' => 'series']))
+            ->get(route('friends-library.index', ['type' => 'series']))
             ->assertOk()
             ->assertSee(route('episodes.show', $episode), false)
             ->assertSee('aria-label="Resume The Sample Show"', false);
 
         $this->actingAs($secondUser)
-            ->get(route('movies.index', ['type' => 'series']))
+            ->get(route('friends-library.index', ['type' => 'series']))
             ->assertOk()
             ->assertSee(route('series.show', $series), false)
             ->assertDontSee(route('episodes.show', $episode), false);
@@ -191,7 +191,7 @@ class SeriesLibraryTest extends TestCase
     public function test_library_filters_reject_unrecognized_media_types(): void
     {
         $this->actingAs(User::factory()->create())
-            ->get(route('movies.index', ['type' => "series' OR 1=1--"]))
+            ->get(route('friends-library.index', ['type' => "series' OR 1=1--"]))
             ->assertSessionHasErrors('type');
     }
 }

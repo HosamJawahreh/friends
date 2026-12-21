@@ -4,12 +4,12 @@
 
 @section('content')
     <div class="page-shell upload-page library-studio-page">
-        <a class="back-link" href="{{ route('movies.index') }}"><span aria-hidden="true">←</span> Friends TV library</a>
+        <a class="back-link" href="{{ route('friends-library.index') }}"><span aria-hidden="true">←</span> Friends Library</a>
 
         <section class="library-studio-heading">
             <div class="eyebrow"><span class="eyebrow-dot"></span> PRIVATE LIBRARY · ADMIN STUDIO</div>
             <h1>Make room for <em>movie night.</em></h1>
-            <p>Add films with their details, set the season count for each series, and file every episode by season and episode number. Everything appears in Friends TV automatically.</p>
+            <p>Add films with their details, set the season count for each series, and file every episode by season and episode number. Everything appears in Friends Library automatically.</p>
         </section>
 
         @if (session('status'))

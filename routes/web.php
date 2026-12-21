@@ -27,7 +27,8 @@ Route::middleware('auth')->group(function (): void {
     Route::get('/seasons/{season}', [CatalogController::class, 'season'])
         ->where('season', '([1-9]|10)')
         ->name('seasons.show');
-    Route::get('/movies', [MovieController::class, 'index'])->name('movies.index');
+    Route::get('/friends-library', [MovieController::class, 'index'])->name('friends-library.index');
+    Route::redirect('/movies', '/friends-library');
     Route::get('/movies/{movie}', [MovieController::class, 'show'])->name('movies.show');
     Route::get('/movies/{movie}/poster', [MovieController::class, 'poster'])->name('movies.poster');
     Route::get('/movies/{movie}/stream', [MovieController::class, 'stream'])->name('movies.stream');

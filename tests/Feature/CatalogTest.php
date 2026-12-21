@@ -13,13 +13,13 @@ class CatalogTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_the_header_uses_friends_tv_without_season_or_continue_links(): void
+    public function test_the_header_uses_friends_library_without_season_or_continue_links(): void
     {
         $this->actingAs(User::factory()->create())
             ->get(route('home'))
             ->assertOk()
-            ->assertSee('href="'.route('movies.index').'"', false)
-            ->assertSee('>Friends TV</a>', false)
+            ->assertSee('href="'.route('friends-library.index').'"', false)
+            ->assertSee('>Friends Library</a>', false)
             ->assertDontSee('>Seasons</a>', false)
             ->assertDontSee('href="'.route('home').'#continue"', false);
     }

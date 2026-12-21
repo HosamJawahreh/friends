@@ -15,8 +15,20 @@ class MovieTest extends TestCase
 
     public function test_the_movie_catalog_requires_authentication(): void
     {
-        $this->get(route('movies.index'))
+        $this->get(route('friends-library.index'))
             ->assertRedirect(route('login'));
+    }
+
+    public function test_the_friends_library_uses_its_new_url_and_heading(): void
+    {
+        $this->actingAs(User::factory()->create())
+            ->get('/friends-library')
+            ->assertOk()
+            ->assertSee('<h1>Friends <em>Library</em></h1>', false)
+            ->assertSee('A little place for the movies and series we love.')
+            ->assertSee('href="'.url('/friends-library').'"', false);
+
+        $this->get('/movies')->assertRedirect(route('friends-library.index'));
     }
 
     public function test_authenticated_users_can_search_only_available_movies(): void
@@ -34,7 +46,7 @@ class MovieTest extends TestCase
         );
 
         $this->actingAs($user)
-            ->get(route('movies.index', ['q' => 'Adventure']))
+            ->get(route('friends-library.index', ['q' => 'Adventure']))
             ->assertOk()
             ->assertSee($matchingMovie->title)
             ->assertSee($descriptionMatch->title)
@@ -54,7 +66,7 @@ class MovieTest extends TestCase
         $user = User::factory()->create();
 
         $this->actingAs($user)
-            ->get(route('movies.index'))
+            ->get(route('friends-library.index'))
             ->assertOk()
             ->assertDontSee($movie->description);
 
@@ -75,7 +87,7 @@ class MovieTest extends TestCase
         $user = User::factory()->create();
 
         $this->actingAs($user)
-            ->get(route('movies.index'))
+            ->get(route('friends-library.index'))
             ->assertOk()
             ->assertDontSee('<script>', false);
 

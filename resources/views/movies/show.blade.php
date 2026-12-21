@@ -9,7 +9,7 @@
          data-next-url=""
          data-autoplay="0"
          data-media-kind="movie">
-        <a class="back-link" href="{{ route('movies.index', ['type' => 'movies']) }}"><span aria-hidden="true">←</span> All movies</a>
+        <a class="back-link" href="{{ route('friends-library.index', ['type' => 'movies']) }}"><span aria-hidden="true">←</span> All movies</a>
 
         <div class="player-layout">
             <section class="watch-column">

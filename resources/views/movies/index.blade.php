@@ -1,14 +1,14 @@
 @extends('layouts.app')
 
-@section('title', 'Friends TV')
+@section('title', 'Friends Library')
 
 @section('content')
     <div class="page-shell movies-page">
         <section class="movies-heading">
             <div>
                 <div class="eyebrow"><span class="eyebrow-dot"></span> YOUR PRIVATE ENTERTAINMENT LIBRARY</div>
-                <h1>Friends <em>TV.</em></h1>
-                <p>Movies for movie night and series for every episode night.</p>
+                <h1>Friends <em>Library</em></h1>
+                <p><em>A little place for the movies and series we love.</em></p>
             </div>
             @can('manage-users')
                 <a class="button button-primary" href="{{ route('admin.library.index') }}">Manage library <span aria-hidden="true">↑</span></a>
@@ -21,20 +21,20 @@
                     <div class="eyebrow">PICK SOMETHING TO WATCH</div>
                     <h2 id="movie-library-heading">{{ $type === 'movies' ? 'Movies' : ($type === 'series' ? 'Series' : 'Your library') }}</h2>
                 </div>
-                <form class="search-form" method="GET" action="{{ route('movies.index') }}" role="search">
+                <form class="search-form" method="GET" action="{{ route('friends-library.index') }}" role="search">
                     <input type="hidden" name="type" value="{{ $type }}">
                     <label class="sr-only" for="movie-search">Search your library</label>
                     <span aria-hidden="true">⌕</span>
                     <input id="movie-search" name="q" value="{{ $search }}" placeholder="Search movies and series..." autocomplete="off">
                     @if ($search !== '')
-                        <a class="clear-search" href="{{ route('movies.index', ['type' => $type]) }}" aria-label="Clear search">×</a>
+                        <a class="clear-search" href="{{ route('friends-library.index', ['type' => $type]) }}" aria-label="Clear search">×</a>
                     @endif
                 </form>
             </div>
 
             <nav class="library-filter-tabs" aria-label="Filter library">
                 @foreach (['all' => 'All', 'movies' => 'Movies', 'series' => 'Series'] as $filter => $label)
-                    <a href="{{ route('movies.index', ['type' => $filter, 'q' => $search ?: null]) }}"
+                    <a href="{{ route('friends-library.index', ['type' => $filter, 'q' => $search ?: null]) }}"
                        class="{{ $type === $filter ? 'is-active' : '' }}"
                        @if ($type === $filter) aria-current="page" @endif>
                         {{ $label }}
