@@ -46,10 +46,11 @@ class LibraryController extends Controller
                 ->withQueryString(),
             'search' => $search,
             'imports' => MovieImport::query()->latest()->limit(10)->get(),
-            'importToolsReady' => $finder->find('node') !== null
+            'importToolsReady' => ($finder->find((string) config('movie_imports.node')) !== null || is_executable((string) config('movie_imports.node')))
                 && $finder->find('ffmpeg') !== null
                 && $finder->find('ffprobe') !== null
-                && (config('movie_imports.cdp_url') || is_executable((string) config('movie_imports.chrome'))),
+                && is_file(base_path('node_modules/playwright-core/package.json'))
+                && (config('movie_imports.cdp_url') || is_executable((string) config('movie_imports.chrome')) || $finder->find('google-chrome') || $finder->find('chromium') || $finder->find('chromium-browser')),
             'importBrowserHeaded' => (bool) (config('movie_imports.cdp_url') || getenv('DISPLAY')),
         ]);
     }

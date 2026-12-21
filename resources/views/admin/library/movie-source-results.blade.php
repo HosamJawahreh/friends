@@ -11,7 +11,7 @@
             <p>Results for “{{ $query }}”. Confirm the poster and title before importing.</p>
         </section>
         @if ($error)<div class="library-studio-status" role="alert">{{ $error }}</div>@endif
-        @if ($results === [])<p>No matching movie was found on the available sources.</p>@endif
+        @if ($results === [] && ! $error)<p>No matching movie was found on the available sources.</p>@endif
         <div class="library-studio-column library-studio-single-column">
             @foreach ($results as $result)
                 <section class="admin-panel library-managed-row">

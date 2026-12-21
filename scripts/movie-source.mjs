@@ -26,7 +26,10 @@ async function openBrowser() {
   const binary = process.env.MOVIE_SOURCE_CHROME || '/usr/bin/google-chrome';
   const flags = [`--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-dev-shm-usage', '--no-sandbox', '--disable-gpu'];
   if (!process.env.DISPLAY) flags.push('--headless=new');
-  chrome = spawn(binary, flags, { stdio: 'ignore' });
+  chrome = spawn(binary, flags, { stdio: ['ignore', 'ignore', 'pipe'] });
+  let chromeError = '';
+  chrome.stderr.on('data', chunk => { chromeError = (chromeError + chunk.toString()).slice(-1200); });
+  chrome.on('error', error => { chromeError = error.message; });
   for (let attempt = 0; attempt < 40; attempt++) {
     try {
       browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`, { timeout: 1500 });
@@ -36,7 +39,7 @@ async function openBrowser() {
       await new Promise(resolve => setTimeout(resolve, 500));
     }
   }
-  throw new Error('Chrome could not start. Configure MOVIE_SOURCE_CDP_URL to a local browser or install Chrome with a display.');
+  throw new Error(`Chrome could not start: ${chromeError.trim() || 'No diagnostic output. Check display and process restrictions.'}`);
 }
 
 async function pageFor(url) {
