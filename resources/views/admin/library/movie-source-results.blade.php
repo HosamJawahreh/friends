@@ -11,8 +11,18 @@
             <p>Results for “{{ $query }}”. Confirm the poster and title before importing.</p>
         </section>
         @if ($error)<div class="library-studio-status" role="alert">{{ $error }}</div>@endif
-        @if ($results === [] && ! $error)<p>No matching movie was found on the available sources.</p>@endif
+        @if ($results === [] && $localMovies->isEmpty() && ! $error)<p>No matching movie was found on the available sources.</p>@endif
         <div class="library-studio-column library-studio-single-column">
+            @foreach ($localMovies as $movie)
+                <section class="admin-panel library-managed-row">
+                    <img src="{{ route('movies.poster', $movie) }}" alt="Poster for {{ $movie->title }}" style="width:120px;max-height:180px;object-fit:cover">
+                    <div class="library-managed-copy">
+                        <strong>{{ $movie->title }}</strong>
+                        <small>Already in your library</small>
+                        <a class="text-button" href="{{ route('admin.library.movies.show', $movie) }}">View movie →</a>
+                    </div>
+                </section>
+            @endforeach
             @foreach ($results as $result)
                 <section class="admin-panel library-managed-row">
                     @if (! empty($result['poster']))<img src="{{ $result['poster'] }}" alt="Poster for {{ $result['title'] }}" style="width:120px;max-height:180px;object-fit:cover" referrerpolicy="no-referrer">@endif

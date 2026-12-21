@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Jobs\ImportMovie;
+use App\Models\Movie;
 use App\Models\MovieImport;
 use App\Support\MovieImportIdentity;
 use App\Support\MovieSourceBrowser;
@@ -20,11 +21,17 @@ class MovieImportController extends Controller
         $query = trim($request->validate(['title' => ['required', 'string', 'min:3', 'max:100']])['title']);
         $results = [];
         $error = null;
+        $normalizedQuery = $identity->normalize($query);
+        $localMovies = Movie::query()->where('is_available', true)->get()
+            ->filter(fn (Movie $movie): bool => $normalizedQuery !== '' && $identity->normalize($movie->title) === $normalizedQuery);
 
         try {
             $response = $browser->run('search', $query);
             foreach ($response['results'] ?? [] as $result) {
                 if (! is_array($result) || ! isset($result['title'], $result['url'], $result['site'])) {
+                    continue;
+                }
+                if ($localMovies->contains(fn (Movie $movie): bool => $identity->normalize($movie->title) === $identity->normalize($result['title']))) {
                     continue;
                 }
                 $result['duplicate'] = $identity->exists($result['title']);
@@ -38,7 +45,7 @@ class MovieImportController extends Controller
             $error = $exception->getMessage();
         }
 
-        return view('admin.library.movie-source-results', compact('query', 'results', 'error'));
+        return view('admin.library.movie-source-results', compact('query', 'results', 'error', 'localMovies'));
     }
 
     public function store(Request $request, MovieImportIdentity $identity): RedirectResponse

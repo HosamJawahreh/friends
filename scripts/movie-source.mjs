@@ -62,6 +62,9 @@ function allowed(url, site) {
 async function searchSite(site) {
   const page = await pageFor(`${site.origin}/?s=${encodeURIComponent(process.argv[3])}`);
   try {
+    const title = await page.title();
+    if (/just a moment|attention required|cloudflare/i.test(title)) throw new Error('The site blocked this server browser.');
+    if (site.name === 'FaselHD' && await page.locator('#postList').count() === 0) throw new Error('The site did not return a movie search page.');
     const entries = await page.locator('a[href]').evaluateAll(links => links.map(link => ({
       url: link.href,
       title: link.querySelector('img')?.alt || link.getAttribute('title') || link.innerText || '',

@@ -21,6 +21,25 @@ class MovieImportTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_existing_movie_appears_when_source_search_returns_no_results(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        Movie::query()->create([
+            'title' => 'Joker', 'description' => '', 'filename' => 'joker.mp4',
+            'disk_path' => 'movies/joker.mp4', 'poster_path' => null,
+            'file_size_bytes' => 1000, 'is_available' => true,
+        ]);
+        $browser = Mockery::mock(MovieSourceBrowser::class);
+        $browser->shouldReceive('run')->once()->with('search', 'Joker 2019')->andReturn(['results' => [], 'errors' => []]);
+        $this->app->instance(MovieSourceBrowser::class, $browser);
+
+        $this->actingAs($admin)
+            ->get(route('admin.library.movies.source-search', ['title' => 'Joker 2019']))
+            ->assertOk()
+            ->assertSee('Already in your library')
+            ->assertDontSee('No matching movie was found');
+    }
+
     public function test_only_admins_can_search_and_queue_movie_imports(): void
     {
         $member = User::factory()->create(['is_admin' => false]);
