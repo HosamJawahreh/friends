@@ -11,6 +11,8 @@ use App\Support\MovieSourceBrowser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
 use Throwable;
 
@@ -21,6 +23,7 @@ class MovieImportController extends Controller
         $query = trim($request->validate(['title' => ['required', 'string', 'min:3', 'max:100']])['title']);
         $results = [];
         $error = null;
+        $diagnosticId = null;
         $localMovies = Movie::query()->where('is_available', true)->get()
             ->filter(fn (Movie $movie): bool => $identity->matchesSearch($movie->title, $query));
 
@@ -44,7 +47,16 @@ class MovieImportController extends Controller
             $error = $exception->getMessage();
         }
 
-        return view('admin.library.movie-source-results', compact('query', 'results', 'error', 'localMovies'));
+        if ($error !== null) {
+            $diagnosticId = (string) Str::uuid();
+            Log::warning('Movie source search failed.', [
+                'diagnostic_id' => $diagnosticId,
+                'title' => $query,
+                'error' => $error,
+            ]);
+        }
+
+        return view('admin.library.movie-source-results', compact('query', 'results', 'error', 'diagnosticId', 'localMovies'));
     }
 
     public function store(Request $request, MovieImportIdentity $identity): RedirectResponse

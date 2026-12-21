@@ -12,6 +12,7 @@ use App\Support\MovieSourceBrowser;
 use App\Support\PosterArtworkGenerator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Mockery;
@@ -38,6 +39,32 @@ class MovieImportTest extends TestCase
             ->assertOk()
             ->assertSee('Already in your library')
             ->assertDontSee('No matching movie was found');
+    }
+
+    public function test_source_search_failure_is_logged_and_exposed_in_browser_diagnostics(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        $error = 'RangeError: WebAssembly.instantiate(): Out of memory at lazyllhttp';
+        $browser = Mockery::mock(MovieSourceBrowser::class);
+        $browser->shouldReceive('run')->once()->with('search', 'The Equalizer')->andThrow(new \RuntimeException($error));
+        $this->app->instance(MovieSourceBrowser::class, $browser);
+        Log::spy();
+
+        $response = $this->actingAs($admin)
+            ->get(route('admin.library.movies.source-search', ['title' => 'The Equalizer']));
+
+        $response->assertOk()
+            ->assertSee($error)
+            ->assertSee('console.error', false)
+            ->assertSee('data-diagnostic-id=', false)
+            ->assertSee('Diagnostic reference:');
+        $this->assertMatchesRegularExpression('/data-diagnostic-id="[a-f0-9-]{36}"/', $response->getContent());
+        Log::shouldHaveReceived('warning')->once()->withArgs(
+            fn (string $message, array $context): bool => $message === 'Movie source search failed.'
+                && $context['title'] === 'The Equalizer'
+                && $context['error'] === $error
+                && is_string($context['diagnostic_id']),
+        );
     }
 
     public function test_title_search_lists_existing_movie_parts_without_a_year(): void

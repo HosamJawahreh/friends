@@ -10,7 +10,18 @@
             <h1>Review <em>results.</em></h1>
             <p>Results for “{{ $query }}”. Confirm the poster and title before importing.</p>
         </section>
-        @if ($error)<div class="library-studio-status" role="alert">{{ $error }}</div>@endif
+        @if ($error)
+            <div class="library-studio-status" role="alert" data-diagnostic-id="{{ $diagnosticId }}">
+                {{ $error }}
+                <small>Diagnostic reference: {{ $diagnosticId }}</small>
+            </div>
+            <script>
+                console.error('Movie source search failed', {
+                    diagnosticId: {{ \Illuminate\Support\Js::from($diagnosticId) }},
+                    error: {{ \Illuminate\Support\Js::from($error) }},
+                });
+            </script>
+        @endif
         @if ($results === [] && $localMovies->isEmpty() && ! $error)<p>No matching movie was found on the available sources.</p>@endif
         <div class="library-studio-column library-studio-single-column">
             @foreach ($localMovies as $movie)
