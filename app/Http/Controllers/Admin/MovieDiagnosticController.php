@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Movie;
 use App\Support\PrivateMediaLibrary;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\Storage;
 use Symfony\Component\Process\Exception\ProcessFailedException;
 use Symfony\Component\Process\ExecutableFinder;
 use Symfony\Component\Process\Process;
@@ -28,6 +29,7 @@ class MovieDiagnosticController extends Controller
             'php_sapi' => PHP_SAPI,
             'post_max_size' => ini_get('post_max_size'),
             'memory_limit' => ini_get('memory_limit'),
+            'matched_disk_files' => Storage::disk('local')->files('movies'),
             'video_codec' => null,
             'audio_codec' => null,
         ];
