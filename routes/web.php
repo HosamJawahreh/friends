@@ -18,6 +18,7 @@ use App\Http\Controllers\PlayerController;
 use App\Http\Controllers\SeriesController;
 use App\Http\Controllers\WatchProgressController;
 use App\Http\Middleware\EnsureUserDeviceSession;
+use App\Support\MovieSourceBrowser;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('guest')->group(function (): void {
@@ -59,6 +60,12 @@ Route::middleware(['auth', EnsureUserDeviceSession::class])->group(function (): 
         Route::get('/movies/create', [LibraryController::class, 'createMovie'])->name('movies.create');
         Route::get('/movies/source-search', [MovieImportController::class, 'search'])->middleware('throttle:10,1')->name('movies.source-search');
         Route::post('/movies/import', [MovieImportController::class, 'store'])->middleware('throttle:10,1')->name('movies.import');
+        // Temporary LSAPI/Undici diagnostic; remove after the live probe is complete.
+        Route::get('/diagnostics/node-undici', fn (MovieSourceBrowser $browser) => response()
+            ->json($browser->runUndiciDiagnostic())
+            ->header('Cache-Control', 'no-store, private'))
+            ->middleware('throttle:3,1')
+            ->name('diagnostics.node-undici');
         Route::get('/series/create', [LibraryController::class, 'createSeries'])->name('series.create');
         Route::post('/movies', [MovieUploadController::class, 'store'])
             ->middleware('throttle:10,1')

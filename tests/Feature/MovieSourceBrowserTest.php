@@ -94,6 +94,30 @@ class MovieSourceBrowserTest extends TestCase
         $this->assertSame($existingPath.'|configured', trim($result->output()));
     }
 
+    public function test_undici_diagnostic_executes_as_esm_without_launching_a_browser(): void
+    {
+        $nodePath = (new ExecutableFinder)->find('node');
+        if ($nodePath === null) {
+            $this->markTestSkipped('Node.js is unavailable in this test environment.');
+        }
+
+        config([
+            'movie_imports.node' => $nodePath,
+            'movie_imports.chrome' => '',
+            'movie_imports.cdp_url' => 'http://127.0.0.1:9222',
+            'movie_imports.ld_library_path' => '',
+        ]);
+
+        $diagnostic = app(MovieSourceBrowser::class)->runUndiciDiagnostic();
+
+        $this->assertSame('UNDICI_WASM_OK', $diagnostic['undici_status']);
+        $this->assertMatchesRegularExpression('/^v\d+\./', $diagnostic['node_version']);
+        $this->assertIsBool($diagnostic['node_options_set']);
+        $this->assertIsArray($diagnostic['node_options_memory_flags']);
+        $this->assertIsInt($diagnostic['v8_heap_limit_bytes']);
+        $this->assertIsString($diagnostic['proc_self_limits']);
+    }
+
     public function test_node_process_failure_is_reported(): void
     {
         $nodePath = '/opt/alt/alt-nodejs22/root/usr/bin/node';

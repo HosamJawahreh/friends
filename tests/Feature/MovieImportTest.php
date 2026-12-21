@@ -14,6 +14,7 @@ use App\Support\PosterArtworkGenerator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Mockery;
@@ -111,8 +112,68 @@ class MovieImportTest extends TestCase
     {
         $member = User::factory()->create(['is_admin' => false]);
 
+        $this->get(route('admin.library.diagnostics.node-undici'))->assertRedirect(route('login'));
         $this->actingAs($member)->get(route('admin.library.movies.source-search', ['title' => 'Joker 2019']))->assertForbidden();
         $this->actingAs($member)->post(route('admin.library.movies.import'), ['candidate' => 'invalid'])->assertForbidden();
+        $this->actingAs($member)->get(route('admin.library.diagnostics.node-undici'))->assertForbidden();
+    }
+
+    public function test_admin_can_run_temporary_undici_diagnostic_without_launching_browser(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        $nodePath = '/opt/alt/alt-nodejs22/root/usr/bin/node';
+        $chromePath = '/home/brandmak/.cache/ms-playwright/chromium_headless_shell-1208/chrome-headless-shell-linux64/chrome-headless-shell';
+        $libraryPath = '/home/brandmak/gbm-test/extracted/usr/lib64';
+        $inheritedLibraryPath = '/opt/alt/node/lib:/usr/lib64';
+        $originalLibraryPath = getenv('LD_LIBRARY_PATH');
+        putenv('LD_LIBRARY_PATH='.$inheritedLibraryPath);
+        config([
+            'movie_imports.node' => $nodePath,
+            'movie_imports.chrome' => $chromePath,
+            'movie_imports.cdp_url' => 'http://127.0.0.1:9222',
+            'movie_imports.ld_library_path' => $libraryPath,
+        ]);
+        Process::preventStrayProcesses();
+        Process::fake([
+            '*' => Process::result(output: json_encode([
+                'undici_status' => 'UNDICI_WASM_OK',
+                'failure' => null,
+                'node_version' => 'v22.24.0',
+                'node_options_set' => false,
+                'node_options_memory_flags' => [],
+                'v8_heap_limit_bytes' => 4_294_967_296,
+                'proc_self_limits' => 'Max address space         unlimited',
+                'cgroup_memory_usage' => '1000000',
+                'cgroup_memory_limit' => 'max',
+            ], JSON_THROW_ON_ERROR)),
+        ]);
+
+        try {
+            $this->actingAs($admin)
+                ->get(route('admin.library.diagnostics.node-undici'))
+                ->assertOk()
+                ->assertHeader('Cache-Control', 'no-store, private')
+                ->assertJsonPath('undici_status', 'UNDICI_WASM_OK')
+                ->assertJsonPath('node_version', 'v22.24.0')
+                ->assertJsonPath('node_options_memory_flags', [])
+                ->assertJsonPath('cgroup_memory_limit', 'max');
+
+            Process::assertRan(fn ($process): bool => $process->command[0] === $nodePath
+                && $process->command[1] === '--input-type=module'
+                && $process->command[2] === '-e'
+                && str_contains($process->command[3], "import { getHeapStatistics } from 'node:v8'")
+                && str_contains($process->command[3], "fetch('http://127.0.0.1:49151'")
+                && ! str_contains($process->command[3], 'playwright-core')
+                && ($process->environment['MOVIE_SOURCE_CHROME'] ?? null) === $chromePath
+                && ($process->environment['MOVIE_SOURCE_CDP_URL'] ?? null) === 'http://127.0.0.1:9222'
+                && ($process->environment['LD_LIBRARY_PATH'] ?? null) === $libraryPath.PATH_SEPARATOR.$inheritedLibraryPath);
+        } finally {
+            if ($originalLibraryPath === false) {
+                putenv('LD_LIBRARY_PATH');
+            } else {
+                putenv('LD_LIBRARY_PATH='.$originalLibraryPath);
+            }
+        }
     }
 
     public function test_admin_can_preview_a_movie_and_queue_a_signed_candidate(): void
