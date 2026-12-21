@@ -350,7 +350,13 @@ class PosterArtworkGenerator
 
     private function saveWebp(GdImage $image, string $posterPath): ?string
     {
-        $temporaryPath = tempnam(dirname($posterPath), '.friends-branded-poster-');
+        $posterDirectory = dirname($posterPath);
+
+        if (! is_dir($posterDirectory) && ! mkdir($posterDirectory, 0755, true) && ! is_dir($posterDirectory)) {
+            return 'Unable to create the branded poster directory.';
+        }
+
+        $temporaryPath = tempnam($posterDirectory, '.friends-branded-poster-');
 
         if ($temporaryPath === false) {
             return 'Unable to create a temporary branded poster.';

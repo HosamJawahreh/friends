@@ -167,38 +167,42 @@ class BrowserMoviePreparer
             throw new RuntimeException('Unable to create the public browser-stream directory.');
         }
 
-        $sourceHandle = fopen($absolutePath, 'rb');
-        $destinationHandle = fopen($temporary, 'xb');
+        $publishedByLink = @link($absolutePath, $destination);
 
-        if ($sourceHandle === false || $destinationHandle === false) {
-            if (is_resource($sourceHandle)) {
-                fclose($sourceHandle);
+        if (! $publishedByLink) {
+            $sourceHandle = fopen($absolutePath, 'rb');
+            $destinationHandle = fopen($temporary, 'xb');
+
+            if ($sourceHandle === false || $destinationHandle === false) {
+                if (is_resource($sourceHandle)) {
+                    fclose($sourceHandle);
+                }
+
+                if (is_resource($destinationHandle)) {
+                    fclose($destinationHandle);
+                }
+
+                throw new RuntimeException('Unable to open the private movie for browser publishing.');
             }
 
-            if (is_resource($destinationHandle)) {
+            try {
+                $copied = stream_copy_to_stream($sourceHandle, $destinationHandle);
+
+                if (! fflush($destinationHandle) || $copied !== $sourceSize) {
+                    throw new RuntimeException('The browser-stream copy did not finish completely.');
+                }
+            } finally {
+                fclose($sourceHandle);
                 fclose($destinationHandle);
             }
 
-            throw new RuntimeException('Unable to open the private movie for browser publishing.');
-        }
-
-        try {
-            $copied = stream_copy_to_stream($sourceHandle, $destinationHandle);
-
-            if (! fflush($destinationHandle) || $copied !== $sourceSize) {
-                throw new RuntimeException('The browser-stream copy did not finish completely.');
+            if (! chmod($temporary, 0644)) {
+                throw new RuntimeException('Unable to set browser-stream file permissions.');
             }
-        } finally {
-            fclose($sourceHandle);
-            fclose($destinationHandle);
-        }
 
-        if (! chmod($temporary, 0644)) {
-            throw new RuntimeException('Unable to set browser-stream file permissions.');
-        }
-
-        if (! rename($temporary, $destination)) {
-            throw new RuntimeException('Unable to publish the browser-stream MP4.');
+            if (! rename($temporary, $destination)) {
+                throw new RuntimeException('Unable to publish the browser-stream MP4.');
+            }
         }
 
         $movie->update([

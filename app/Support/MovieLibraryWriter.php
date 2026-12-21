@@ -4,10 +4,17 @@ namespace App\Support;
 
 use App\Models\Movie;
 use Illuminate\Support\Facades\Log;
+use RuntimeException;
+use Symfony\Component\Process\Exception\ProcessFailedException;
 
 class MovieLibraryWriter
 {
-    public function __construct(private PrivatePosterManager $posterManager) {}
+    public function __construct(
+        private PrivatePosterManager $posterManager,
+        private BrowserMoviePreparer $browserMoviePreparer,
+        private PrivateMediaLibrary $mediaLibrary,
+        private LiveSchemaGuard $schemaGuard,
+    ) {}
 
     /**
      * @return array{movie: Movie, poster: array{path: string|null, source: string|null, error: string|null, warning: string|null}}
@@ -48,6 +55,21 @@ class MovieLibraryWriter
                 'movie_id' => (int) $movie->getKey(),
                 'filename' => $filename,
                 'error' => $poster['error'],
+            ]);
+        }
+
+        try {
+            $this->schemaGuard->ensureMovieStreamColumns();
+            $absolutePath = $this->mediaLibrary->path($storedPath);
+
+            if ($absolutePath !== null) {
+                $this->browserMoviePreparer->publish($movie, $absolutePath);
+            }
+        } catch (RuntimeException|ProcessFailedException $exception) {
+            Log::warning('New movie could not be published to a browser-stream mirror.', [
+                'movie_id' => (int) $movie->getKey(),
+                'filename' => $filename,
+                'error' => $exception->getMessage(),
             ]);
         }
 

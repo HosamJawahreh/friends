@@ -4,7 +4,10 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Movie;
+use App\Support\BrowserMoviePreparer;
+use App\Support\LiveSchemaGuard;
 use App\Support\PosterArtworkGenerator;
+use App\Support\PrivateMediaLibrary;
 use App\Support\PrivatePosterManager;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -21,6 +24,9 @@ class MovieUploadController extends Controller
         Request $request,
         PrivatePosterManager $posterManager,
         PosterArtworkGenerator $artworkGenerator,
+        BrowserMoviePreparer $browserMoviePreparer,
+        PrivateMediaLibrary $mediaLibrary,
+        LiveSchemaGuard $schemaGuard,
     ): JsonResponse|RedirectResponse {
         $data = $request->validate([
             'title' => ['required', 'string', 'max:255'],
@@ -118,6 +124,21 @@ class MovieUploadController extends Controller
             'type' => 'movie',
             'title' => $movie->title,
         ]);
+
+        try {
+            $schemaGuard->ensureMovieStreamColumns();
+            $absolutePath = $mediaLibrary->path($storedPath);
+
+            if ($absolutePath !== null) {
+                $browserMoviePreparer->publish($movie, $absolutePath);
+            }
+        } catch (RuntimeException $exception) {
+            Log::warning('New movie could not be published to a browser-stream mirror.', [
+                'movie_id' => $movie->id,
+                'filename' => $filename,
+                'error' => $exception->getMessage(),
+            ]);
+        }
 
         if ($poster['error'] !== null) {
             Log::warning('Movie poster could not be generated after upload.', [
