@@ -278,7 +278,7 @@ class MovieTest extends TestCase
         $movie->update(['poster_path' => $sidecarPath]);
 
         $this->actingAs(User::factory()->create())
-            ->get(route('movies.library-poster', $movie))
+            ->get(route('movies.poster', ['movie' => $movie, 'library' => 1]))
             ->assertOk()
             ->assertHeader('Content-Type', 'image/webp')
             ->assertHeader('Cache-Control', 'no-store, private')

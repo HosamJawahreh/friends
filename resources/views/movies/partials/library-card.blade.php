@@ -9,7 +9,7 @@
             ? route('episodes.show', $item->resume_episode)
             : route('series.show', $item->slug));
     $posterUrl = $isMovie
-        ? route('movies.library-poster', $item->id)
+        ? route('movies.poster', ['movie' => $item->id, 'library' => 1])
         : route('series.poster', $item->slug);
 @endphp
 

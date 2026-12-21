@@ -107,34 +107,29 @@ class MovieController extends Controller
         ]);
     }
 
-    public function poster(Movie $movie): RedirectResponse
+    public function poster(Request $request, Movie $movie, PrivateMediaLibrary $mediaLibrary): BinaryFileResponse|RedirectResponse
     {
         abort_unless($movie->is_available, 404);
 
-        return redirect(asset('images/backgrounds/cinematic-movie-placeholder.webp'));
-    }
+        if ($request->boolean('library')) {
+            $candidatePaths = [];
 
-    public function libraryPoster(Movie $movie, PrivateMediaLibrary $mediaLibrary): BinaryFileResponse|RedirectResponse
-    {
-        abort_unless($movie->is_available, 404);
+            if (is_string($movie->poster_path) && strtolower(pathinfo($movie->poster_path, PATHINFO_EXTENSION)) === 'webp') {
+                $candidatePaths[] = $movie->poster_path;
+            }
 
-        $candidatePaths = [];
+            $videoPath = pathinfo($movie->disk_path);
+            $candidatePaths[] = $videoPath['dirname'].'/'.$videoPath['filename'].'.poster.webp';
 
-        if (is_string($movie->poster_path) && strtolower(pathinfo($movie->poster_path, PATHINFO_EXTENSION)) === 'webp') {
-            $candidatePaths[] = $movie->poster_path;
-        }
+            foreach (array_unique($candidatePaths) as $candidatePath) {
+                $posterPath = $mediaLibrary->path($candidatePath);
 
-        $videoPath = pathinfo($movie->disk_path);
-        $candidatePaths[] = $videoPath['dirname'].'/'.$videoPath['filename'].'.poster.webp';
-
-        foreach (array_unique($candidatePaths) as $candidatePath) {
-            $posterPath = $mediaLibrary->path($candidatePath);
-
-            if ($posterPath !== null && is_file($posterPath) && is_readable($posterPath)) {
-                return response()->file($posterPath, [
-                    'Cache-Control' => 'private, no-store',
-                    'X-Content-Type-Options' => 'nosniff',
-                ])->setPrivate();
+                if ($posterPath !== null && is_file($posterPath) && is_readable($posterPath)) {
+                    return response()->file($posterPath, [
+                        'Cache-Control' => 'private, no-store',
+                        'X-Content-Type-Options' => 'nosniff',
+                    ])->setPrivate();
+                }
             }
         }
 
