@@ -10,7 +10,6 @@ use App\Support\PrivateMediaLibrary;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Storage;
 use RuntimeException;
-use Symfony\Component\Process\Exception\ProcessFailedException;
 
 class MoviePreparationController extends Controller
 {
@@ -56,31 +55,11 @@ class MoviePreparationController extends Controller
         }
 
         try {
-            $preparationError = null;
-
-            try {
-                $result = $preparer->prepare($absolutePath);
-
-                if ($result['prepared']) {
-                    clearstatcache(true, $absolutePath);
-                    $movie->update([
-                        'file_size_bytes' => filesize($absolutePath) ?: $movie->file_size_bytes,
-                    ]);
-                }
-            } catch (RuntimeException|ProcessFailedException $exception) {
-                $preparationError = $exception->getMessage();
-            }
-
             $published = $preparer->publish($movie, $absolutePath);
-
-            if ($preparationError !== null) {
-                return redirect()->route('admin.library.index')
-                    ->with('status', $published['message'].' The conversion helper was unavailable, but this H.264/AAC MP4 does not need conversion.');
-            }
 
             return redirect()->route('admin.library.index')
                 ->with('status', $published['message']);
-        } catch (RuntimeException|ProcessFailedException $exception) {
+        } catch (RuntimeException $exception) {
             return redirect()->route('admin.library.index')
                 ->with('status', 'Movie preparation failed: '.$exception->getMessage());
         }
