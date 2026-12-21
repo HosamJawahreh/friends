@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Exceptions\MovieSourceBrowserException;
 use App\Http\Controllers\Controller;
 use App\Jobs\ImportMovie;
 use App\Models\Movie;
@@ -24,6 +25,7 @@ class MovieImportController extends Controller
         $results = [];
         $error = null;
         $diagnosticId = null;
+        $runtimeDiagnostic = [];
         $localMovies = Movie::query()->where('is_available', true)->get()
             ->filter(fn (Movie $movie): bool => $identity->matchesSearch($movie->title, $query));
 
@@ -45,14 +47,19 @@ class MovieImportController extends Controller
             }
         } catch (Throwable $exception) {
             $error = $exception->getMessage();
+            if ($exception instanceof MovieSourceBrowserException) {
+                $diagnosticId = $exception->diagnosticId;
+                $runtimeDiagnostic = $exception->runtimeDiagnostic;
+            }
         }
 
         if ($error !== null) {
-            $diagnosticId = (string) Str::uuid();
+            $diagnosticId ??= (string) Str::uuid();
             Log::warning('Movie source search failed.', [
                 'diagnostic_id' => $diagnosticId,
                 'title' => $query,
                 'error' => $error,
+                'php_fpm_runtime' => $runtimeDiagnostic,
             ]);
         }
 

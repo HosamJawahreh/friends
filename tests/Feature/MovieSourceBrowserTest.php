@@ -2,7 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Exceptions\MovieSourceBrowserException;
 use App\Support\MovieSourceBrowser;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
 use Mockery;
 use RuntimeException;
@@ -113,17 +115,58 @@ class MovieSourceBrowserTest extends TestCase
                 exitCode: 127,
             ),
         ]);
+        Log::spy();
 
+        $originalLibraryPath = getenv('LD_LIBRARY_PATH');
+        $originalNodeOptions = getenv('NODE_OPTIONS');
+        putenv('LD_LIBRARY_PATH=/private/test-library-path');
+        putenv('NODE_OPTIONS=--max-old-space-size=private-test-value');
         try {
             app(MovieSourceBrowser::class)->run('search', 'Example Movie');
             $this->fail('A failed Node process must produce a diagnostic.');
-        } catch (RuntimeException $exception) {
+        } catch (MovieSourceBrowserException $exception) {
             $this->assertStringContainsString('Movie browser exited with code 127:', $exception->getMessage());
             foreach ([$nodePath, $chromePath, $libraryPath, $cdpUrl, $scriptPath] as $sensitiveValue) {
                 $this->assertStringNotContainsString($sensitiveValue, $exception->getMessage());
             }
-        }
 
+            $diagnostic = $exception->runtimeDiagnostic;
+            $this->assertSame(PHP_SAPI, $diagnostic['php_sapi']);
+            $this->assertSame(ini_get('memory_limit'), $diagnostic['php_memory_limit']);
+            $this->assertGreaterThan(0, $diagnostic['php_memory_usage_bytes']);
+            $this->assertGreaterThan(0, $diagnostic['php_memory_peak_usage_bytes']);
+            $this->assertSame(getmypid(), $diagnostic['php_pid']);
+            $this->assertSame(['VmPeak', 'VmSize', 'VmRSS', 'Threads'], array_keys($diagnostic['proc_self_status']));
+            $this->assertIsBool($diagnostic['ld_library_path_set']);
+            $this->assertIsBool($diagnostic['node_options_set']);
+            $this->assertArrayHasKey('node_is_executable', $diagnostic);
+            $this->assertArrayHasKey('chrome_is_executable', $diagnostic);
+
+            Log::shouldHaveReceived('info')->once()->withArgs(
+                fn (string $message, array $context): bool => $message === 'Movie browser PHP runtime before Node launch.'
+                    && $context['diagnostic_id'] === $exception->diagnosticId
+                    && array_key_exists('proc_self_cgroup', $context)
+                    && is_array($context['proc_self_status'])
+                    && $context['ld_library_path_set'] === true
+                    && $context['node_options_set'] === true
+                    && ! array_key_exists('LD_LIBRARY_PATH', $context)
+                    && ! array_key_exists('NODE_OPTIONS', $context)
+                    && ! str_contains(serialize($context), '/private/test-library-path')
+                    && ! str_contains(serialize($context), 'private-test-value'),
+            );
+        } finally {
+            if ($originalLibraryPath === false) {
+                putenv('LD_LIBRARY_PATH');
+            } else {
+                putenv('LD_LIBRARY_PATH='.$originalLibraryPath);
+            }
+
+            if ($originalNodeOptions === false) {
+                putenv('NODE_OPTIONS');
+            } else {
+                putenv('NODE_OPTIONS='.$originalNodeOptions);
+            }
+        }
     }
 
     public function test_node_start_failure_is_reported(): void

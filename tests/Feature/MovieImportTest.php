@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Exceptions\MovieSourceBrowserException;
 use App\Jobs\ImportMovie;
 use App\Models\Movie;
 use App\Models\MovieImport;
@@ -45,8 +46,24 @@ class MovieImportTest extends TestCase
     {
         $admin = User::factory()->create(['is_admin' => true]);
         $error = 'RangeError: WebAssembly.instantiate(): Out of memory at lazyllhttp';
+        $diagnosticId = 'c0d7b66a-3bad-49fd-ae46-614456dfbb08';
+        $runtimeDiagnostic = [
+            'php_sapi' => 'fpm-fcgi',
+            'php_memory_limit' => '128M',
+            'php_memory_usage_bytes' => 12_345_678,
+            'php_memory_peak_usage_bytes' => 23_456_789,
+            'php_pid' => 12345,
+            'proc_self_cgroup' => '0::/user.slice/php-fpm',
+            'proc_self_status' => ['VmPeak' => '100 MB', 'VmSize' => '90 MB', 'VmRSS' => '40 MB', 'Threads' => '1'],
+            'node_is_executable' => true,
+            'chrome_is_executable' => true,
+            'ld_library_path_set' => true,
+            'node_options_set' => false,
+        ];
         $browser = Mockery::mock(MovieSourceBrowser::class);
-        $browser->shouldReceive('run')->once()->with('search', 'The Equalizer')->andThrow(new \RuntimeException($error));
+        $browser->shouldReceive('run')->once()->with('search', 'The Equalizer')->andThrow(
+            new MovieSourceBrowserException($error, $diagnosticId, $runtimeDiagnostic),
+        );
         $this->app->instance(MovieSourceBrowser::class, $browser);
         Log::spy();
 
@@ -63,7 +80,8 @@ class MovieImportTest extends TestCase
             fn (string $message, array $context): bool => $message === 'Movie source search failed.'
                 && $context['title'] === 'The Equalizer'
                 && $context['error'] === $error
-                && is_string($context['diagnostic_id']),
+                && $context['diagnostic_id'] === $diagnosticId
+                && $context['php_fpm_runtime'] === $runtimeDiagnostic,
         );
     }
 
