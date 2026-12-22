@@ -22,6 +22,14 @@
                 });
             </script>
         @endif
+        <section class="admin-panel" aria-label="Source status">
+            <h2>Source status</h2>
+            <ul>
+                @foreach ($providerDiagnostics as $provider)
+                    <li><strong>{{ $provider['name'] }}</strong>: {{ str_replace('_', ' ', $provider['status']) }}@if (! empty($provider['message'])) — {{ $provider['message'] }}@endif</li>
+                @endforeach
+            </ul>
+        </section>
         @if ($results === [] && $localMovies->isEmpty() && ! $error)<p>No matching movie was found on the available sources.</p>@endif
         <div class="library-studio-column library-studio-single-column">
             @foreach ($localMovies as $movie)

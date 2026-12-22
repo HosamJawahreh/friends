@@ -13,7 +13,7 @@ use Throwable;
 
 class MovieSourceBrowser
 {
-    public function __construct(private ExecutableFinder $executableFinder) {}
+    public function __construct(private ExecutableFinder $executableFinder, private InternetArchiveMovieProvider $archive) {}
 
     public function nodeExecutablePath(): ?string
     {
@@ -31,6 +31,9 @@ class MovieSourceBrowser
     /** @return array<string, mixed> */
     public function run(string $action, string $value, ?string $site = null): array
     {
+        if ($action === 'resolve' && parse_url($value, PHP_URL_HOST) === 'archive.org') {
+            return $this->archive->resolve($value);
+        }
         $node = $this->nodeExecutablePath();
         if ($node === null) {
             throw new RuntimeException('Node.js is unavailable to PHP. Set MOVIE_SOURCE_NODE to its full executable path on this server.');
@@ -65,7 +68,7 @@ class MovieSourceBrowser
         ]);
 
         try {
-            $result = Process::env($processSettings['environment'])->timeout(120)->run($command);
+            $result = Process::env($processSettings['environment'])->timeout($action === 'search' ? 45 : 120)->run($command);
         } catch (Throwable $exception) {
             $detail = $this->redactSensitiveValues($exception->getMessage(), $sensitiveValues);
             throw new MovieSourceBrowserException(

@@ -7,10 +7,12 @@ use App\Http\Controllers\Controller;
 use App\Jobs\ImportMovie;
 use App\Models\Movie;
 use App\Models\MovieImport;
+use App\Support\InternetArchiveMovieProvider;
 use App\Support\MovieImportIdentity;
 use App\Support\MovieSourceBrowser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -19,38 +21,68 @@ use Throwable;
 
 class MovieImportController extends Controller
 {
-    public function search(Request $request, MovieSourceBrowser $browser, MovieImportIdentity $identity): View
+    public function search(Request $request, MovieSourceBrowser $browser, MovieImportIdentity $identity, InternetArchiveMovieProvider $archive): View
     {
         $query = trim($request->validate(['title' => ['required', 'string', 'min:3', 'max:100']])['title']);
         $results = [];
         $error = null;
+        $providerDiagnostics = [];
         $diagnosticId = null;
         $runtimeDiagnostic = [];
         $localMovies = Movie::query()->where('is_available', true)->get()
             ->filter(fn (Movie $movie): bool => $identity->matchesSearch($movie->title, $query));
 
-        try {
-            $response = $browser->run('search', $query);
-            foreach ($response['results'] ?? [] as $result) {
-                if (! is_array($result) || ! isset($result['title'], $result['url'], $result['site'])) {
+        foreach (config('movie_imports.providers', []) as $provider) {
+            $cacheKey = 'movie-source-blocked:'.md5($provider);
+            if (Cache::has($cacheKey)) {
+                $providerDiagnostics[] = ['name' => $provider, 'status' => 'ACCESS_BLOCKED', 'message' => 'Access blocked recently; paused for 30 minutes.'];
+
+                continue;
+            }
+
+            try {
+                $response = $provider === 'Internet Archive'
+                    ? ['results' => $archive->search($query)]
+                    : $browser->run('search', $query, $provider);
+                $diagnostic = $response['providers'][0] ?? [
+                    'name' => $provider,
+                    'status' => ($response['results'] ?? []) === [] ? 'NO_RESULTS' : 'SUCCESS',
+                ];
+                $providerDiagnostics[] = $diagnostic;
+                if ($diagnostic['status'] === 'ACCESS_BLOCKED') {
+                    Cache::put($cacheKey, true, now()->addMinutes(30));
+
                     continue;
                 }
-                if ($localMovies->contains(fn (Movie $movie): bool => $identity->normalize($movie->title) === $identity->normalize($result['title']))) {
-                    continue;
+                foreach ($response['results'] ?? [] as $result) {
+                    if (! is_array($result) || ! isset($result['title'], $result['url'], $result['site'])) {
+                        continue;
+                    }
+                    if ($localMovies->contains(fn (Movie $movie): bool => $identity->normalize($movie->title) === $identity->normalize($result['title']))) {
+                        continue;
+                    }
+                    $result['duplicate'] = $identity->exists($result['title']);
+                    $result['token'] = Crypt::encryptString(json_encode($result, JSON_THROW_ON_ERROR));
+                    $results[] = $result;
                 }
-                $result['duplicate'] = $identity->exists($result['title']);
-                $result['token'] = Crypt::encryptString(json_encode($result, JSON_THROW_ON_ERROR));
-                $results[] = $result;
+            } catch (Throwable $exception) {
+                $status = str_contains($exception->getMessage(), 'ACCESS_BLOCKED') ? 'ACCESS_BLOCKED'
+                    : (preg_match('/timeout|timed out|cURL error 28/i', $exception->getMessage()) ? 'TIMEOUT' : 'PROVIDER_ERROR');
+                $providerDiagnostics[] = ['name' => $provider, 'status' => $status, 'message' => $exception->getMessage()];
+                if ($status === 'ACCESS_BLOCKED') {
+                    Cache::put($cacheKey, true, now()->addMinutes(30));
+                }
+                if ($exception instanceof MovieSourceBrowserException) {
+                    $diagnosticId = $exception->diagnosticId;
+                    $runtimeDiagnostic = $exception->runtimeDiagnostic;
+                }
             }
-            if ($results === [] && ($response['errors'] ?? []) !== []) {
-                $error = implode(' ', $response['errors']);
-            }
-        } catch (Throwable $exception) {
-            $error = $exception->getMessage();
-            if ($exception instanceof MovieSourceBrowserException) {
-                $diagnosticId = $exception->diagnosticId;
-                $runtimeDiagnostic = $exception->runtimeDiagnostic;
-            }
+        }
+
+        if ($results === [] && $localMovies->isEmpty() && ! collect($providerDiagnostics)->contains('status', 'NO_RESULTS')) {
+            $error = count($providerDiagnostics) === 1 && isset($providerDiagnostics[0]['message'])
+                ? $providerDiagnostics[0]['message']
+                : 'No provider could complete this search. See provider status below.';
         }
 
         if ($error !== null) {
@@ -63,7 +95,13 @@ class MovieImportController extends Controller
             ]);
         }
 
-        return view('admin.library.movie-source-results', compact('query', 'results', 'error', 'diagnosticId', 'localMovies'));
+        Log::info('Movie source search provider statuses.', [
+            'title' => $query,
+            'providers' => $providerDiagnostics,
+            'result_count' => count($results),
+        ]);
+
+        return view('admin.library.movie-source-results', compact('query', 'results', 'error', 'diagnosticId', 'localMovies', 'providerDiagnostics'));
     }
 
     public function store(Request $request, MovieImportIdentity $identity): RedirectResponse
@@ -82,7 +120,8 @@ class MovieImportController extends Controller
         $poster = $candidate['poster'] ?? null;
         $host = parse_url($url ?: '', PHP_URL_HOST);
         $allowed = ($site === 'FaselHD' && preg_match('/^web\d+x\.faselhdx\.life$/', $host ?: '') && str_contains(parse_url($url, PHP_URL_PATH) ?: '', '/movies/'))
-            || ($site === 'EgyDead' && $host === 'tv10.egydead.live' && preg_match('/^\/(?:مشاهدة-)?فيلم[-\/]/u', urldecode(parse_url($url, PHP_URL_PATH) ?: '')));
+            || ($site === 'EgyDead' && $host === 'tv10.egydead.live' && preg_match('/^\/(?:مشاهدة-)?فيلم[-\/]/u', urldecode(parse_url($url, PHP_URL_PATH) ?: '')))
+            || ($site === 'Internet Archive' && $host === 'archive.org' && preg_match('~^/details/[A-Za-z0-9._-]+$~', parse_url($url, PHP_URL_PATH) ?: ''));
 
         if (! $allowed || ! str_starts_with($url, 'https://') || $title === '' || mb_strlen($title) > 255) {
             return back()->withErrors(['candidate' => 'This movie source is invalid. Search again.']);

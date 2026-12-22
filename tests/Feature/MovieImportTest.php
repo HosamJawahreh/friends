@@ -7,6 +7,7 @@ use App\Jobs\ImportMovie;
 use App\Models\Movie;
 use App\Models\MovieImport;
 use App\Models\User;
+use App\Support\InternetArchiveMovieProvider;
 use App\Support\MovieImportIdentity;
 use App\Support\MovieLibraryWriter;
 use App\Support\MovieSourceBrowser;
@@ -24,6 +25,55 @@ class MovieImportTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config(['movie_imports.providers' => ['FaselHD'], 'cache.default' => 'array']);
+    }
+
+    public function test_blocked_provider_is_skipped_on_the_next_search_and_archive_still_returns_results(): void
+    {
+        config(['movie_imports.providers' => ['FaselHD', 'Internet Archive']]);
+        $admin = User::factory()->create(['is_admin' => true]);
+        $browser = Mockery::mock(MovieSourceBrowser::class);
+        $browser->shouldReceive('run')->once()->with('search', 'Example Film', 'FaselHD')
+            ->andReturn(['results' => [], 'providers' => [['name' => 'FaselHD', 'status' => 'ACCESS_BLOCKED']]]);
+        $this->app->instance(MovieSourceBrowser::class, $browser);
+        $archive = Mockery::mock(InternetArchiveMovieProvider::class);
+        $archive->shouldReceive('search')->twice()->with('Example Film')->andReturn([[
+            'site' => 'Internet Archive', 'title' => 'Example Film',
+            'url' => 'https://archive.org/details/example-film',
+            'poster' => 'https://archive.org/services/img/example-film',
+        ]]);
+        $this->app->instance(InternetArchiveMovieProvider::class, $archive);
+
+        for ($attempt = 0; $attempt < 2; $attempt++) {
+            $this->actingAs($admin)->get(route('admin.library.movies.source-search', ['title' => 'Example Film']))
+                ->assertOk()->assertSee('ACCESS BLOCKED')->assertSee('Example Film');
+        }
+    }
+
+    public function test_search_reports_no_results_timeout_and_provider_error_separately(): void
+    {
+        config(['movie_imports.providers' => ['FaselHD', 'EgyDead', 'Internet Archive']]);
+        $admin = User::factory()->create(['is_admin' => true]);
+        $browser = Mockery::mock(MovieSourceBrowser::class);
+        $browser->shouldReceive('run')->once()->with('search', 'Unknown Film', 'FaselHD')
+            ->andReturn(['results' => [], 'providers' => [['name' => 'FaselHD', 'status' => 'NO_RESULTS']]]);
+        $browser->shouldReceive('run')->once()->with('search', 'Unknown Film', 'EgyDead')
+            ->andThrow(new \RuntimeException('Navigation timed out'));
+        $this->app->instance(MovieSourceBrowser::class, $browser);
+        $archive = Mockery::mock(InternetArchiveMovieProvider::class);
+        $archive->shouldReceive('search')->once()->andThrow(new \RuntimeException('API malformed response'));
+        $this->app->instance(InternetArchiveMovieProvider::class, $archive);
+
+        $this->actingAs($admin)->get(route('admin.library.movies.source-search', ['title' => 'Unknown Film']))
+            ->assertOk()
+            ->assertSee('NO RESULTS')
+            ->assertSee('TIMEOUT')
+            ->assertSee('PROVIDER ERROR');
+    }
+
     public function test_existing_movie_appears_when_source_search_returns_no_results(): void
     {
         $admin = User::factory()->create(['is_admin' => true]);
@@ -33,7 +83,7 @@ class MovieImportTest extends TestCase
             'file_size_bytes' => 1000, 'is_available' => true,
         ]);
         $browser = Mockery::mock(MovieSourceBrowser::class);
-        $browser->shouldReceive('run')->once()->with('search', 'Joker 2019')->andReturn(['results' => [], 'errors' => []]);
+        $browser->shouldReceive('run')->once()->with('search', 'Joker 2019', 'FaselHD')->andReturn(['results' => [], 'errors' => []]);
         $this->app->instance(MovieSourceBrowser::class, $browser);
 
         $this->actingAs($admin)
@@ -62,7 +112,7 @@ class MovieImportTest extends TestCase
             'node_options_set' => false,
         ];
         $browser = Mockery::mock(MovieSourceBrowser::class);
-        $browser->shouldReceive('run')->once()->with('search', 'The Equalizer')->andThrow(
+        $browser->shouldReceive('run')->once()->with('search', 'The Equalizer', 'FaselHD')->andThrow(
             new MovieSourceBrowserException($error, $diagnosticId, $runtimeDiagnostic),
         );
         $this->app->instance(MovieSourceBrowser::class, $browser);
@@ -97,7 +147,7 @@ class MovieImportTest extends TestCase
             ]);
         }
         $browser = Mockery::mock(MovieSourceBrowser::class);
-        $browser->shouldReceive('run')->once()->with('search', 'The Equalizer')->andReturn(['results' => [], 'errors' => []]);
+        $browser->shouldReceive('run')->once()->with('search', 'The Equalizer', 'FaselHD')->andReturn(['results' => [], 'errors' => []]);
         $this->app->instance(MovieSourceBrowser::class, $browser);
 
         $this->actingAs($admin)
@@ -257,7 +307,7 @@ class MovieImportTest extends TestCase
             'poster' => 'https://static.faselhdcdn.com/example.jpg',
         ];
         $browser = Mockery::mock(MovieSourceBrowser::class);
-        $browser->shouldReceive('run')->once()->with('search', 'Example Movie 2019')->andReturn(['results' => [$candidate], 'errors' => []]);
+        $browser->shouldReceive('run')->once()->with('search', 'Example Movie 2019', 'FaselHD')->andReturn(['results' => [$candidate], 'errors' => []]);
         $this->app->instance(MovieSourceBrowser::class, $browser);
 
         $this->actingAs($admin)

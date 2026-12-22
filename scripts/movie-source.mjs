@@ -44,10 +44,8 @@ async function openBrowser() {
 
 async function pageFor(url) {
   const page = await browser.contexts()[0].newPage();
-  await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 });
-  if ((await page.title()).includes('Just a moment')) {
-    await page.waitForTimeout(20000);
-  }
+  const response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 });
+  if ([401, 403, 429, 503].includes(response?.status())) throw new Error('ACCESS_BLOCKED: source denied the browser');
   return page;
 }
 
@@ -66,7 +64,7 @@ async function searchSite(site) {
   const page = await pageFor(`${site.origin}/?s=${encodeURIComponent(process.argv[3])}`);
   try {
     const title = await page.title();
-    if (/just a moment|attention required|cloudflare/i.test(title)) throw new Error('The site blocked this server browser.');
+    if (/just a moment|attention required|cloudflare/i.test(title)) throw new Error('ACCESS_BLOCKED: source challenge');
     if (site.name === 'FaselHD' && await page.locator('#postList').count() === 0) throw new Error('The site did not return a movie search page.');
     const entries = await page.locator('a[href]').evaluateAll(links => links.map(link => ({
       url: link.href,
@@ -184,17 +182,23 @@ try {
     if (!wanted) throw new Error('Movie title is required.');
     const results = [];
     const errors = [];
+    const providers = [];
     const seen = new Set();
     for (const site of sites.filter(item => !process.argv[4] || item.name === process.argv[4])) {
       try {
         const matches = await searchSite(site);
+        providers.push({ name: site.name, status: matches.length ? 'SUCCESS' : 'NO_RESULTS', count: matches.length });
         for (const match of matches) {
           const key = match.title.toLowerCase().replace(/[^\p{Script=Latin}\p{N}]+/gu, ' ').trim() || normalize(match.title);
           if (!seen.has(key)) { results.push(match); seen.add(key); }
         }
-      } catch (error) { errors.push(`${site.name}: ${error.message}`); }
+      } catch (error) {
+        const status = error.message.startsWith('ACCESS_BLOCKED:') ? 'ACCESS_BLOCKED' : /timeout|timed out/i.test(error.message) ? 'TIMEOUT' : 'PROVIDER_ERROR';
+        providers.push({ name: site.name, status, message: error.message });
+        errors.push(`${site.name}: ${error.message}`);
+      }
     }
-    console.log(JSON.stringify({ results, errors }));
+    console.log(JSON.stringify({ results, errors, providers }));
   } else if (action === 'resolve') {
     console.log(JSON.stringify(await resolve(process.argv[3] || '')));
   } else throw new Error('Unknown action.');
