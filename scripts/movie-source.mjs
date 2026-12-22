@@ -4,6 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { enrichMovieResult, isMatchingMovieTitle, movieListingQuery } from './movie-source-metadata.mjs';
+import { resolveFaselPlayer } from './fasel-player.mjs';
 import {
   BrowserInfrastructureError,
   ProviderTimeoutError,
@@ -373,41 +374,6 @@ async function enrichMatches(matches, context) {
   return verifiedResults;
 }
 
-async function resolveFasel(context, page) {
-  const frameUrl = await page.locator('iframe[data-src*="video_player"]').first().getAttribute('data-src');
-  if (!frameUrl) throw new Error('FaselHD player is unavailable.');
-  const framePage = await pageFor(context, frameUrl);
-  try {
-    await framePage.waitForFunction(() => window.hlsPlaylist?.sources?.[0]?.file, null, { timeout: 15000 });
-    const master = await framePage.evaluate(() => window.hlsPlaylist.sources[0].file);
-    const response = await framePage.request.get(master, { headers: { Referer: page.url() }, timeout: timeout.httpRequest });
-    if (!response.ok()) throw new Error('FaselHD playlist is unavailable.');
-    const body = await response.text();
-    const lines = body.split(/\r?\n/);
-    const variants = [];
-    for (let i = 0; i < lines.length; i++) {
-      if (!lines[i].startsWith('#EXT-X-STREAM-INF:')) continue;
-      const height = Number(lines[i].match(/RESOLUTION=\d+x(\d+)/)?.[1] || 0);
-      const next = lines.slice(i + 1).find(line => line.trim() && !line.startsWith('#'));
-      if (next) variants.push({ quality: height, url: new URL(next, master).href });
-    }
-    if (!variants.length) variants.push({ quality: 0, url: master });
-    variants.sort((a, b) => (a.quality > 720) - (b.quality > 720) || (a.quality > 720 ? a.quality - b.quality : b.quality - a.quality));
-    for (const variant of variants) {
-      try {
-        const playlist = await framePage.request.get(variant.url, { headers: { Referer: page.url() }, timeout: timeout.httpRequest });
-        if (playlist.ok()) {
-          const contents = await playlist.text();
-          variant.duration = [...contents.matchAll(/#EXTINF:([\d.]+)/g)].reduce((sum, match) => sum + Number(match[1]), 0);
-        }
-      } catch (error) {
-        if (isBrowserInfrastructureError(error)) throw error;
-      }
-    }
-    return variants;
-  } finally { await framePage.close(); }
-}
-
 async function resolveStreamHg(context, url) {
   const host = await pageFor(context, url);
   try {
@@ -460,7 +426,7 @@ async function resolve(url, connectedBrowser) {
       const page = await pageFor(context, url);
       try {
         if (site.name === 'FaselHD') {
-          return { site: site.name, variants: await resolveFasel(context, page) };
+          return { site: site.name, variants: await resolveFaselPlayer(page, timeout.navigation, timeout.httpRequest, isBrowserInfrastructureError) };
         }
 
         const form = page.locator('form:has(input[name="View"])').first();
