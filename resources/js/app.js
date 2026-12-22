@@ -2408,3 +2408,36 @@ if (
         submitChangedUserSearch();
     });
 }
+const sourceImports = document.querySelector('[data-source-imports]');
+if (sourceImports) {
+    const rows = [...sourceImports.querySelectorAll('[data-source-import-id]')];
+    let timer;
+    const refreshImports = async () => {
+        try {
+            const response = await fetch(sourceImports.dataset.statusUrl, { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
+            if (!response.ok) return;
+            const data = await response.json();
+            for (const item of data.imports || []) {
+                const row = rows.find((entry) => Number(entry.dataset.sourceImportId) === item.id);
+                if (!row) continue;
+                row.dataset.importStatus = item.status;
+                row.querySelector('[data-import-phase]').textContent = item.phase || item.status;
+                row.querySelector('[data-import-percent]').textContent = `${item.progress_percent}%`;
+                row.querySelector('[data-import-bytes]').textContent = item.downloaded_bytes > 0
+                    ? `${(item.downloaded_bytes / 1048576).toFixed(1)} MB downloaded`
+                    : (item.status === 'queued' ? 'Waiting to start' : 'Preparing download');
+                const bar = row.querySelector('[data-import-bar]');
+                bar.style.width = `${item.progress_percent}%`;
+                bar.parentElement.setAttribute('aria-valuenow', String(item.progress_percent));
+                row.querySelector('[data-import-error]').textContent = item.error || '';
+                const link = row.querySelector('[data-import-movie-link]');
+                if (item.movie_url) { link.href = item.movie_url; link.hidden = false; }
+            }
+            if (!rows.some((row) => ['queued', 'running'].includes(row.dataset.importStatus))) clearInterval(timer);
+        } catch { /* A later poll can recover from a temporary connection failure. */ }
+    };
+    if (rows.some((row) => ['queued', 'running'].includes(row.dataset.importStatus))) {
+        timer = setInterval(refreshImports, 2500);
+        refreshImports();
+    }
+}

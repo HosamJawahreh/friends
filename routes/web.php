@@ -4,6 +4,7 @@ use App\Http\Controllers\AccountController;
 use App\Http\Controllers\Admin\LibraryController;
 use App\Http\Controllers\Admin\MovieAdminController;
 use App\Http\Controllers\Admin\MovieImportController;
+use App\Http\Controllers\Admin\MovieImportStatusController;
 use App\Http\Controllers\Admin\MoviePreparationController;
 use App\Http\Controllers\Admin\MovieUploadController;
 use App\Http\Controllers\Admin\MovieUploadSessionController;
@@ -60,6 +61,7 @@ Route::middleware(['auth', EnsureUserDeviceSession::class])->group(function (): 
         Route::get('/movies/create', [LibraryController::class, 'createMovie'])->name('movies.create');
         Route::get('/movies/source-search', [MovieImportController::class, 'search'])->middleware('throttle:10,1')->name('movies.source-search');
         Route::post('/movies/import', [MovieImportController::class, 'store'])->middleware('throttle:10,1')->name('movies.import');
+        Route::get('/movies/imports/status', [MovieImportStatusController::class, 'index'])->middleware('throttle:60,1')->name('movies.imports.status');
         // Temporary LSAPI/Undici/Chromium diagnostic; remove after the live probe is complete.
         Route::get('/diagnostics/node-undici', fn (MovieSourceBrowser $browser) => response()
             ->json([

@@ -36,7 +36,7 @@ class ImportMovie implements ShouldQueue
             return;
         }
 
-        $import->update(['status' => 'running', 'error' => null]);
+        $import->update(['status' => 'running', 'phase' => 'Finding source', 'progress_percent' => 0, 'downloaded_bytes' => 0, 'error' => null]);
         $directory = 'movies/.imports/'.$import->getKey();
         $disk = Storage::disk('local');
         $disk->makeDirectory($directory);
@@ -53,14 +53,14 @@ class ImportMovie implements ShouldQueue
             }
 
             $temporary = $directory.'/movie.mp4';
-            $lastError = $this->download($variants, $import->source_url, $temporary, $disk);
+            $lastError = $this->download($import, $variants, $import->source_url, $temporary, $disk);
 
             if ($lastError !== null && $import->source === 'FaselHD') {
                 try {
                     $fallback = $browser->run('search', $import->title, 'EgyDead')['results'][0] ?? null;
                     if ($fallback !== null) {
                         $fallbackVariants = $browser->run('resolve', $fallback['url'])['variants'] ?? [];
-                        $lastError = $this->download($fallbackVariants, $fallback['url'], $temporary, $disk);
+                        $lastError = $this->download($import, $fallbackVariants, $fallback['url'], $temporary, $disk);
                         if ($lastError === null) {
                             $import->update(['source' => 'EgyDead', 'source_url' => $fallback['url'], 'poster_url' => $fallback['poster'] ?? $import->poster_url]);
                         }
@@ -73,6 +73,8 @@ class ImportMovie implements ShouldQueue
             if ($lastError !== null) {
                 throw new RuntimeException(mb_substr($lastError, 0, 500));
             }
+
+            $import->update(['phase' => 'Saving movie', 'progress_percent' => 97]);
 
             $name = 'Movie.Import.'.$import->getKey().'.mp4';
             $destination = 'movies/'.$name;
@@ -96,25 +98,26 @@ class ImportMovie implements ShouldQueue
 
             try {
                 $movie = $writer->store($destination, $name, $disk->size($destination), $import->title, '', $posterPath)['movie'];
-                $import->update(['status' => 'complete', 'movie_id' => $movie->getKey()]);
+                $import->update(['status' => 'complete', 'phase' => 'Complete', 'progress_percent' => 100, 'movie_id' => $movie->getKey()]);
             } catch (Throwable $exception) {
                 $disk->delete([$destination, $posterPath]);
                 throw $exception;
             }
         } catch (Throwable $exception) {
-            $import->update(['status' => 'failed', 'error' => mb_substr($exception->getMessage(), 0, 1000)]);
+            $import->update(['status' => 'failed', 'phase' => 'Failed', 'error' => mb_substr($exception->getMessage(), 0, 1000)]);
         } finally {
             $disk->deleteDirectory($directory);
         }
     }
 
     /** @param array<int, array<string, mixed>> $variants */
-    private function download(array $variants, string $referer, string $temporary, FilesystemAdapter $disk): ?string
+    private function download(MovieImport $import, array $variants, string $referer, string $temporary, FilesystemAdapter $disk): ?string
     {
         $lastError = 'No source produced a complete movie under 2 GB.';
 
         foreach ($variants as $variant) {
             $disk->delete($temporary);
+            $import->update(['phase' => 'Checking stream', 'progress_percent' => 0, 'downloaded_bytes' => 0]);
             $url = $variant['url'] ?? '';
             if (! is_string($url) || ! str_starts_with($url, 'https://')) {
                 continue;
@@ -135,7 +138,7 @@ class ImportMovie implements ShouldQueue
                 continue;
             }
 
-            $ffmpegCommand = ['ffmpeg', '-nostdin', '-y', '-loglevel', 'error', '-rw_timeout', '30000000', '-referer', $variant['referer'] ?? $referer];
+            $ffmpegCommand = ['ffmpeg', '-nostdin', '-y', '-loglevel', 'error', '-nostats', '-stats_period', '1', '-progress', 'pipe:1', '-rw_timeout', '30000000', '-referer', $variant['referer'] ?? $referer];
             if (($variant['format'] ?? null) === 'hls') {
                 array_push($ffmpegCommand, '-allowed_extensions', 'ALL', '-f', 'hls');
             }
@@ -144,7 +147,34 @@ class ImportMovie implements ShouldQueue
                 '-movflags', '+faststart', '-fs', (string) self::MAX_BYTES,
                 $disk->path($temporary),
             );
-            $result = Process::timeout(6800)->run($ffmpegCommand);
+            $import->update(['phase' => 'Downloading', 'progress_percent' => 0]);
+            $buffer = '';
+            $outTimeMicroseconds = 0;
+            $downloadedBytes = 0;
+            $lastSavedAt = 0.0;
+            $result = Process::timeout(6800)->run($ffmpegCommand, function (string $type, string $output) use ($import, $sourceDuration, &$buffer, &$outTimeMicroseconds, &$downloadedBytes, &$lastSavedAt): void {
+                if ($type !== 'out') {
+                    return;
+                }
+
+                $buffer .= $output;
+                while (($newline = strpos($buffer, "\n")) !== false) {
+                    $line = trim(substr($buffer, 0, $newline));
+                    $buffer = substr($buffer, $newline + 1);
+                    if (str_starts_with($line, 'out_time_us=') || str_starts_with($line, 'out_time_ms=')) {
+                        $outTimeMicroseconds = max($outTimeMicroseconds, (int) substr($line, strpos($line, '=') + 1));
+                    } elseif (str_starts_with($line, 'total_size=')) {
+                        $downloadedBytes = max($downloadedBytes, (int) substr($line, 11));
+                    } elseif ($line === 'progress=continue' || $line === 'progress=end') {
+                        if (microtime(true) - $lastSavedAt < 2 && $line !== 'progress=end') {
+                            continue;
+                        }
+                        $percent = min(95, (int) floor($outTimeMicroseconds / ($sourceDuration * 1_000_000) * 95));
+                        $import->update(['progress_percent' => max(0, $percent), 'downloaded_bytes' => $downloadedBytes]);
+                        $lastSavedAt = microtime(true);
+                    }
+                }
+            });
             $bytes = $disk->exists($temporary) ? $disk->size($temporary) : 0;
 
             if ($result->failed() || $bytes < 10_000_000 || $bytes >= self::MAX_BYTES) {
@@ -152,6 +182,8 @@ class ImportMovie implements ShouldQueue
 
                 continue;
             }
+
+            $import->update(['phase' => 'Verifying movie', 'progress_percent' => 96, 'downloaded_bytes' => $bytes]);
 
             $probe = Process::timeout(30)->run([
                 'ffprobe', '-v', 'error', '-show_entries', 'format=duration',

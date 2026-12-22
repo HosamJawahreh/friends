@@ -61,13 +61,17 @@
                 @if ($imports->isNotEmpty())
                     <h3>Recent imports</h3>
                     <a class="text-button" href="{{ route('admin.library.movies.create') }}">Refresh status ↻</a>
-                    <ul class="library-managed-list">
+                    <ul class="library-managed-list" data-source-imports data-status-url="{{ route('admin.library.movies.imports.status') }}">
                         @foreach ($imports as $import)
-                            <li class="library-managed-row">
-                                <span class="library-managed-copy"><strong>{{ $import->title }}</strong><small>{{ $import->source }} · {{ ucfirst($import->status) }}</small>
-                                    @if ($import->error)<small>{{ $import->error }}</small>@endif
+                            <li class="library-managed-row" data-source-import-id="{{ $import->id }}" data-import-status="{{ $import->status }}">
+                                <span class="library-managed-copy"><strong>{{ $import->title }}</strong><small>{{ $import->source }} · <span data-import-phase>{{ $import->phase ?? ucfirst($import->status) }}</span></small>
+                                    <span class="upload-overall" style="display:block;margin-top:8px">
+                                        <span class="upload-overall-heading"><span data-import-bytes>{{ $import->downloaded_bytes ? number_format($import->downloaded_bytes / 1048576, 1).' MB downloaded' : 'Waiting to start' }}</span><strong data-import-percent>{{ $import->progress_percent ?? 0 }}%</strong></span>
+                                        <span class="upload-progress-track" role="progressbar" aria-label="Import progress for {{ $import->title }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ $import->progress_percent ?? 0 }}"><span style="width:{{ $import->progress_percent ?? 0 }}%" data-import-bar></span></span>
+                                    </span>
+                                    <small data-import-error>{{ $import->error }}</small>
                                 </span>
-                                @if ($import->movie_id)<a class="text-button" href="{{ route('admin.library.movies.show', $import->movie_id) }}">View →</a>@endif
+                                <a class="text-button" data-import-movie-link href="{{ $import->movie_id ? route('admin.library.movies.show', $import->movie_id) : '#' }}" @if (! $import->movie_id) hidden @endif>View →</a>
                             </li>
                         @endforeach
                     </ul>
