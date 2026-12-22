@@ -181,6 +181,7 @@ class InternetArchiveMovieProviderTest extends TestCase
                 ['identifier' => 'equalizer-one-copy', 'title' => 'The Equalizer', 'mediatype' => 'movies'],
                 ['identifier' => 'equalizer-two', 'title' => 'The Equalizer', 'mediatype' => 'movies'],
                 ['identifier' => 'equalizer-three', 'title' => 'The Equalizer 3 (2023)', 'mediatype' => 'movies'],
+                ['identifier' => 'equalizer-2000', 'title' => 'The Equalizer 2000 (1987)', 'mediatype' => 'movies'],
                 ['identifier' => 'equalizer-vfx', 'title' => 'The Equalizer VFX Breakdown', 'mediatype' => 'movies'],
                 ['identifier' => 'equalizer-trailer', 'title' => 'The Equalizer 2 Trailer', 'mediatype' => 'movies'],
                 ['identifier' => 'equalizer-music', 'title' => 'The Equalizer', 'mediatype' => 'movies'],
@@ -192,6 +193,7 @@ class InternetArchiveMovieProviderTest extends TestCase
                     'equalizer-one-copy' => 'The Equalizer',
                     'equalizer-two' => 'The Equalizer 2',
                     'equalizer-three' => 'The Equalizer',
+                    'equalizer-2000' => 'The Equalizer 2000',
                     'equalizer-vfx' => 'The Equalizer VFX Breakdown',
                     'equalizer-trailer' => 'The Equalizer 2 Trailer',
                     'equalizer-music' => 'The Equalizer',
@@ -201,6 +203,7 @@ class InternetArchiveMovieProviderTest extends TestCase
                     'equalizer-one-copy' => '2014',
                     'equalizer-two' => '2018',
                     'equalizer-three' => '2023',
+                    'equalizer-2000' => '1987',
                 ];
 
                 return Http::response([

@@ -2482,7 +2482,9 @@ if (sourceImports) {
             const button = form.querySelector('button[type="submit"]');
             if (button) {
                 button.disabled = true;
-                button.textContent = 'Canceling...';
+                button.textContent = form.closest('[data-source-import-id]')?.dataset.importStatus === 'failed'
+                    ? 'Removing...'
+                    : 'Canceling...';
             }
         });
     }
@@ -2527,7 +2529,7 @@ if (sourceImports) {
                 const startForm = row.querySelector('[data-import-start-form]');
                 if (startForm) startForm.hidden = !item.can_start;
                 const cancelForm = row.querySelector('[data-import-cancel-form]');
-                if (cancelForm) cancelForm.hidden = !['queued', 'starting', 'running'].includes(item.status);
+                if (cancelForm) cancelForm.hidden = !['queued', 'starting', 'running', 'failed'].includes(item.status);
                 const link = row.querySelector('[data-import-movie-link]');
                 if (item.movie_url) { link.href = item.movie_url; link.hidden = false; }
             }

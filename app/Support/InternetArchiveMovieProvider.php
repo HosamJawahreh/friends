@@ -226,7 +226,15 @@ class InternetArchiveMovieProvider
 
     private function normalize(string $title): string
     {
-        $title = preg_replace('/\b(19|20)\d{2}\b/', '', mb_strtolower($title));
+        $title = mb_strtolower($title);
+        $title = preg_replace('/\s*\(\s*(?:19|20)\d{2}\s*\)\s*$/u', '', $title);
+        if (preg_match('/\s+(?:19|20)\d{2}$/u', $title, $yearMatch)) {
+            $titleWithoutYear = substr($title, 0, -strlen($yearMatch[0]));
+            $lastToken = mb_strtolower(Str::afterLast(trim($titleWithoutYear), ' '));
+            if (preg_match('/^(?:[1-9]\d?|ii|iii|iv|v)$/', $lastToken)) {
+                $title = $titleWithoutYear;
+            }
+        }
 
         return trim(preg_replace('/[^\p{L}\p{N}]+/u', ' ', $title));
     }
@@ -301,7 +309,7 @@ class InternetArchiveMovieProvider
 
         $suffix = $titleTokens[count($searchTokens)];
 
-        return (ctype_digit($suffix) && (int) $suffix > 0)
+        return (ctype_digit($suffix) && (int) $suffix > 0 && (int) $suffix <= 99)
             || in_array($suffix, ['ii', 'iii', 'iv', 'v'], true);
     }
 

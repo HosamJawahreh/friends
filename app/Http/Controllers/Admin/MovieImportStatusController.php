@@ -106,22 +106,25 @@ class MovieImportStatusController extends Controller
 
     public function destroy(MovieImport $import): RedirectResponse
     {
-        $cancelled = DB::transaction(function () use ($import): bool {
+        $removedStatus = DB::transaction(function () use ($import): ?string {
             $currentImport = MovieImport::query()->lockForUpdate()->find($import->getKey());
-            if ($currentImport === null || ! in_array($currentImport->status, ['queued', 'starting', 'running'], true)) {
-                return false;
+            if ($currentImport === null || ! in_array($currentImport->status, ['queued', 'starting', 'running', 'failed'], true)) {
+                return null;
             }
 
+            $status = $currentImport->status;
             $currentImport->delete();
 
-            return true;
+            return $status;
         });
 
-        if (! $cancelled) {
+        if ($removedStatus === null) {
             return redirect()->route('admin.library.movies.create')
-                ->withErrors(['import' => 'Only queued or running imports can be cancelled.']);
+                ->withErrors(['import' => 'Only queued, running, or failed imports can be removed.']);
         }
 
-        return redirect()->route('admin.library.movies.create')->with('status', 'Import cancelled and removed.');
+        $message = $removedStatus === 'failed' ? 'Failed import removed.' : 'Import cancelled and removed.';
+
+        return redirect()->route('admin.library.movies.create')->with('status', $message);
     }
 }

@@ -268,15 +268,22 @@ class ImportMovie implements ShouldQueue
             $outTimeMicroseconds = 0;
             $downloadedBytes = 0;
             $lastSavedAt = 0.0;
+            $ffmpegErrorOutput = '';
             $process = null;
             $cancelled = false;
             $terminationSignal = defined('SIGTERM') ? (int) constant('SIGTERM') : 15;
-            $process = Process::timeout(6800)->start($ffmpegCommand, function (string $type, string $output) use ($import, $sourceDuration, &$buffer, &$outTimeMicroseconds, &$downloadedBytes, &$lastSavedAt, &$process, &$cancelled, $terminationSignal): void {
+            $process = Process::timeout(6800)->start($ffmpegCommand, function (string $type, string $output) use ($import, $sourceDuration, &$buffer, &$outTimeMicroseconds, &$downloadedBytes, &$lastSavedAt, &$ffmpegErrorOutput, &$process, &$cancelled, $terminationSignal): void {
                 if (! $this->isImportRunning()) {
                     $cancelled = true;
                     if ($process instanceof InvokedProcess && $process->running()) {
                         $process->signal($terminationSignal);
                     }
+
+                    return;
+                }
+
+                if ($type === 'err') {
+                    $ffmpegErrorOutput = substr($ffmpegErrorOutput.$output, -8000);
 
                     return;
                 }
@@ -331,6 +338,9 @@ class ImportMovie implements ShouldQueue
 
             if ($result->failed() || $bytes < 10_000_000) {
                 $errorOutput = $this->sanitizeDiagnosticText(trim($result->errorOutput()));
+                if ($errorOutput === '') {
+                    $errorOutput = $this->sanitizeDiagnosticText(trim($ffmpegErrorOutput));
+                }
                 Log::warning('Movie import source attempt failed.', [
                     'diagnostic_id' => $diagnosticId,
                     'import_id' => $this->importId,
@@ -341,7 +351,9 @@ class ImportMovie implements ShouldQueue
                     'downloaded_bytes' => $bytes,
                     'stderr' => $errorOutput,
                 ]);
-                $lastError = $errorOutput ?: 'The source stream was unavailable or returned too little data.';
+                $exitCode = $result->exitCode();
+                $lastError = $errorOutput
+                    ?: 'The source stream returned no usable data (FFmpeg exit code '.($exitCode ?? 'unknown').'; '.$bytes.' bytes received).';
 
                 continue;
             }

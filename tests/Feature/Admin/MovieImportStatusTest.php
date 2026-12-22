@@ -119,7 +119,8 @@ class MovieImportStatusTest extends TestCase
         $this->actingAs($admin)->get(route('admin.library.movies.create'))
             ->assertOk()
             ->assertSee('Download failed')
-            ->assertSee('Retry download');
+            ->assertSee('Retry download')
+            ->assertSee('Remove failed import');
         $this->actingAs($admin)->getJson(route('admin.library.movies.imports.status'))
             ->assertOk()
             ->assertJsonPath('imports.0.can_start', true);
@@ -223,6 +224,26 @@ class MovieImportStatusTest extends TestCase
             ->delete(route('admin.library.movies.imports.destroy', $import))
             ->assertRedirect(route('admin.library.movies.create'))
             ->assertSessionHas('status', 'Import cancelled and removed.');
+
+        $this->assertDatabaseMissing('movie_imports', ['id' => $import->id]);
+    }
+
+    public function test_admin_can_remove_a_failed_import(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        $import = MovieImport::query()->create([
+            'user_id' => $admin->id,
+            'title' => 'Failed Film',
+            'source' => 'Internet Archive',
+            'source_url' => 'https://archive.org/details/failed-film',
+            'status' => 'failed',
+            'error' => 'The source stream was unavailable.',
+        ]);
+
+        $this->actingAs($admin)
+            ->delete(route('admin.library.movies.imports.destroy', $import))
+            ->assertRedirect(route('admin.library.movies.create'))
+            ->assertSessionHas('status', 'Failed import removed.');
 
         $this->assertDatabaseMissing('movie_imports', ['id' => $import->id]);
     }

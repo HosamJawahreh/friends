@@ -73,11 +73,11 @@
                                         @csrf
                                         <button class="text-button" type="submit">{{ $import->status === 'failed' ? 'Retry download' : 'Download now' }} →</button>
                                     </form>
-                                    @if (in_array($import->status, ['queued', 'starting', 'running'], true))
-                                        <form method="POST" action="{{ route('admin.library.movies.imports.destroy', $import) }}" data-import-cancel-form onsubmit="return confirm('Cancel and remove this import?')">
+                                    @if (in_array($import->status, ['queued', 'starting', 'running', 'failed'], true))
+                                        <form method="POST" action="{{ route('admin.library.movies.imports.destroy', $import) }}" data-import-cancel-form onsubmit="return confirm('{{ $import->status === 'failed' ? 'Remove this failed import?' : 'Cancel and remove this import?' }}')">
                                             @csrf
                                             @method('DELETE')
-                                            <button class="text-button movie-import-cancel" type="submit">Cancel import</button>
+                                            <button class="text-button movie-import-cancel" type="submit">{{ $import->status === 'failed' ? 'Remove failed import' : 'Cancel import' }}</button>
                                         </form>
                                     @endif
                                     <a class="text-button" data-import-movie-link href="{{ $import->movie_id ? route('admin.library.movies.show', $import->movie_id) : '#' }}" @if (! $import->movie_id) hidden @endif>View →</a>

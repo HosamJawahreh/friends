@@ -564,6 +564,39 @@ class MovieImportTest extends TestCase
         });
     }
 
+    public function test_failed_download_without_stderr_shows_ffmpeg_exit_code_and_received_bytes(): void
+    {
+        Storage::fake('local');
+        Process::preventStrayProcesses();
+        Process::fake(fn () => Process::result(exitCode: 8));
+        $admin = User::factory()->create(['is_admin' => true]);
+        $import = MovieImport::query()->create([
+            'user_id' => $admin->getKey(),
+            'title' => 'Unavailable Public Domain Film',
+            'source' => 'Internet Archive',
+            'source_url' => 'https://archive.org/details/unavailable-public-domain-film',
+            'status' => 'queued',
+        ]);
+        $browser = Mockery::mock(MovieSourceBrowser::class);
+        $browser->shouldNotReceive('run');
+        $archive = Mockery::mock(InternetArchiveMovieProvider::class);
+        $archive->shouldReceive('resolve')->once()->with($import->source_url)->andReturn([
+            'site' => 'Internet Archive',
+            'variants' => [[
+                'quality' => 720,
+                'url' => 'https://archive.org/download/unavailable-public-domain-film/film.mp4',
+                'duration' => 5700,
+            ]],
+        ]);
+
+        (new ImportMovie($import->getKey()))->handle($browser, $archive, app(MovieImportIdentity::class), app(MovieLibraryWriter::class), app(PosterArtworkGenerator::class));
+
+        $this->assertDatabaseHas('movie_imports', ['id' => $import->getKey(), 'status' => 'failed']);
+        $error = $import->fresh()->error;
+        $this->assertStringContainsString('FFmpeg exit code 8; 0 bytes received', $error);
+        $this->assertStringContainsString('Diagnostic reference:', $error);
+    }
+
     public function test_already_running_import_is_not_claimed_or_processed_again(): void
     {
         $admin = User::factory()->create(['is_admin' => true]);
