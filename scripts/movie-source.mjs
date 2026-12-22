@@ -10,8 +10,9 @@ const sites = [
 ];
 
 const normalize = value => value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-const wanted = normalize(process.argv[3] || '').replace(/\b(?:19|20)\d{2}\b/g, '').trim();
-const wantedTerms = wanted.split(' ').filter(term => term && !['the', 'a', 'an', 'of', 'and'].includes(term));
+const rawWanted = (process.argv[3] || '').replace(/\b(?:19|20)\d{2}\b/g, ' ').trim();
+const wanted = normalize(rawWanted);
+const wantedTerms = [...new Set(wanted.split(' ').filter(term => term && !['the', 'a', 'an', 'of', 'and'].includes(term)))];
 const action = process.argv[2];
 let browser;
 let chrome;
@@ -62,7 +63,7 @@ function allowed(url, site) {
 }
 
 async function searchSite(site) {
-  const page = await pageFor(`${site.origin}/?s=${encodeURIComponent(process.argv[3])}`);
+  const page = await pageFor(`${site.origin}/?s=${encodeURIComponent(rawWanted)}`);
   try {
     const title = await page.title();
     if (/just a moment|attention required|cloudflare/i.test(title)) throw new Error('ACCESS_BLOCKED: source challenge');
@@ -87,7 +88,7 @@ async function searchSite(site) {
       })
       .filter(item => item.score >= 65)
       .sort((left, right) => right.score - left.score)
-      .slice(0, 30)
+      .slice(0, 50)
       .map(({ score, ...item }) => ({ ...item, site: site.name }));
     return matches;
   } finally { await page.close(); }

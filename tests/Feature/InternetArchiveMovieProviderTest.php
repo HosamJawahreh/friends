@@ -100,6 +100,51 @@ class InternetArchiveMovieProviderTest extends TestCase
             && ! str_contains($request->url(), '2019'));
     }
 
+    public function test_search_returns_more_than_eight_playable_matches_and_ignores_title_articles(): void
+    {
+        Http::preventStrayRequests();
+        $documents = collect(range(1, 10))->map(fn (int $number): array => [
+            'identifier' => 'sample-film-'.$number,
+            'title' => 'Sample Film '.$number,
+            'mediatype' => 'movies',
+            'year' => '2020',
+        ])->all();
+        Http::fake([
+            'archive.org/advancedsearch.php*' => Http::response(['response' => ['docs' => $documents]]),
+            'archive.org/metadata/*' => function (Request $request) {
+                $identifier = basename((string) parse_url($request->url(), PHP_URL_PATH));
+                preg_match('/sample-film-(\d+)/', $identifier, $number);
+
+                return Http::response([
+                    'metadata' => [
+                        'mediatype' => 'movies',
+                        'title' => 'Sample Film '.$number[1],
+                    ],
+                    'files' => [[
+                        'name' => $identifier.'.mp4',
+                        'size' => '120000000',
+                        'height' => '720',
+                        'length' => '01:35:00',
+                    ]],
+                ]);
+            },
+            'archive.org/download/*' => Http::response('', 200, ['Content-Type' => 'video/mp4']),
+        ]);
+
+        $results = app(InternetArchiveMovieProvider::class)->search('The Sample Film');
+
+        $this->assertCount(10, $results);
+        $this->assertSame('Sample Film 1', $results[0]['title']);
+        Http::assertSent(function (Request $request): bool {
+            parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
+
+            return str_contains($request->url(), 'advancedsearch.php')
+                && ($query['rows'] ?? null) === '100'
+                && str_contains($query['q'] ?? '', ' OR ')
+                && ! str_contains($query['q'] ?? '', '"The"');
+        });
+    }
+
     public function test_joker_2019_related_archive_items_are_not_offered_as_full_films(): void
     {
         Http::fake([

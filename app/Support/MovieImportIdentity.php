@@ -20,8 +20,21 @@ class MovieImportIdentity
     {
         $movie = $this->normalize($title);
         $search = $this->normalize($query);
+        $stopWords = ['the', 'a', 'an', 'of', 'and'];
+        $searchTokens = array_values(array_unique(array_filter(
+            explode(' ', $search),
+            fn (string $token): bool => $token !== '' && ! in_array($token, $stopWords, true),
+        )));
+        $movieTokens = array_values(array_unique(array_filter(
+            explode(' ', $movie),
+            fn (string $token): bool => $token !== '',
+        )));
 
-        return $search !== '' && ($movie === $search || str_starts_with($movie, $search.' '));
+        if ($searchTokens === [] || $movieTokens === []) {
+            return false;
+        }
+
+        return count(array_intersect($searchTokens, $movieTokens)) / count($searchTokens) >= 0.75;
     }
 
     public function exists(string $title): bool

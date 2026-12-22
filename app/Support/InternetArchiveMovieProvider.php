@@ -12,6 +12,8 @@ class InternetArchiveMovieProvider
 
     private const MAX_FILE_BYTES = 2_147_483_648;
 
+    private const STOP_WORDS = ['the', 'a', 'an', 'of', 'and'];
+
     private const REJECT = '/\b(trailer|teaser|featurette|interview|review|clip|clips|poster|image|promo|promotional|footage|test|behind the scenes|making of|analysis|reaction|scene|opening|logo)\b/i';
 
     /** @return array<int, array{site: string, title: string, url: string, poster: string, description: string}> */
@@ -30,11 +32,17 @@ class InternetArchiveMovieProvider
             return [];
         }
 
-        $titleTerms = preg_split('/\s+/u', $baseTitle, -1, PREG_SPLIT_NO_EMPTY);
+        $titleTerms = array_values(array_filter(
+            preg_split('/\s+/u', $baseTitle, -1, PREG_SPLIT_NO_EMPTY),
+            fn (string $term): bool => ! in_array(mb_strtolower($term), self::STOP_WORDS, true),
+        ));
+        if ($titleTerms === []) {
+            $titleTerms = preg_split('/\s+/u', $baseTitle, -1, PREG_SPLIT_NO_EMPTY);
+        }
         $response = Http::connectTimeout(5)->timeout(15)->get('https://archive.org/advancedsearch.php', [
-            'q' => 'mediatype:movies AND title:('.implode(' AND ', array_map(fn (string $term): string => '"'.$term.'"', $titleTerms)).')',
+            'q' => 'mediatype:movies AND title:('.implode(' OR ', array_map(fn (string $term): string => '"'.$term.'"', $titleTerms)).')',
             'fl' => ['identifier', 'title', 'year', 'date', 'mediatype'],
-            'rows' => 30,
+            'rows' => 100,
             'output' => 'json',
         ]);
         if (! $response->successful()) {
@@ -52,7 +60,7 @@ class InternetArchiveMovieProvider
             $yearScore = $requestedYear !== null && $this->itemYear($item) === $requestedYear ? 10 : 0;
 
             return $titleScore + $yearScore;
-        })->take(8);
+        })->take(20);
 
         $results = [];
         foreach ($candidates as $item) {

@@ -179,6 +179,30 @@ class MovieImportTest extends TestCase
             ->assertDontSee('No matching movie was found');
     }
 
+    public function test_existing_movie_matches_a_search_for_words_inside_its_title(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        Movie::query()->create([
+            'title' => 'Spider-Man: Across the Spider-Verse',
+            'description' => '',
+            'filename' => 'spider-man-across-the-spider-verse.mp4',
+            'disk_path' => 'movies/spider-man-across-the-spider-verse.mp4',
+            'poster_path' => null,
+            'file_size_bytes' => 1000,
+            'is_available' => true,
+        ]);
+        $browser = Mockery::mock(MovieSourceBrowser::class);
+        $browser->shouldReceive('run')->once()->with('search', 'Across the Spider-Verse', 'FaselHD')
+            ->andReturn(['results' => [], 'errors' => []]);
+        $this->app->instance(MovieSourceBrowser::class, $browser);
+
+        $this->actingAs($admin)
+            ->get(route('admin.library.movies.source-search', ['title' => 'Across the Spider-Verse']))
+            ->assertOk()
+            ->assertSee('Spider-Man: Across the Spider-Verse')
+            ->assertSee('Already in your library');
+    }
+
     public function test_source_search_failure_is_logged_and_exposed_in_browser_diagnostics(): void
     {
         $admin = User::factory()->create(['is_admin' => true]);
