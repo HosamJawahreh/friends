@@ -68,6 +68,36 @@ class MovieSourceBrowserTest extends TestCase
         ]);
     }
 
+    public function test_remote_cdp_uses_default_browser_context(): void
+    {
+        config([
+            'movie_imports.node' => '/opt/alt/alt-nodejs22/root/usr/bin/node',
+            'movie_imports.cdp_url' => 'http://127.0.0.1:9222',
+            'movie_imports.use_default_cdp_context' => true,
+        ]);
+        Process::preventStrayProcesses();
+        Process::fake(['*' => Process::result(output: '{"results":[]}')]);
+
+        app(MovieSourceBrowser::class)->run('search', 'Joker');
+
+        Process::assertRan(fn ($process): bool => ($process->environment['MOVIE_SOURCE_USE_DEFAULT_CONTEXT'] ?? null) === '1');
+    }
+
+    public function test_remote_cdp_default_context_can_be_disabled(): void
+    {
+        config([
+            'movie_imports.node' => '/opt/alt/alt-nodejs22/root/usr/bin/node',
+            'movie_imports.cdp_url' => 'http://127.0.0.1:9222',
+            'movie_imports.use_default_cdp_context' => false,
+        ]);
+        Process::preventStrayProcesses();
+        Process::fake(['*' => Process::result(output: '{"results":[]}')]);
+
+        app(MovieSourceBrowser::class)->run('search', 'Joker');
+
+        Process::assertRan(fn ($process): bool => ($process->environment['MOVIE_SOURCE_USE_DEFAULT_CONTEXT'] ?? null) === '0');
+    }
+
     public function test_configured_headless_shell_and_library_path_reach_node_without_changing_arguments(): void
     {
         $nodePath = '/opt/alt/alt-nodejs22/root/usr/bin/node';

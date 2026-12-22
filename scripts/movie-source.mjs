@@ -11,6 +11,7 @@ import {
   ProviderTimeoutError,
   connectOverCdpWithRetry,
   isBrowserInfrastructureError,
+  withDefaultContext,
   withIsolatedContext,
   withTimeout,
 } from './movie-source-browser-session.mjs';
@@ -56,6 +57,9 @@ let localCdpEndpoint;
 let browserDisconnected = false;
 let chromeError = '';
 const activeContexts = new Set();
+const runInContext = process.env.MOVIE_SOURCE_CDP_URL && process.env.MOVIE_SOURCE_USE_DEFAULT_CONTEXT !== '0'
+  ? withDefaultContext
+  : withIsolatedContext;
 
 function rememberBrowser(connection) {
   browser = connection;
@@ -172,7 +176,7 @@ async function pageFor(context, url, navigationTimeoutMs = timeout.navigation) {
 async function searchSite(site) {
   const connectedBrowser = assertBrowserConnected();
 
-  return withIsolatedContext(
+  return runInContext(
     connectedBrowser,
     timeout.contextCreation,
     timeout.providerSearch,
@@ -403,7 +407,7 @@ async function resolveStreamHg(context, url) {
 async function resolve(url, connectedBrowser) {
   const site = sites.find(item => allowedMovieUrl(url, item));
   if (!site) throw new Error('Unsupported movie URL.');
-  return withIsolatedContext(
+  return runInContext(
     connectedBrowser,
     timeout.contextCreation,
     Number(process.env.MOVIE_SOURCE_RESOLVE_TIMEOUT_MS || 120000),

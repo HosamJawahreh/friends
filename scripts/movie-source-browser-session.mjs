@@ -82,6 +82,62 @@ export async function withIsolatedContext(
   }
 }
 
+export async function withDefaultContext(
+  browser,
+  contextTimeoutMs,
+  operationTimeoutMs,
+  operation,
+  activeContexts = null,
+  operationName = 'Provider search',
+) {
+  const context = browser.contexts()[0];
+  if (!context) {
+    return withIsolatedContext(browser, contextTimeoutMs, operationTimeoutMs, operation, activeContexts, operationName);
+  }
+
+  const pages = new Set();
+  let closed = false;
+  const lease = {
+    async close() {
+      closed = true;
+      await Promise.all([...pages].map(page => page.close().catch(() => {})));
+      pages.clear();
+    },
+  };
+  const scopedContext = new Proxy(context, {
+    get(target, property) {
+      if (property === 'newPage') {
+        return async (...arguments_) => {
+          if (closed) throw new BrowserInfrastructureError('Browser page operation has ended.');
+          const page = await target.newPage(...arguments_);
+          if (closed) {
+            await page.close().catch(() => {});
+            throw new BrowserInfrastructureError('Browser page operation has ended.');
+          }
+          pages.add(page);
+
+          return page;
+        };
+      }
+
+      const value = Reflect.get(target, property, target);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
+
+  activeContexts?.add(lease);
+  try {
+    return await withTimeout(
+      () => operation(scopedContext),
+      operationTimeoutMs,
+      () => new ProviderTimeoutError(`${operationName} timed out.`),
+    );
+  } finally {
+    await lease.close();
+    activeContexts?.delete(lease);
+  }
+}
+
 export function isBrowserInfrastructureError(error) {
   return error instanceof BrowserInfrastructureError
     || /browser.*(?:disconnected|closed)|connection.*closed|target.*closed|protocol error/i.test(String(error?.message ?? ''));

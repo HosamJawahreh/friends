@@ -4,6 +4,7 @@ return [
     'providers' => array_filter(array_map('trim', explode(',', env('MOVIE_SOURCE_PROVIDERS', 'FaselHD,EgyDead,Internet Archive')))),
     'node' => env('MOVIE_SOURCE_NODE', 'node'),
     'cdp_url' => env('MOVIE_SOURCE_CDP_URL'),
+    'use_default_cdp_context' => env('MOVIE_SOURCE_USE_DEFAULT_CONTEXT', true),
     'chrome' => env('MOVIE_SOURCE_CHROME'),
     'ld_library_path' => env('MOVIE_SOURCE_LD_LIBRARY_PATH'),
     'catalog_enabled' => env('MOVIE_CATALOG_ENABLED', true),

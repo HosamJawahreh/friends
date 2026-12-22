@@ -4,6 +4,7 @@ import {
   BrowserInfrastructureError,
   ProviderTimeoutError,
   connectOverCdpWithRetry,
+  withDefaultContext,
   withIsolatedContext,
 } from './movie-source-browser-session.mjs';
 
@@ -96,4 +97,71 @@ test('a provider timeout closes its context and remains distinct from infrastruc
     withIsolatedContext({ async newContext() { throw new Error('CDP disconnected'); } }, 100, 5, async () => {}),
     BrowserInfrastructureError,
   );
+});
+
+test('default CDP context preserves existing pages and closes only worker pages', async () => {
+  const existingPage = { closed: false };
+  const createdPages = [];
+  const context = {
+    pages: () => [existingPage, ...createdPages],
+    async newPage() {
+      const page = {
+        closed: false,
+        async close() { this.closed = true; },
+      };
+      createdPages.push(page);
+
+      return page;
+    },
+    async close() { throw new Error('Default context must remain open'); },
+  };
+  const browser = { contexts: () => [context] };
+  const activeContexts = new Set();
+
+  const result = await withDefaultContext(browser, 100, 100, async scopedContext => {
+    assert.equal(scopedContext.pages()[0], existingPage);
+    await scopedContext.newPage();
+
+    return 'completed';
+  }, activeContexts);
+
+  assert.equal(result, 'completed');
+  assert.equal(existingPage.closed, false);
+  assert.equal(createdPages[0].closed, true);
+  assert.equal(activeContexts.size, 0);
+});
+
+test('default CDP context closes worker pages after a provider timeout', async () => {
+  let workerPageClosed = false;
+  const context = {
+    async newPage() {
+      return { async close() { workerPageClosed = true; } };
+    },
+    async close() { throw new Error('Default context must remain open'); },
+  };
+
+  await assert.rejects(
+    withDefaultContext({ contexts: () => [context] }, 100, 5, async scopedContext => {
+      await scopedContext.newPage();
+      await new Promise(() => {});
+    }),
+    ProviderTimeoutError,
+  );
+
+  assert.equal(workerPageClosed, true);
+});
+
+test('missing default CDP context falls back to an isolated context', async () => {
+  let isolatedContextClosed = false;
+  const browser = {
+    contexts: () => [],
+    async newContext() {
+      return { async close() { isolatedContextClosed = true; } };
+    },
+  };
+
+  const result = await withDefaultContext(browser, 100, 100, async () => 'searched');
+
+  assert.equal(result, 'searched');
+  assert.equal(isolatedContextClosed, true);
 });
