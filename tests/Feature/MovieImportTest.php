@@ -490,6 +490,43 @@ class MovieImportTest extends TestCase
             && in_array($directFileUrl, $process->command, true));
     }
 
+    public function test_import_download_uses_the_same_two_gib_limit_as_movie_uploads(): void
+    {
+        Storage::fake('local');
+        Process::preventStrayProcesses();
+        Process::fake(fn () => Process::result(errorOutput: 'Source unavailable.', exitCode: 1));
+        $admin = User::factory()->create(['is_admin' => true]);
+        $import = MovieImport::query()->create([
+            'user_id' => $admin->getKey(),
+            'title' => 'Public Domain Film',
+            'source' => 'Internet Archive',
+            'source_url' => 'https://archive.org/details/public-domain-film',
+            'status' => 'queued',
+        ]);
+        $browser = Mockery::mock(MovieSourceBrowser::class);
+        $browser->shouldNotReceive('run');
+        $archive = Mockery::mock(InternetArchiveMovieProvider::class);
+        $archive->shouldReceive('resolve')->once()->with($import->source_url)->andReturn([
+            'site' => 'Internet Archive',
+            'variants' => [[
+                'quality' => 720,
+                'url' => 'https://archive.org/download/public-domain-film/film.mp4',
+                'duration' => 5700,
+            ]],
+        ]);
+
+        (new ImportMovie($import->getKey()))->handle($browser, $archive, app(MovieImportIdentity::class), app(MovieLibraryWriter::class), app(PosterArtworkGenerator::class));
+
+        $this->assertDatabaseHas('movie_imports', ['id' => $import->getKey(), 'status' => 'failed']);
+        Process::assertRan(function ($process): bool {
+            $sizeLimitIndex = array_search('-fs', $process->command, true);
+
+            return $process->command[0] === 'ffmpeg'
+                && $sizeLimitIndex !== false
+                && $process->command[$sizeLimitIndex + 1] === '2147483648';
+        });
+    }
+
     public function test_already_running_import_is_not_claimed_or_processed_again(): void
     {
         $admin = User::factory()->create(['is_admin' => true]);

@@ -26,7 +26,7 @@ class InternetArchiveMovieProviderTest extends TestCase
                 ],
                 'files' => [
                     ['name' => 'Example Film 2.mp4', 'size' => '1200000000', 'height' => '720', 'length' => '01:35:00'],
-                    ['name' => 'Example Film 2 huge.mp4', 'size' => '2100000000', 'height' => '1080', 'length' => '01:35:00'],
+                    ['name' => 'Example Film 2 huge.mp4', 'size' => '2200000000', 'height' => '1080', 'length' => '01:35:00'],
                 ],
             ]),
             'archive.org/download/example-film/*' => Http::response('', 200, ['Content-Type' => 'video/mp4']),
@@ -49,6 +49,29 @@ class InternetArchiveMovieProviderTest extends TestCase
 
         $this->expectExceptionMessage('ACCESS_BLOCKED');
         app(InternetArchiveMovieProvider::class)->search('Example Film');
+    }
+
+    public function test_resolve_accepts_files_up_to_the_same_limit_as_movie_uploads(): void
+    {
+        Http::preventStrayRequests();
+        Http::fake([
+            'archive.org/metadata/size-boundary' => Http::response([
+                'metadata' => ['mediatype' => 'movies', 'title' => 'Size Boundary Film'],
+                'files' => [
+                    ['name' => 'maximum.mp4', 'size' => '2147483648', 'height' => '720', 'length' => '01:35:00'],
+                    ['name' => 'over-maximum.mp4', 'size' => '2147483649', 'height' => '720', 'length' => '01:35:00'],
+                ],
+            ]),
+        ]);
+
+        $variants = app(InternetArchiveMovieProvider::class)
+            ->resolve('https://archive.org/details/size-boundary')['variants'];
+
+        $this->assertCount(1, $variants);
+        $this->assertSame(
+            'https://archive.org/download/size-boundary/maximum.mp4',
+            $variants[0]['url'],
+        );
     }
 
     public function test_search_with_a_year_keeps_related_parts_and_prioritizes_the_matching_release(): void

@@ -27,7 +27,7 @@ class ImportMovie implements ShouldQueue
 
     public int $tries = 1;
 
-    private const MAX_BYTES = 2_000_000_000;
+    private const MAX_BYTES = 2_147_483_648;
 
     public function __construct(public int $importId) {}
 
@@ -139,7 +139,7 @@ class ImportMovie implements ShouldQueue
     /** @param array<int, array<string, mixed>> $variants */
     private function download(MovieImport $import, array $variants, string $referer, string $temporary, FilesystemAdapter $disk): ?string
     {
-        $lastError = 'No source produced a complete movie under 2 GB.';
+        $lastError = 'No source produced a complete movie within the 2 GB limit.';
 
         foreach ($variants as $variant) {
             $this->ensureImportIsRunning();
@@ -227,8 +227,14 @@ class ImportMovie implements ShouldQueue
             }
             $bytes = $disk->exists($temporary) ? $disk->size($temporary) : 0;
 
-            if ($result->failed() || $bytes < 10_000_000 || $bytes >= self::MAX_BYTES) {
-                $lastError = trim($result->errorOutput()) ?: 'The stream was unavailable or exceeded 2 GB.';
+            if ($bytes > self::MAX_BYTES) {
+                $lastError = 'The source version exceeded the 2 GB file limit.';
+
+                continue;
+            }
+
+            if ($result->failed() || $bytes < 10_000_000) {
+                $lastError = trim($result->errorOutput()) ?: 'The source stream was unavailable or returned too little data.';
 
                 continue;
             }

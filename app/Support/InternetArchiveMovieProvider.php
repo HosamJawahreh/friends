@@ -10,6 +10,8 @@ class InternetArchiveMovieProvider
 {
     private const MIN_DURATION = 3600;
 
+    private const MAX_FILE_BYTES = 2_147_483_648;
+
     private const REJECT = '/\b(trailer|teaser|featurette|interview|review|clip|clips|poster|image|promo|promotional|footage|test|behind the scenes|making of|analysis|reaction|scene|opening|logo)\b/i';
 
     /** @return array<int, array{site: string, title: string, url: string, poster: string, description: string}> */
@@ -141,7 +143,7 @@ class InternetArchiveMovieProvider
             && preg_match('/\.mp4$/i', $file['name'])
             && ! preg_match(self::REJECT, $file['name'])
             && (int) ($file['size'] ?? 0) > 10_000_000
-            && (int) ($file['size'] ?? 0) < 2_000_000_000
+            && (int) ($file['size'] ?? 0) <= self::MAX_FILE_BYTES
             && $this->duration($file['length'] ?? null) >= self::MIN_DURATION));
     }
 
