@@ -38,6 +38,42 @@ class MovieImportTest extends TestCase
         ]);
     }
 
+    public function test_recent_timeout_is_paused_while_archive_search_continues(): void
+    {
+        config(['movie_imports.providers' => ['FaselHD', 'Internet Archive']]);
+        $admin = User::factory()->create(['is_admin' => true]);
+        $browser = Mockery::mock(MovieSourceBrowser::class);
+        $browser->shouldReceive('run')->once()->with('search', 'Joker', 'FaselHD')
+            ->andReturn(['results' => [], 'providers' => [['name' => 'FaselHD', 'status' => 'TIMEOUT']]]);
+        $this->app->instance(MovieSourceBrowser::class, $browser);
+        $archive = Mockery::mock(InternetArchiveMovieProvider::class);
+        $archive->shouldReceive('search')->twice()->with('Joker')->andReturn([]);
+        $this->app->instance(InternetArchiveMovieProvider::class, $archive);
+
+        $this->actingAs($admin)->get(route('admin.library.movies.source-search', ['title' => 'Joker']))
+            ->assertOk()->assertSee('Timed out');
+        $this->actingAs($admin)->get(route('admin.library.movies.source-search', ['title' => 'Joker']))
+            ->assertOk()->assertSee('Timed out')->assertSee('No results');
+    }
+
+    public function test_local_joker_search_shows_the_year_from_its_verified_filename(): void
+    {
+        config(['movie_imports.providers' => []]);
+        $admin = User::factory()->create(['is_admin' => true]);
+        Movie::query()->create([
+            'title' => 'Joker',
+            'filename' => 'Joker.2019.720p.Arabic.Subbed.mp4',
+            'disk_path' => 'movies/Joker.2019.720p.Arabic.Subbed.mp4',
+            'file_size_bytes' => 1_024_332_434,
+            'is_available' => true,
+        ]);
+
+        $this->actingAs($admin)->get(route('admin.library.movies.source-search', ['title' => 'Joker']))
+            ->assertOk()
+            ->assertSee('Joker (2019)')
+            ->assertSee('YOUR LIBRARY');
+    }
+
     public function test_blocked_provider_is_skipped_on_the_next_search_and_archive_still_returns_results(): void
     {
         config(['movie_imports.providers' => ['FaselHD', 'Internet Archive']]);
@@ -674,8 +710,13 @@ class MovieImportTest extends TestCase
             ->post(route('admin.library.movies.import'), ['candidate' => Crypt::encryptString(json_encode($candidate))])
             ->assertRedirect(route('admin.library.movies.create'));
 
-        $this->assertDatabaseHas('movie_imports', ['title' => 'Example Movie 2019', 'status' => 'queued']);
-        Queue::assertNothingPushed();
+        $this->assertDatabaseHas('movie_imports', [
+            'title' => 'Example Movie 2019',
+            'description' => 'A short source synopsis for the example movie.',
+            'status' => 'queued',
+        ]);
+        Queue::assertPushed(ImportMovie::class, fn (ImportMovie $job): bool => $job->importId === MovieImport::query()->firstOrFail()->getKey()
+            && $job->connection === 'background');
     }
 
     public function test_existing_movie_is_not_queued_again(): void

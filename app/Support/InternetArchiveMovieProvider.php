@@ -455,6 +455,11 @@ class InternetArchiveMovieProvider
         $description = html_entity_decode(strip_tags($description), ENT_QUOTES | ENT_HTML5, 'UTF-8');
         $description = trim(preg_replace('/\s+/u', ' ', $description));
 
+        if (mb_strlen($description) < 35
+            || preg_match('/\b(this is a file|uploaded by|download(?: the)? (?:file|video)|internet archive|archive item|watch online|full movie|free download|please subscribe)\b/i', $description)) {
+            return '';
+        }
+
         return Str::limit($description, 220);
     }
 
@@ -510,8 +515,9 @@ class InternetArchiveMovieProvider
 
             $image = @getimagesizefromstring($response->body());
             if ($image === false
-                || $image[0] < 1
-                || $image[1] < 1
+                || $image[0] < 250
+                || $image[1] < 350
+                || $image[1] / $image[0] < 1.2
                 || ! is_string($image['mime'] ?? null)
                 || $contentType !== $image['mime']) {
                 return null;

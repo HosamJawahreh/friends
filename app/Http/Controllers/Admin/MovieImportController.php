@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Exceptions\MovieSourceBrowserException;
 use App\Http\Controllers\Controller;
+use App\Jobs\ImportMovie;
 use App\Models\Movie;
 use App\Models\MovieImport;
 use App\Support\InternetArchiveMovieProvider;
@@ -30,15 +31,17 @@ class MovieImportController extends Controller
         $runtimeDiagnostic = [];
         $technicalError = null;
         $localMovies = Movie::query()->where('is_available', true)->get()
-            ->filter(fn (Movie $movie): bool => $identity->matchesSearch($movie->title, $query));
+            ->filter(fn (Movie $movie): bool => $identity->matchesSearch($movie->title, $query))
+            ->each(fn (Movie $movie) => $movie->setAttribute('search_display_title', $identity->displayTitle($movie->title, $movie->filename)));
 
         $providers = config('movie_imports.providers', []);
-        $blockedProviders = [];
+        $pausedProviders = [];
         $browserProviders = [];
         foreach ($providers as $provider) {
             $cacheKey = 'movie-source-blocked:'.md5($provider);
-            if (Cache::has($cacheKey)) {
-                $blockedProviders[$provider] = true;
+            $pausedStatus = Cache::get($cacheKey);
+            if (in_array($pausedStatus, ['ACCESS_BLOCKED', 'TIMEOUT'], true) || $pausedStatus === true) {
+                $pausedProviders[$provider] = $pausedStatus === 'TIMEOUT' ? 'TIMEOUT' : 'ACCESS_BLOCKED';
             } elseif ($provider !== 'Internet Archive') {
                 $browserProviders[] = $provider;
             }
@@ -59,8 +62,13 @@ class MovieImportController extends Controller
 
         foreach ($providers as $provider) {
             $cacheKey = 'movie-source-blocked:'.md5($provider);
-            if (isset($blockedProviders[$provider])) {
-                $providerDiagnostics[] = ['name' => $provider, 'status' => 'ACCESS_BLOCKED', 'message' => 'Access blocked recently; paused for 30 minutes.'];
+            if (isset($pausedProviders[$provider])) {
+                $status = $pausedProviders[$provider];
+                $providerDiagnostics[] = [
+                    'name' => $provider,
+                    'status' => $status,
+                    'message' => $status === 'TIMEOUT' ? 'Timed out recently; paused for 5 minutes.' : 'Access blocked recently; paused for 30 minutes.',
+                ];
 
                 continue;
             }
@@ -97,7 +105,12 @@ class MovieImportController extends Controller
                 ];
                 $providerDiagnostics[] = $diagnostic;
                 if ($diagnostic['status'] === 'ACCESS_BLOCKED') {
-                    Cache::put($cacheKey, true, now()->addMinutes(30));
+                    Cache::put($cacheKey, 'ACCESS_BLOCKED', now()->addMinutes(30));
+
+                    continue;
+                }
+                if ($diagnostic['status'] === 'TIMEOUT') {
+                    Cache::put($cacheKey, 'TIMEOUT', now()->addMinutes(5));
 
                     continue;
                 }
@@ -120,8 +133,8 @@ class MovieImportController extends Controller
                 $status = str_contains($exception->getMessage(), 'ACCESS_BLOCKED') ? 'ACCESS_BLOCKED'
                     : (preg_match('/timeout|timed out|cURL error 28/i', $exception->getMessage()) ? 'TIMEOUT' : 'PROVIDER_ERROR');
                 $providerDiagnostics[] = ['name' => $provider, 'status' => $status, 'message' => $exception->getMessage()];
-                if ($status === 'ACCESS_BLOCKED') {
-                    Cache::put($cacheKey, true, now()->addMinutes(30));
+                if (in_array($status, ['ACCESS_BLOCKED', 'TIMEOUT'], true)) {
+                    Cache::put($cacheKey, $status, now()->addMinutes($status === 'ACCESS_BLOCKED' ? 30 : 5));
                 }
                 if ($exception instanceof MovieSourceBrowserException) {
                     $diagnosticId = $exception->diagnosticId;
@@ -164,8 +177,10 @@ class MovieImportController extends Controller
                 $presentation = match ($provider['status'] ?? null) {
                     'SUCCESS' => ['label' => 'Available', 'message' => 'This source responded successfully.'],
                     'NO_RESULTS' => ['label' => 'No results', 'message' => 'No matching titles were found at this source.'],
-                    'ACCESS_BLOCKED' => ['label' => 'Skipped', 'message' => 'Access was denied, so this source was skipped. Search continued with available sources.'],
-                    'TIMEOUT' => ['label' => 'Timed out', 'message' => 'This source took too long to respond.'],
+                    'ACCESS_BLOCKED' => ['label' => 'Skipped', 'message' => 'Access was denied. This source is paused for 30 minutes while other sources are checked.'],
+                    'TIMEOUT' => ['label' => 'Timed out', 'message' => str_contains((string) ($provider['message'] ?? ''), 'paused')
+                        ? 'This source timed out recently and is paused for 5 minutes.'
+                        : 'This source took too long to respond. Other sources were checked.'],
                     'PROVIDER_ERROR' => ['label' => 'Unavailable', 'message' => 'This source could not complete the search.'],
                     default => ['label' => 'Status unknown', 'message' => 'The source status could not be confirmed.'],
                 };
@@ -205,6 +220,7 @@ class MovieImportController extends Controller
         $url = $candidate['url'] ?? null;
         $title = trim($candidate['title'] ?? '');
         $poster = $candidate['poster'] ?? null;
+        $description = $candidate['description'] ?? null;
         $host = parse_url($url ?: '', PHP_URL_HOST);
         $allowed = ($site === 'FaselHD' && preg_match('/^web\d+x\.faselhdx\.life$/', $host ?: '') && str_contains(parse_url($url, PHP_URL_PATH) ?: '', '/movies/'))
             || ($site === 'EgyDead' && $host === 'tv10.egydead.live' && preg_match('/^\/(?:مشاهدة-)?فيلم[-\/]/u', urldecode(parse_url($url, PHP_URL_PATH) ?: '')))
@@ -224,11 +240,14 @@ class MovieImportController extends Controller
         $import = MovieImport::query()->create([
             'user_id' => $request->user()->getKey(),
             'title' => $title,
+            'description' => is_string($description) ? Str::limit(trim(strip_tags($description)), 2000, '') : null,
             'source' => $site,
             'source_url' => $url,
             'poster_url' => is_string($poster) && str_starts_with($poster, 'https://') ? $poster : null,
             'status' => 'queued',
         ]);
+
+        ImportMovie::dispatch($import->getKey())->onConnection('background');
 
         return redirect()->route('admin.library.movies.create')->with('status', 'Direct download is starting. Its progress appears below.');
     }

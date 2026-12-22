@@ -261,6 +261,34 @@ class InternetArchiveMovieProviderTest extends TestCase
         $this->assertNull($results[0]['poster']);
     }
 
+    public function test_archive_video_thumbnail_is_not_presented_as_a_movie_poster(): void
+    {
+        $image = imagecreatetruecolor(600, 300);
+        ob_start();
+        imagepng($image);
+        $landscape = ob_get_clean();
+        imagedestroy($image);
+
+        Http::preventStrayRequests();
+        Http::fake([
+            'archive.org/advancedsearch.php*' => Http::response(['response' => ['docs' => [
+                ['identifier' => 'sample-film', 'title' => 'Sample Film', 'mediatype' => 'movies'],
+            ]]]),
+            'archive.org/metadata/sample-film' => Http::response([
+                'metadata' => ['mediatype' => 'movies', 'title' => 'Sample Film', 'description' => 'This is a file. Download the video from Internet Archive.'],
+                'files' => [['name' => 'Sample Film.mp4', 'size' => '120000000', 'length' => '01:35:00']],
+            ]),
+            'archive.org/download/*' => Http::response('', 200, ['Content-Type' => 'video/mp4']),
+            'archive.org/services/img/sample-film' => Http::response($landscape, 200, ['Content-Type' => 'image/png']),
+        ]);
+
+        $results = app(InternetArchiveMovieProvider::class)->search('Sample Film');
+
+        $this->assertCount(1, $results);
+        $this->assertNull($results[0]['poster']);
+        $this->assertSame('', $results[0]['description']);
+    }
+
     public function test_search_rejects_an_equalizer_result_that_contains_music_composer_content(): void
     {
         Http::preventStrayRequests();
@@ -714,10 +742,14 @@ class InternetArchiveMovieProviderTest extends TestCase
 
     private function validThumbnail(): string
     {
-        return base64_decode(
-            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l9sAAAAASUVORK5CYII=',
-            true,
-        ) ?: '';
+        $image = imagecreatetruecolor(300, 450);
+        imagefill($image, 0, 0, imagecolorallocate($image, 30, 45, 60));
+        ob_start();
+        imagepng($image);
+        $contents = ob_get_clean();
+        imagedestroy($image);
+
+        return $contents ?: '';
     }
 
     public function test_joker_2019_related_archive_items_are_not_offered_as_full_films(): void

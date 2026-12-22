@@ -7,6 +7,19 @@ use App\Models\MovieImport;
 
 class MovieImportIdentity
 {
+    public function displayTitle(string $title, string $filename): string
+    {
+        if (preg_match('/\b(?:19|20)\d{2}\b/u', $title)) {
+            return $title;
+        }
+
+        if (preg_match('/(?<!\d)((?:19|20)\d{2})(?!\d)/u', $filename, $match)) {
+            return trim($title).' ('.$match[1].')';
+        }
+
+        return $title;
+    }
+
     public function normalize(string $title): string
     {
         $title = mb_strtolower($title);

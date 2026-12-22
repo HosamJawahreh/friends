@@ -53,6 +53,13 @@ async function pageFor(url, timeout = 30000) {
 
     return page;
   } catch (error) {
+    if (/timeout|timed out/i.test(error.message)) {
+      const title = await page.title().catch(() => '');
+      if (/just a moment|attention required|cloudflare|verify you are human/i.test(title)) {
+        await page.close().catch(() => {});
+        throw new Error('ACCESS_BLOCKED: source challenge');
+      }
+    }
     await page.close().catch(() => {});
     throw error;
   }

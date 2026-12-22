@@ -151,7 +151,7 @@ class ImportMovie implements ShouldQueue
             }
 
             try {
-                $movie = $writer->store($destination, $name, $disk->size($destination), $import->title, '', $posterPath)['movie'];
+                $movie = $writer->store($destination, $name, $disk->size($destination), $import->title, $import->description ?? '', $posterPath)['movie'];
                 $import->update(['status' => 'complete', 'phase' => 'Complete', 'progress_percent' => 100, 'movie_id' => $movie->getKey()]);
                 Log::info('Movie import completed.', [
                     'diagnostic_id' => $diagnosticId,

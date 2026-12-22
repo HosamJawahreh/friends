@@ -106,7 +106,7 @@
                             </div>
                             <div class="source-result-copy">
                                 <span class="source-result-source">YOUR LIBRARY</span>
-                                <h3>{{ $movie->title }}</h3>
+                                <h3>{{ $movie->search_display_title }}</h3>
                                 <p class="source-result-description">{{ $movie->description ?: 'Already in your library.' }}</p>
                             </div>
                             <div class="source-result-actions">

@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
-#[Fillable(['user_id', 'movie_id', 'title', 'source', 'source_url', 'poster_url', 'status', 'error', 'progress_percent', 'downloaded_bytes', 'phase'])]
+#[Fillable(['user_id', 'movie_id', 'title', 'description', 'source', 'source_url', 'poster_url', 'status', 'error', 'progress_percent', 'downloaded_bytes', 'phase'])]
 class MovieImport extends Model
 {
     #[Scope]
