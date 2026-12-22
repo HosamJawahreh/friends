@@ -152,6 +152,33 @@ class MovieImportTest extends TestCase
             ->assertDontSee('Retry timed-out sources');
     }
 
+    public function test_admin_can_retry_an_access_denied_provider_before_its_cooldown_expires(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        $browser = Mockery::mock(MovieSourceBrowser::class);
+        $browser->shouldReceive('run')->once()->with('search', 'Joker', 'FaselHD')
+            ->andReturn(['results' => [], 'providers' => [['name' => 'FaselHD', 'status' => 'ACCESS_BLOCKED']]]);
+        $browser->shouldReceive('run')->once()->with('search', 'Joker', 'FaselHD')
+            ->andReturn(['results' => [], 'providers' => [['name' => 'FaselHD', 'status' => 'NO_RESULTS']]]);
+        $this->app->instance(MovieSourceBrowser::class, $browser);
+
+        $this->actingAs($admin)
+            ->get(route('admin.library.movies.source-search', ['title' => 'Joker']))
+            ->assertOk()
+            ->assertSee('Access denied')
+            ->assertSee('Retry access denied sources');
+
+        $this->assertSame('ACCESS_BLOCKED', Cache::get('movie-source-blocked:'.md5('FaselHD')));
+
+        $this->actingAs($admin)
+            ->get(route('admin.library.movies.source-search', ['title' => 'Joker', 'retry_blocked' => 1]))
+            ->assertOk()
+            ->assertSee('No results')
+            ->assertDontSee('Retry access denied sources');
+
+        $this->assertFalse(Cache::has('movie-source-blocked:'.md5('FaselHD')));
+    }
+
     public function test_browser_infrastructure_timeout_is_not_saved_as_provider_timeout_or_access_blocked(): void
     {
         $admin = User::factory()->create(['is_admin' => true]);
