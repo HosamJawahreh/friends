@@ -14,6 +14,7 @@ use App\Support\MovieSourceBrowser;
 use App\Support\PosterArtworkGenerator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
@@ -118,6 +119,60 @@ class MovieImportTest extends TestCase
             ->get(route('admin.library.movies.source-search', ['title' => 'The Equalizer']))
             ->assertOk()
             ->assertSee('Source details could not be checked; the displayed information comes from the search listing.');
+    }
+
+    public function test_invalid_archive_candidates_are_not_shown_with_an_import_action(): void
+    {
+        config(['movie_imports.providers' => ['Internet Archive']]);
+        Http::preventStrayRequests();
+        Http::fake([
+            'archive.org/advancedsearch.php*' => Http::response(['response' => ['docs' => [
+                ['identifier' => 'equalizer-composer', 'title' => 'The Equalizer', 'mediatype' => 'movies'],
+            ]]]),
+            'archive.org/metadata/equalizer-composer' => Http::response([
+                'metadata' => [
+                    'mediatype' => 'movies',
+                    'title' => 'The Equalizer',
+                    'description' => 'Music composer by an independent artist.',
+                ],
+                'files' => [[
+                    'name' => 'The Equalizer.mp4',
+                    'format' => 'MPEG4',
+                    'size' => '120000000',
+                    'length' => '01:35:00',
+                ]],
+            ]),
+        ]);
+        $admin = User::factory()->create(['is_admin' => true]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.library.movies.source-search', ['title' => 'The Equalizer']))
+            ->assertOk()
+            ->assertSee('NO MATCHES FOUND')
+            ->assertDontSee('Download to library')
+            ->assertDontSee('Music composer by an independent artist.');
+    }
+
+    public function test_search_renders_the_poster_placeholder_when_a_valid_candidate_has_no_artwork(): void
+    {
+        config(['movie_imports.providers' => ['Internet Archive']]);
+        $admin = User::factory()->create(['is_admin' => true]);
+        $archive = Mockery::mock(InternetArchiveMovieProvider::class);
+        $archive->shouldReceive('search')->once()->with('Example Film')->andReturn([[
+            'site' => 'Internet Archive',
+            'title' => 'Example Film (2020)',
+            'url' => 'https://archive.org/details/example-film',
+            'poster' => null,
+            'description' => 'A story about a small town.',
+        ]]);
+        $this->app->instance(InternetArchiveMovieProvider::class, $archive);
+
+        $this->actingAs($admin)
+            ->get(route('admin.library.movies.source-search', ['title' => 'Example Film']))
+            ->assertOk()
+            ->assertSee('Example Film (2020)')
+            ->assertSee('Poster unavailable')
+            ->assertSee('Download to library');
     }
 
     public function test_source_search_keeps_active_download_progress_visible(): void

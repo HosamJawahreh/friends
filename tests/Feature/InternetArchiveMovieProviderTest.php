@@ -25,13 +25,14 @@ class InternetArchiveMovieProviderTest extends TestCase
                     'description' => '<p>A mystery unfolds in a remote town.</p>',
                 ],
                 'files' => [
-                    ['name' => 'Example Film 2.mp4', 'size' => '1200000000', 'height' => '720', 'length' => '01:35:00'],
+                    ['name' => 'Example Film 2.mp4', 'format' => 'MPEG4', 'size' => '1200000000', 'height' => '720', 'length' => '01:35:00'],
                     ['name' => 'cover.jpg', 'size' => '500000', 'width' => '1600', 'height' => '900'],
                     ['name' => 'poster.jpg', 'size' => '500000', 'width' => '600', 'height' => '900'],
                     ['name' => 'Example Film 2 huge.mp4', 'size' => '2200000000', 'height' => '1080', 'length' => '01:35:00'],
                 ],
             ]),
             'archive.org/download/example-film/*' => Http::response('', 200, ['Content-Type' => 'video/mp4']),
+            'archive.org/services/img/example-film' => Http::response($this->validThumbnail(), 200, ['Content-Type' => 'image/png']),
         ]);
 
         $provider = app(InternetArchiveMovieProvider::class);
@@ -39,11 +40,24 @@ class InternetArchiveMovieProviderTest extends TestCase
         $this->assertCount(1, $results);
         $this->assertSame('Internet Archive', $results[0]['site']);
         $this->assertSame('A mystery unfolds in a remote town.', $results[0]['description']);
-        $this->assertSame('https://archive.org/download/example-film/poster.jpg', $results[0]['poster']);
+        $this->assertSame('https://archive.org/services/img/example-film', $results[0]['poster']);
         $variants = $provider->resolve($results[0]['url'])['variants'];
         $this->assertCount(1, $variants);
         $this->assertSame('https://archive.org/download/example-film/Example%20Film%202.mp4', $variants[0]['url']);
         $this->assertSame(5700.0, $variants[0]['duration']);
+        Http::assertSent(function (Request $request): bool {
+            parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
+
+            return str_contains($request->url(), 'advancedsearch.php')
+                && ($query['q'] ?? null) === 'title:"Example Film" AND mediatype:movies'
+                && in_array('identifier', $query['fl'] ?? [], true)
+                && in_array('title', $query['fl'] ?? [], true)
+                && in_array('year', $query['fl'] ?? [], true)
+                && in_array('description', $query['fl'] ?? [], true)
+                && in_array('mediatype', $query['fl'] ?? [], true)
+                && in_array('collection', $query['fl'] ?? [], true)
+                && in_array('licenseurl', $query['fl'] ?? [], true);
+        });
     }
 
     public function test_api_access_denial_is_reported_as_blocked(): void
@@ -77,7 +91,75 @@ class InternetArchiveMovieProviderTest extends TestCase
         );
     }
 
-    public function test_search_with_a_year_keeps_related_parts_and_prioritizes_the_matching_release(): void
+    public function test_resolve_rejects_archive_items_that_have_no_playable_video(): void
+    {
+        Http::preventStrayRequests();
+        Http::fake([
+            'archive.org/metadata/audio-only-item' => Http::response([
+                'metadata' => ['mediatype' => 'movies', 'title' => 'Audio Only Item'],
+                'files' => [[
+                    'name' => 'Audio Only Item.mp4',
+                    'format' => 'MP3 Audio',
+                    'size' => '120000000',
+                    'length' => '01:35:00',
+                ]],
+            ]),
+        ]);
+
+        $this->expectExceptionMessage('does not contain a playable feature film');
+        app(InternetArchiveMovieProvider::class)->resolve('https://archive.org/details/audio-only-item');
+    }
+
+    public function test_search_for_an_equalizer_sequel_and_year_excludes_other_releases(): void
+    {
+        Http::preventStrayRequests();
+        Http::fake([
+            'archive.org/advancedsearch.php*' => Http::response(['response' => ['docs' => [
+                ['identifier' => 'equalizer-one', 'title' => 'The Equalizer', 'mediatype' => 'movies'],
+                ['identifier' => 'equalizer-two', 'title' => 'The Equalizer 2', 'mediatype' => 'movies'],
+                ['identifier' => 'equalizer-three', 'title' => 'The Equalizer 3', 'mediatype' => 'movies'],
+            ]]]),
+            'archive.org/metadata/*' => function (Request $request) {
+                $identifier = basename((string) parse_url($request->url(), PHP_URL_PATH));
+                $number = match ($identifier) {
+                    'equalizer-two' => ' 2',
+                    'equalizer-three' => ' 3',
+                    default => '',
+                };
+                $year = match ($identifier) {
+                    'equalizer-two' => '2018',
+                    'equalizer-three' => '2023',
+                    default => '2014',
+                };
+
+                return Http::response([
+                    'metadata' => [
+                        'mediatype' => 'movies',
+                        'title' => 'The Equalizer'.$number,
+                        'year' => $year,
+                    ],
+                    'files' => [[
+                        'name' => $identifier.'.mp4',
+                        'format' => 'MPEG4',
+                        'size' => '120000000',
+                        'length' => '01:35:00',
+                    ]],
+                ]);
+            },
+            'archive.org/download/*' => Http::response('', 200, ['Content-Type' => 'video/mp4']),
+            'archive.org/services/img/*' => Http::response($this->validThumbnail(), 200, ['Content-Type' => 'image/png']),
+        ]);
+
+        $results = app(InternetArchiveMovieProvider::class)->search('The Equalizer 2 2018');
+
+        $this->assertSame(['The Equalizer 2 (2018)'], array_column($results, 'title'));
+        $this->assertSame(
+            ['https://archive.org/services/img/equalizer-two'],
+            array_column($results, 'poster'),
+        );
+    }
+
+    public function test_search_with_a_year_only_returns_the_matching_release(): void
     {
         Http::preventStrayRequests();
         Http::fake([
@@ -98,13 +180,13 @@ class InternetArchiveMovieProviderTest extends TestCase
 
         $results = app(InternetArchiveMovieProvider::class)->search('Example Film 2019');
 
-        $this->assertSame(['Example Film (2019)', 'Example Film 2 (2021)'], array_column($results, 'title'));
+        $this->assertSame(['Example Film (2019)'], array_column($results, 'title'));
         $this->assertNull($results[0]['poster']);
         Http::assertSent(fn (Request $request): bool => str_contains($request->url(), 'advancedsearch.php')
             && ! str_contains($request->url(), '2019'));
     }
 
-    public function test_search_does_not_use_the_archive_item_thumbnail_as_a_movie_poster(): void
+    public function test_search_uses_the_verified_thumbnail_for_the_matching_archive_identifier(): void
     {
         Http::preventStrayRequests();
         Http::fake([
@@ -119,11 +201,169 @@ class InternetArchiveMovieProviderTest extends TestCase
                 ],
             ]),
             'archive.org/download/*' => Http::response('', 200, ['Content-Type' => 'video/mp4']),
+            'archive.org/services/img/preview-film' => Http::response($this->validThumbnail(), 200, ['Content-Type' => 'image/png']),
         ]);
 
         $results = app(InternetArchiveMovieProvider::class)->search('Preview Film');
 
+        $this->assertSame('https://archive.org/services/img/preview-film', $results[0]['poster']);
+    }
+
+    public function test_search_keeps_a_verified_movie_without_an_unavailable_poster(): void
+    {
+        Http::preventStrayRequests();
+        Http::fake([
+            'archive.org/advancedsearch.php*' => Http::response(['response' => ['docs' => [
+                ['identifier' => 'posterless-film', 'title' => 'Posterless Film', 'mediatype' => 'movies'],
+            ]]]),
+            'archive.org/metadata/posterless-film' => Http::response([
+                'metadata' => ['mediatype' => 'movies', 'title' => 'Posterless Film'],
+                'files' => [[
+                    'name' => 'Posterless Film.mp4',
+                    'format' => 'MPEG4',
+                    'size' => '120000000',
+                    'length' => '01:35:00',
+                ]],
+            ]),
+            'archive.org/download/*' => Http::response('', 200, ['Content-Type' => 'video/mp4']),
+            'archive.org/services/img/posterless-film' => Http::response('', 404),
+        ]);
+
+        $results = app(InternetArchiveMovieProvider::class)->search('Posterless Film');
+
+        $this->assertCount(1, $results);
         $this->assertNull($results[0]['poster']);
+    }
+
+    public function test_search_rejects_a_poster_response_that_is_not_a_valid_image(): void
+    {
+        Http::preventStrayRequests();
+        Http::fake([
+            'archive.org/advancedsearch.php*' => Http::response(['response' => ['docs' => [
+                ['identifier' => 'broken-artwork-film', 'title' => 'Broken Artwork Film', 'mediatype' => 'movies'],
+            ]]]),
+            'archive.org/metadata/broken-artwork-film' => Http::response([
+                'metadata' => ['mediatype' => 'movies', 'title' => 'Broken Artwork Film'],
+                'files' => [[
+                    'name' => 'Broken Artwork Film.mp4',
+                    'format' => 'MPEG4',
+                    'size' => '120000000',
+                    'length' => '01:35:00',
+                ]],
+            ]),
+            'archive.org/download/*' => Http::response('', 200, ['Content-Type' => 'video/mp4']),
+            'archive.org/services/img/broken-artwork-film' => Http::response('not image bytes', 200, ['Content-Type' => 'image/png']),
+        ]);
+
+        $results = app(InternetArchiveMovieProvider::class)->search('Broken Artwork Film');
+
+        $this->assertCount(1, $results);
+        $this->assertNull($results[0]['poster']);
+    }
+
+    public function test_search_rejects_an_equalizer_result_that_contains_music_composer_content(): void
+    {
+        Http::preventStrayRequests();
+        Http::fake([
+            'archive.org/advancedsearch.php*' => Http::response(['response' => ['docs' => [
+                ['identifier' => 'equalizer-composer', 'title' => 'The Equalizer', 'mediatype' => 'movies'],
+            ]]]),
+            'archive.org/metadata/equalizer-composer' => Http::response([
+                'metadata' => [
+                    'mediatype' => 'movies',
+                    'title' => 'The Equalizer',
+                    'description' => 'Music composer by an independent artist.',
+                ],
+                'files' => [[
+                    'name' => 'The Equalizer.mp4',
+                    'format' => 'MPEG4',
+                    'size' => '120000000',
+                    'length' => '01:35:00',
+                ]],
+            ]),
+            'archive.org/download/*' => Http::response('', 200, ['Content-Type' => 'video/mp4']),
+            'archive.org/services/img/*' => Http::response($this->validThumbnail(), 200, ['Content-Type' => 'image/png']),
+        ]);
+
+        $results = app(InternetArchiveMovieProvider::class)->search('The Equalizer');
+
+        $this->assertSame([], $results);
+        Http::assertNotSent(fn (Request $request): bool => str_contains($request->url(), '/download/'));
+    }
+
+    public function test_search_rejects_movie_items_without_a_playable_video_file(): void
+    {
+        Http::preventStrayRequests();
+        Http::fake([
+            'archive.org/advancedsearch.php*' => Http::response(['response' => ['docs' => [
+                ['identifier' => 'equalizer-audio', 'title' => 'The Equalizer', 'mediatype' => 'movies'],
+            ]]]),
+            'archive.org/metadata/equalizer-audio' => Http::response([
+                'metadata' => ['mediatype' => 'movies', 'title' => 'The Equalizer'],
+                'files' => [[
+                    'name' => 'The Equalizer.mp4',
+                    'format' => 'MP3 Audio',
+                    'size' => '120000000',
+                    'length' => '01:35:00',
+                ]],
+            ]),
+            'archive.org/download/*' => Http::response('', 200, ['Content-Type' => 'video/mp4']),
+        ]);
+
+        $results = app(InternetArchiveMovieProvider::class)->search('The Equalizer');
+
+        $this->assertSame([], $results);
+        Http::assertNotSent(fn (Request $request): bool => str_contains($request->url(), '/download/'));
+    }
+
+    public function test_search_rejects_archive_records_whose_full_metadata_title_does_not_match(): void
+    {
+        Http::preventStrayRequests();
+        Http::fake([
+            'archive.org/advancedsearch.php*' => Http::response(['response' => ['docs' => [
+                ['identifier' => 'unrelated-equalizer', 'title' => 'The Equalizer', 'mediatype' => 'movies'],
+            ]]]),
+            'archive.org/metadata/unrelated-equalizer' => Http::response([
+                'metadata' => ['mediatype' => 'movies', 'title' => 'Composer biography'],
+                'files' => [[
+                    'name' => 'The Equalizer.mp4',
+                    'format' => 'MPEG4',
+                    'size' => '120000000',
+                    'length' => '01:35:00',
+                ]],
+            ]),
+            'archive.org/download/*' => Http::response('', 200, ['Content-Type' => 'video/mp4']),
+        ]);
+
+        $results = app(InternetArchiveMovieProvider::class)->search('The Equalizer');
+
+        $this->assertSame([], $results);
+        Http::assertNotSent(fn (Request $request): bool => str_contains($request->url(), '/download/'));
+    }
+
+    public function test_search_rejects_items_whose_full_metadata_is_not_classified_as_movies(): void
+    {
+        Http::preventStrayRequests();
+        Http::fake([
+            'archive.org/advancedsearch.php*' => Http::response(['response' => ['docs' => [
+                ['identifier' => 'equalizer-audio-metadata', 'title' => 'The Equalizer', 'mediatype' => 'movies'],
+            ]]]),
+            'archive.org/metadata/equalizer-audio-metadata' => Http::response([
+                'metadata' => ['mediatype' => 'audio', 'title' => 'The Equalizer'],
+                'files' => [[
+                    'name' => 'The Equalizer.mp4',
+                    'format' => 'MPEG4',
+                    'size' => '120000000',
+                    'length' => '01:35:00',
+                ]],
+            ]),
+            'archive.org/download/*' => Http::response('', 200, ['Content-Type' => 'video/mp4']),
+        ]);
+
+        $results = app(InternetArchiveMovieProvider::class)->search('The Equalizer');
+
+        $this->assertSame([], $results);
+        Http::assertNotSent(fn (Request $request): bool => str_contains($request->url(), '/download/'));
     }
 
     public function test_search_omits_archive_items_that_bundle_multiple_movie_titles(): void
@@ -208,6 +448,7 @@ class InternetArchiveMovieProviderTest extends TestCase
                 ]);
             },
             'archive.org/download/*' => Http::response('', 200, ['Content-Type' => 'video/mp4']),
+            'archive.org/services/img/*' => Http::response($this->validThumbnail(), 200, ['Content-Type' => 'image/png']),
         ]);
 
         $results = app(InternetArchiveMovieProvider::class)->search('The Sample Film');
@@ -215,7 +456,7 @@ class InternetArchiveMovieProviderTest extends TestCase
         $this->assertCount(10, $results);
         $this->assertSame('Sample Film 1', $results[0]['title']);
         $this->assertSame(
-            'https://archive.org/download/sample-film-1/poster.jpg',
+            'https://archive.org/services/img/sample-film-1',
             $results[0]['poster'],
         );
         $this->assertSame(
@@ -251,7 +492,7 @@ class InternetArchiveMovieProviderTest extends TestCase
                     'equalizer-one' => 'The Equalizer',
                     'equalizer-one-copy' => 'The Equalizer',
                     'equalizer-two' => 'The Equalizer 2',
-                    'equalizer-three' => 'The Equalizer',
+                    'equalizer-three' => 'The Equalizer 3',
                     'equalizer-2000' => 'The Equalizer 2000',
                     'equalizer-vfx' => 'The Equalizer VFX Breakdown',
                     'equalizer-trailer' => 'The Equalizer 2 Trailer',
@@ -288,6 +529,7 @@ class InternetArchiveMovieProviderTest extends TestCase
                 ]);
             },
             'archive.org/download/*' => Http::response('', 200, ['Content-Type' => 'video/mp4']),
+            'archive.org/services/img/*' => Http::response($this->validThumbnail(), 200, ['Content-Type' => 'image/png']),
         ]);
 
         $results = app(InternetArchiveMovieProvider::class)->search('The Equalizer');
@@ -298,12 +540,20 @@ class InternetArchiveMovieProviderTest extends TestCase
         );
         $this->assertSame(
             [
-                'https://archive.org/download/equalizer-one/poster.jpg',
-                'https://archive.org/download/equalizer-two/poster.jpg',
-                'https://archive.org/download/equalizer-three/poster.jpg',
+                'https://archive.org/services/img/equalizer-one',
+                'https://archive.org/services/img/equalizer-two',
+                'https://archive.org/services/img/equalizer-three',
             ],
             array_column($results, 'poster'),
         );
+    }
+
+    private function validThumbnail(): string
+    {
+        return base64_decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l9sAAAAASUVORK5CYII=',
+            true,
+        ) ?: '';
     }
 
     public function test_joker_2019_related_archive_items_are_not_offered_as_full_films(): void
