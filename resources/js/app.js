@@ -2409,15 +2409,78 @@ if (
     });
 }
 const movieSourceForm = document.querySelector('.movie-source-form');
-movieSourceForm?.addEventListener('submit', () => {
+movieSourceForm?.addEventListener('submit', async (event) => {
+    event.preventDefault();
     const submitButton = movieSourceForm.querySelector('button[type="submit"]');
     const submitLabel = submitButton?.querySelector('span');
     const loadingStatus = movieSourceForm.querySelector('[data-movie-search-loading]');
+    const loadingTitle = loadingStatus?.querySelector('[data-movie-search-title]');
+    const loadingDetail = loadingStatus?.querySelector('[data-movie-search-detail]');
+    const defaultTitle = loadingTitle?.dataset.defaultText || 'Searching movie sources';
+    const defaultDetail = loadingDetail?.dataset.defaultText || '';
+    let navigatingToResults = false;
+
     movieSourceForm.setAttribute('aria-busy', 'true');
-    if (loadingStatus) loadingStatus.hidden = false;
+    if (loadingStatus) {
+        loadingStatus.hidden = false;
+        loadingStatus.dataset.state = 'loading';
+        loadingStatus.setAttribute('aria-live', 'polite');
+    }
+    if (loadingTitle) loadingTitle.textContent = defaultTitle;
+    if (loadingDetail) loadingDetail.textContent = defaultDetail;
     if (submitButton && submitLabel) {
         submitButton.disabled = true;
         submitLabel.textContent = 'Searching...';
+    }
+
+    try {
+        const searchUrl = new URL(movieSourceForm.action, window.location.href);
+        for (const [name, value] of new FormData(movieSourceForm)) {
+            if (typeof value === 'string') searchUrl.searchParams.set(name, value);
+        }
+
+        const response = await fetch(searchUrl, {
+            headers: { Accept: 'application/json' },
+            credentials: 'same-origin',
+        });
+
+        if (response.status === 409) {
+            const result = await response.json();
+            if (loadingStatus) loadingStatus.dataset.state = 'busy';
+            if (loadingTitle) loadingTitle.textContent = result.message || 'يوجد بحث آخر قيد التنفيذ حالياً. يرجى الانتظار حتى اكتماله.';
+            if (loadingDetail) loadingDetail.textContent = 'يمكنك بدء بحث جديد بعد اكتمال البحث الحالي.';
+
+            return;
+        }
+
+        if (!response.ok) {
+            const result = response.headers.get('content-type')?.includes('application/json')
+                ? await response.json()
+                : null;
+            throw new Error(result?.message || 'Could not complete the movie search. Please try again.');
+        }
+
+        const html = await response.text();
+        navigatingToResults = true;
+        document.open();
+        document.write(html);
+        document.close();
+        window.history.replaceState({}, '', response.url);
+    } catch (error) {
+        if (loadingStatus) loadingStatus.dataset.state = 'error';
+        if (loadingTitle) loadingTitle.textContent = 'Search could not be completed';
+        if (loadingDetail) loadingDetail.textContent = error.message || 'Please try again in a moment.';
+        console.error('Movie source search failed', error);
+    } finally {
+        if (!navigatingToResults) {
+            movieSourceForm.setAttribute('aria-busy', 'false');
+            if (submitButton && submitLabel) {
+                submitButton.disabled = false;
+                submitLabel.textContent = 'Find movie';
+            }
+            if (loadingTitle && loadingStatus?.dataset.state === 'loading') loadingTitle.textContent = defaultTitle;
+            if (loadingDetail && loadingStatus?.dataset.state === 'loading') loadingDetail.textContent = defaultDetail;
+        }
     }
 });
 

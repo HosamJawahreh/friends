@@ -58,8 +58,12 @@
                     <div class="movie-search-loading" data-movie-search-loading role="status" aria-live="polite" aria-atomic="true" hidden>
                         <span class="video-loading-dots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>
                         <span class="movie-search-loading-copy">
-                            <strong>Searching movie sources</strong>
-                            <small>Checking available sources and verifying matching movies.</small>
+                            <strong data-movie-search-title data-default-text="Searching movie sources">
+                                Searching movie sources
+                            </strong>
+                            <small data-movie-search-detail data-default-text="Checking available sources and verifying matching movies.">
+                                Checking available sources and verifying matching movies.
+                            </small>
                         </span>
                     </div>
                 </form>

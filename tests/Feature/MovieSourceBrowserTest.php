@@ -319,26 +319,23 @@ class MovieSourceBrowserTest extends TestCase
     public function test_browser_session_slots_are_shared_across_limiter_instances(): void
     {
         config([
-            'movie_imports.browser_sessions.limit' => 2,
+            'movie_imports.browser_sessions.limit' => 1,
             'movie_imports.browser_sessions.queue_timeout_seconds' => 0,
         ]);
         $firstSession = Cache::lock('movie-source-browser-session:1', 60);
-        $secondSession = Cache::lock('movie-source-browser-session:2', 60);
 
         $this->assertTrue($firstSession->get());
-        $this->assertTrue($secondSession->get());
 
         $operationRan = false;
         try {
             (new MovieBrowserSessionLimiter)->run(function () use (&$operationRan): void {
                 $operationRan = true;
             });
-            $this->fail('A third browser session must not start while both global slots are occupied.');
+            $this->fail('A second browser session must not start while the global slot is occupied.');
         } catch (RuntimeException $exception) {
             $this->assertStringContainsString('browser sessions are busy', $exception->getMessage());
         } finally {
             $firstSession->release();
-            $secondSession->release();
         }
 
         $this->assertFalse($operationRan);

@@ -18,6 +18,7 @@ use App\Http\Controllers\MovieProgressController;
 use App\Http\Controllers\PlayerController;
 use App\Http\Controllers\SeriesController;
 use App\Http\Controllers\WatchProgressController;
+use App\Http\Middleware\EnsureSingleMovieSearch;
 use App\Http\Middleware\EnsureUserDeviceSession;
 use App\Support\MovieSourceBrowser;
 use Illuminate\Support\Facades\Route;
@@ -59,7 +60,9 @@ Route::middleware(['auth', EnsureUserDeviceSession::class])->group(function (): 
     Route::middleware('can:manage-users')->prefix('manage/library')->name('admin.library.')->group(function (): void {
         Route::get('/', [LibraryController::class, 'index'])->name('index');
         Route::get('/movies/create', [LibraryController::class, 'createMovie'])->name('movies.create');
-        Route::get('/movies/source-search', [MovieImportController::class, 'search'])->middleware('throttle:30,1')->name('movies.source-search');
+        Route::get('/movies/source-search', [MovieImportController::class, 'search'])
+            ->middleware([EnsureSingleMovieSearch::class, 'throttle:30,1'])
+            ->name('movies.source-search');
         Route::post('/movies/import', [MovieImportController::class, 'store'])->middleware('throttle:10,1')->name('movies.import');
         Route::get('/movies/imports/status', [MovieImportStatusController::class, 'index'])->middleware('throttle:60,1')->name('movies.imports.status');
         Route::post('/movies/imports/{import}/start', [MovieImportStatusController::class, 'start'])->middleware('throttle:30,1')->name('movies.imports.start');

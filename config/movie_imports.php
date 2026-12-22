@@ -7,9 +7,16 @@ return [
     'chrome' => env('MOVIE_SOURCE_CHROME'),
     'ld_library_path' => env('MOVIE_SOURCE_LD_LIBRARY_PATH'),
     'catalog_enabled' => env('MOVIE_CATALOG_ENABLED', true),
+    'search_lock_seconds' => max(
+        60,
+        (int) env('MOVIE_SOURCE_SEARCH_LOCK_SECONDS', 360),
+        (int) env('MOVIE_SOURCE_OVERALL_TIMEOUT_SECONDS', 150)
+            + (int) env('INTERNET_ARCHIVE_SEARCH_BUDGET_SECONDS', 75)
+            + 60,
+    ),
     'browser_sessions' => [
-        'limit' => max(1, (int) env('MOVIE_SOURCE_SESSION_LIMIT', 2)),
-        'queue_timeout_seconds' => max(0, (int) env('MOVIE_SOURCE_SESSION_QUEUE_TIMEOUT_SECONDS', 90)),
+        'limit' => max(1, (int) env('MOVIE_SOURCE_SESSION_LIMIT', 1)),
+        'queue_timeout_seconds' => max(0, (int) env('MOVIE_SOURCE_SESSION_QUEUE_TIMEOUT_SECONDS', 0)),
         'lock_seconds' => max(60, (int) env('MOVIE_SOURCE_SESSION_LOCK_SECONDS', 240)),
     ],
     'timeouts' => [
