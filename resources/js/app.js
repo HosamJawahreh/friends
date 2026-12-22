@@ -2412,6 +2412,9 @@ const movieSourceForm = document.querySelector('.movie-source-form');
 movieSourceForm?.addEventListener('submit', () => {
     const submitButton = movieSourceForm.querySelector('button[type="submit"]');
     const submitLabel = submitButton?.querySelector('span');
+    const loadingStatus = movieSourceForm.querySelector('[data-movie-search-loading]');
+    movieSourceForm.setAttribute('aria-busy', 'true');
+    if (loadingStatus) loadingStatus.hidden = false;
     if (submitButton && submitLabel) {
         submitButton.disabled = true;
         submitLabel.textContent = 'Searching...';
@@ -2500,11 +2503,18 @@ if (sourceImports) {
                 return;
             }
             const data = await response.json();
+            const imports = Array.isArray(data.imports) ? data.imports : [];
             if (pollError) {
                 pollError.textContent = '';
                 pollError.hidden = true;
             }
-            for (const item of data.imports || []) {
+            const visibleImportIds = new Set(imports.map((item) => Number(item.id)));
+            for (const row of rows) {
+                if (row.isConnected && !visibleImportIds.has(Number(row.dataset.sourceImportId))) {
+                    row.remove();
+                }
+            }
+            for (const item of imports) {
                 const row = rows.find((entry) => Number(entry.dataset.sourceImportId) === item.id);
                 if (!row) continue;
                 row.dataset.importStatus = item.status;
@@ -2532,6 +2542,11 @@ if (sourceImports) {
                 if (cancelForm) cancelForm.hidden = !['queued', 'starting', 'running', 'failed'].includes(item.status);
                 const link = row.querySelector('[data-import-movie-link]');
                 if (item.movie_url) { link.href = item.movie_url; link.hidden = false; }
+            }
+            if (!sourceImports.querySelector('[data-source-import-id]')) {
+                clearInterval(timer);
+                sourceImports.closest('.movie-imports-panel')?.remove();
+                return;
             }
             const queuedRows = rows.filter((row) => row.dataset.importStatus === 'queued');
             for (const queuedRow of queuedRows) {

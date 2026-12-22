@@ -615,8 +615,16 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .movie-source-search-control input::placeholder { color: #77716c; }
 .movie-source-submit { display: inline-flex; min-width: 132px; min-height: 44px; align-items: center; justify-content: center; gap: 10px; padding: 0 15px; border: 1px solid rgba(255,221,115,.6); border-radius: 3px; background: linear-gradient(135deg, #ffdc70, #f3bd35); color: #21180b; cursor: pointer; font-size: 10px; font-weight: 700; white-space: nowrap; transition: transform .18s ease, box-shadow .18s ease, filter .18s ease; }
 .movie-source-submit:hover { transform: translateY(-1px); box-shadow: 0 5px 16px rgba(247,201,72,.18); filter: brightness(1.05); }
+.movie-source-submit:disabled { cursor: progress; opacity: .76; transform: none; }
 .movie-source-submit svg { width: 15px; height: 15px; }
 .movie-source-hint { margin: 8px 0 0; color: #847d74; font-size: 9px; line-height: 1.5; }
+.movie-search-loading { display: flex; width: 100%; align-items: center; gap: 13px; margin-top: 12px; padding: 13px 15px; border: 1px solid rgba(247,201,72,.2); border-radius: 4px; background: linear-gradient(110deg, rgba(247,201,72,.07), rgba(9,9,9,.35)); color: #e9e1d7; }
+.movie-search-loading[hidden] { display: none; }
+.movie-search-loading .video-loading-dots { flex: 0 0 auto; gap: 6px; filter: none; }
+.movie-search-loading .video-loading-dots i { width: 6px; height: 6px; }
+.movie-search-loading-copy { display: grid; min-width: 0; gap: 4px; }
+.movie-search-loading-copy strong { color: #f3d37e; font-size: 10px; font-weight: 650; }
+.movie-search-loading-copy small { color: #a59c91; font-size: 9px; line-height: 1.5; }
 .movie-source-readiness { margin: 15px 0 0; padding: 10px 12px; border: 1px solid rgba(232,121,109,.22); border-radius: 3px; background: rgba(232,121,109,.055); color: #e7aaa1; font-size: 9px; line-height: 1.6; }
 .movie-source-readiness[role="status"] { border-color: rgba(107,182,171,.22); background: rgba(107,182,171,.055); color: #a9ddd4; }
 .source-results-page { max-width: 1160px; padding-top: 27px; padding-bottom: 72px; }

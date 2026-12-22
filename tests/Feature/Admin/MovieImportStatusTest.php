@@ -68,7 +68,32 @@ class MovieImportStatusTest extends TestCase
             ->assertJsonFragment([
                 'id' => $activeImport->id,
                 'status' => 'running',
-            ]);
+            ])
+            ->assertDontSee('Completed Film');
+    }
+
+    public function test_completed_imports_are_hidden_from_status_and_recent_downloads(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        MovieImport::query()->create([
+            'user_id' => $admin->id,
+            'title' => 'Finished Film',
+            'source' => 'Internet Archive',
+            'source_url' => 'https://archive.org/details/finished-film',
+            'status' => 'complete',
+            'progress_percent' => 100,
+        ]);
+
+        $this->actingAs($admin)
+            ->getJson(route('admin.library.movies.imports.status'))
+            ->assertOk()
+            ->assertJsonPath('imports', []);
+
+        $this->actingAs($admin)
+            ->get(route('admin.library.movies.create'))
+            ->assertOk()
+            ->assertDontSee('Recent downloads')
+            ->assertDontSee('Finished Film');
     }
 
     public function test_admin_can_start_a_waiting_import_without_changing_completed_jobs(): void

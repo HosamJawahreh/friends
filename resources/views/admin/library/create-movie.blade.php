@@ -55,6 +55,13 @@
                         </button>
                     </div>
                     <p class="movie-source-hint">Choose a match to download it directly to the library. Progress stays visible while you search for another movie.</p>
+                    <div class="movie-search-loading" data-movie-search-loading role="status" aria-live="polite" aria-atomic="true" hidden>
+                        <span class="video-loading-dots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>
+                        <span class="movie-search-loading-copy">
+                            <strong>Searching movie sources</strong>
+                            <small>Checking available sources and verifying matching movies.</small>
+                        </span>
+                    </div>
                 </form>
             </section>
             @include('admin.library.partials.movie-imports')

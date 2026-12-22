@@ -32,18 +32,65 @@ class MovieImportController extends Controller
         $localMovies = Movie::query()->where('is_available', true)->get()
             ->filter(fn (Movie $movie): bool => $identity->matchesSearch($movie->title, $query));
 
-        foreach (config('movie_imports.providers', []) as $provider) {
+        $providers = config('movie_imports.providers', []);
+        $blockedProviders = [];
+        $browserProviders = [];
+        foreach ($providers as $provider) {
             $cacheKey = 'movie-source-blocked:'.md5($provider);
             if (Cache::has($cacheKey)) {
+                $blockedProviders[$provider] = true;
+            } elseif ($provider !== 'Internet Archive') {
+                $browserProviders[] = $provider;
+            }
+        }
+
+        $browserResponse = [];
+        $browserException = null;
+        if ($browserProviders !== []) {
+            $browserProviderArgument = count($browserProviders) === 1
+                ? $browserProviders[0]
+                : implode(',', $browserProviders);
+            try {
+                $browserResponse = $browser->run('search', $query, $browserProviderArgument);
+            } catch (Throwable $exception) {
+                $browserException = $exception;
+            }
+        }
+
+        foreach ($providers as $provider) {
+            $cacheKey = 'movie-source-blocked:'.md5($provider);
+            if (isset($blockedProviders[$provider])) {
                 $providerDiagnostics[] = ['name' => $provider, 'status' => 'ACCESS_BLOCKED', 'message' => 'Access blocked recently; paused for 30 minutes.'];
 
                 continue;
             }
 
             try {
-                $response = $provider === 'Internet Archive'
-                    ? ['results' => $archive->search($query)]
-                    : $browser->run('search', $query, $provider);
+                if ($provider === 'Internet Archive') {
+                    $response = ['results' => $archive->search($query)];
+                } else {
+                    if ($browserException !== null) {
+                        throw $browserException;
+                    }
+
+                    $browserResults = $browserResponse['results'] ?? [];
+                    $browserProviderDiagnostics = $browserResponse['providers'] ?? [];
+                    $providerResults = is_array($browserResults)
+                        ? array_values(array_filter(
+                            $browserResults,
+                            fn (mixed $result): bool => is_array($result) && ($result['site'] ?? null) === $provider,
+                        ))
+                        : [];
+                    $providerDiagnostic = is_array($browserProviderDiagnostics)
+                        ? collect($browserProviderDiagnostics)->first(
+                            fn (mixed $diagnostic): bool => is_array($diagnostic) && ($diagnostic['name'] ?? null) === $provider,
+                        )
+                        : null;
+                    $response = [
+                        'results' => $providerResults,
+                        'providers' => is_array($providerDiagnostic) ? [$providerDiagnostic] : [],
+                    ];
+                }
                 $diagnostic = $response['providers'][0] ?? [
                     'name' => $provider,
                     'status' => ($response['results'] ?? []) === [] ? 'NO_RESULTS' : 'SUCCESS',

@@ -13,6 +13,7 @@ const sites = [
 const normalize = value => value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 const rawWanted = (process.argv[3] || '').trim();
 const wanted = normalize(rawWanted);
+const requestedSites = new Set((process.argv[4] || '').split(',').map(name => name.trim()).filter(Boolean));
 const action = process.argv[2];
 let browser;
 let chrome;
@@ -333,12 +334,12 @@ try {
     const errors = [];
     const providers = [];
     const seen = new Set();
-    for (const site of sites.filter(item => !process.argv[4] || item.name === process.argv[4])) {
+    for (const site of sites.filter(item => requestedSites.size === 0 || requestedSites.has(item.name))) {
       try {
         const matches = await searchSite(site);
         providers.push({ name: site.name, status: matches.length ? 'SUCCESS' : 'NO_RESULTS', count: matches.length });
         for (const match of matches) {
-          const key = match.title.toLowerCase().replace(/[^\p{Script=Latin}\p{N}]+/gu, ' ').trim() || normalize(match.title);
+          const key = `${site.name}:${match.title.toLowerCase().replace(/[^\p{Script=Latin}\p{N}]+/gu, ' ').trim() || normalize(match.title)}`;
           if (!seen.has(key)) { results.push(match); seen.add(key); }
         }
       } catch (error) {

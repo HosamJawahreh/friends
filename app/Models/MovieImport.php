@@ -13,9 +13,9 @@ class MovieImport extends Model
     #[Scope]
     protected function visibleInRecentDownloads(Builder $query): Builder
     {
-        return $query->where(function (Builder $query): void {
+        return $query->where('status', '!=', 'complete')->where(function (Builder $query): void {
             $query->whereIn('status', ['queued', 'starting', 'running', 'publishing'])
-                ->orWhereIn('id', self::query()->latest()->limit(10)->select('id'));
+                ->orWhereIn('id', self::query()->where('status', '!=', 'complete')->latest()->limit(10)->select('id'));
         });
     }
 
