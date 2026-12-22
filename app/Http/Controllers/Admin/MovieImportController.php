@@ -26,7 +26,6 @@ class MovieImportController extends Controller
     {
         $query = trim($request->validate(['title' => ['required', 'string', 'min:3', 'max:100']])['title']);
         $retryTimedOutProviders = $request->boolean('retry_timeouts');
-        $retryBlockedProviders = $request->boolean('retry_blocked');
         $results = [];
         $error = null;
         $providerDiagnostics = [];
@@ -63,7 +62,7 @@ class MovieImportController extends Controller
                 Cache::forget($cacheKey);
                 $pausedStatus = null;
             }
-            if ($retryBlockedProviders && ($pausedStatus === 'ACCESS_BLOCKED' || $pausedStatus === true)) {
+            if ($pausedStatus === 'ACCESS_BLOCKED' || $pausedStatus === true) {
                 Cache::forget($cacheKey);
                 $pausedStatus = null;
             }
@@ -96,8 +95,7 @@ class MovieImportController extends Controller
                 $providerDiagnostics[] = [
                     'name' => $provider,
                     'status' => $status,
-                    'paused' => true,
-                    'message' => $status === 'TIMEOUT' ? 'Timed out recently; paused for 5 minutes.' : 'Access denied recently; paused for 30 minutes.',
+                    'message' => 'Timed out recently; paused for 5 minutes.',
                 ];
 
                 continue;
@@ -135,8 +133,6 @@ class MovieImportController extends Controller
                 ];
                 $providerDiagnostics[] = $diagnostic;
                 if ($diagnostic['status'] === 'ACCESS_BLOCKED') {
-                    Cache::put($cacheKey, 'ACCESS_BLOCKED', now()->addMinutes(30));
-
                     continue;
                 }
                 if ($diagnostic['status'] === 'TIMEOUT') {
@@ -165,8 +161,8 @@ class MovieImportController extends Controller
                     : (str_contains($exception->getMessage(), 'ACCESS_BLOCKED') ? 'ACCESS_BLOCKED'
                         : (preg_match('/timeout|timed out|cURL error 28/i', $exception->getMessage()) ? 'TIMEOUT' : 'PROVIDER_ERROR'));
                 $providerDiagnostics[] = ['name' => $provider, 'status' => $status, 'message' => $exception->getMessage()];
-                if (in_array($status, ['ACCESS_BLOCKED', 'TIMEOUT'], true)) {
-                    Cache::put($cacheKey, $status, now()->addMinutes($status === 'ACCESS_BLOCKED' ? 30 : 5));
+                if ($status === 'TIMEOUT') {
+                    Cache::put($cacheKey, $status, now()->addMinutes(5));
                 }
                 if ($exception instanceof MovieSourceBrowserException) {
                     $diagnosticId = $exception->diagnosticId;
@@ -215,7 +211,6 @@ class MovieImportController extends Controller
         $completedSearches = $providerStatuses->filter(fn (string $status): bool => in_array($status, ['SUCCESS', 'NO_RESULTS'], true))->count();
         $searchIncomplete = $providerStatuses->contains(fn (string $status): bool => in_array($status, ['ACCESS_BLOCKED', 'TIMEOUT', 'PROVIDER_ERROR', 'INFRASTRUCTURE_ERROR'], true));
         $canRetryTimedOutProviders = $providerStatuses->contains('TIMEOUT');
-        $canRetryBlockedProviders = $providerStatuses->contains('ACCESS_BLOCKED');
 
         if ($results === [] && $localMovies->isEmpty() && $completedSearches === 0) {
             $error = $providerDiagnostics === []
@@ -248,9 +243,7 @@ class MovieImportController extends Controller
                     'NO_RESULTS' => ['label' => 'No results', 'message' => 'No matching titles were found at this source.'],
                     'ACCESS_BLOCKED' => [
                         'label' => 'Access denied',
-                        'message' => ($provider['paused'] ?? false)
-                            ? 'This source is paused after an earlier access denial. Retry it to check again now.'
-                            : 'This source denied access on this search. It is paused for 30 minutes; other sources were checked.',
+                        'message' => 'This source denied access on this search. Other sources were checked.',
                     ],
                     'TIMEOUT' => ['label' => 'Timed out', 'message' => str_contains((string) ($provider['message'] ?? ''), 'paused')
                         ? 'This source timed out recently and is paused for 5 minutes.'
@@ -277,7 +270,6 @@ class MovieImportController extends Controller
             'providerDisplayDiagnostics',
             'searchIncomplete',
             'canRetryTimedOutProviders',
-            'canRetryBlockedProviders',
             'technicalError',
             'imports',
             'metadataNotice',

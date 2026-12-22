@@ -152,7 +152,7 @@ class MovieImportTest extends TestCase
             ->assertDontSee('Retry timed-out sources');
     }
 
-    public function test_admin_can_retry_an_access_denied_provider_before_its_cooldown_expires(): void
+    public function test_access_denied_provider_is_checked_again_on_the_next_search(): void
     {
         $admin = User::factory()->create(['is_admin' => true]);
         $browser = Mockery::mock(MovieSourceBrowser::class);
@@ -166,20 +166,18 @@ class MovieImportTest extends TestCase
             ->get(route('admin.library.movies.source-search', ['title' => 'Joker']))
             ->assertOk()
             ->assertSee('Access denied')
-            ->assertSee('Retry access denied sources');
-
-        $this->assertSame('ACCESS_BLOCKED', Cache::get('movie-source-blocked:'.md5('FaselHD')));
+            ->assertSee('This source denied access on this search.');
 
         $this->actingAs($admin)
-            ->get(route('admin.library.movies.source-search', ['title' => 'Joker', 'retry_blocked' => 1]))
+            ->get(route('admin.library.movies.source-search', ['title' => 'Joker']))
             ->assertOk()
             ->assertSee('No results')
-            ->assertDontSee('Retry access denied sources');
+            ->assertDontSee('This source is paused after an earlier access denial.');
 
         $this->assertFalse(Cache::has('movie-source-blocked:'.md5('FaselHD')));
     }
 
-    public function test_retry_clears_legacy_boolean_access_denial_cache(): void
+    public function test_next_search_clears_legacy_boolean_access_denial_cache(): void
     {
         $admin = User::factory()->create(['is_admin' => true]);
         $cacheKey = 'movie-source-blocked:'.md5('FaselHD');
@@ -190,7 +188,7 @@ class MovieImportTest extends TestCase
         $this->app->instance(MovieSourceBrowser::class, $browser);
 
         $this->actingAs($admin)
-            ->get(route('admin.library.movies.source-search', ['title' => 'Joker', 'retry_blocked' => 1]))
+            ->get(route('admin.library.movies.source-search', ['title' => 'Joker']))
             ->assertOk()
             ->assertSee('No results');
 
@@ -236,7 +234,7 @@ class MovieImportTest extends TestCase
             ->assertSee('YOUR LIBRARY');
     }
 
-    public function test_blocked_providers_are_paused_while_archive_search_continues(): void
+    public function test_old_blocked_provider_cache_is_cleared_and_sources_are_checked_with_archive(): void
     {
         config(['movie_imports.providers' => ['FaselHD', 'EgyDead', 'Internet Archive']]);
         $admin = User::factory()->create(['is_admin' => true]);
@@ -245,7 +243,14 @@ class MovieImportTest extends TestCase
         Cache::put($faselBlockedKey, 'ACCESS_BLOCKED', now()->addMinutes(30));
         Cache::put($egyDeadBlockedKey, true, now()->addMinutes(30));
         $browser = Mockery::mock(MovieSourceBrowser::class);
-        $browser->shouldNotReceive('run');
+        $browser->shouldReceive('run')->twice()->with('search', 'Example Film', 'FaselHD,EgyDead')
+            ->andReturn([
+                'results' => [],
+                'providers' => [
+                    ['name' => 'FaselHD', 'status' => 'NO_RESULTS'],
+                    ['name' => 'EgyDead', 'status' => 'NO_RESULTS'],
+                ],
+            ]);
         $this->app->instance(MovieSourceBrowser::class, $browser);
         $archive = Mockery::mock(InternetArchiveMovieProvider::class);
         $archive->shouldReceive('search')->twice()->with('Example Film')->andReturn([[
@@ -257,12 +262,12 @@ class MovieImportTest extends TestCase
 
         for ($attempt = 0; $attempt < 2; $attempt++) {
             $this->actingAs($admin)->get(route('admin.library.movies.source-search', ['title' => 'Example Film']))
-                ->assertOk()->assertSee('Access denied')->assertSee('Example Film')
+                ->assertOk()->assertSee('No results')->assertSee('Example Film')
                 ->assertDontSee('ACCESS_BLOCKED')
                 ->assertDontSee('Retry timed-out sources');
 
-            $this->assertTrue(Cache::has($faselBlockedKey));
-            $this->assertTrue(Cache::has($egyDeadBlockedKey));
+            $this->assertFalse(Cache::has($faselBlockedKey));
+            $this->assertFalse(Cache::has($egyDeadBlockedKey));
         }
     }
 

@@ -77,14 +77,6 @@
                     </a>
                 </div>
             @endif
-            @if ($canRetryBlockedProviders)
-                <div class="source-provider-retry">
-                    <small>Access denied providers are paused for 30 minutes. Retry now after updating the browser or source configuration.</small>
-                    <a class="source-results-search-link" href="{{ route('admin.library.movies.source-search', ['title' => $query, 'retry_blocked' => 1]) }}">
-                        Retry access denied sources <span aria-hidden="true">↻</span>
-                    </a>
-                </div>
-            @endif
         </section>
 
         @if ($searchIncomplete && ($results !== [] || $localMovies->isNotEmpty()))
