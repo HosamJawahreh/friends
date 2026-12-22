@@ -231,7 +231,7 @@ class ImportMovie implements ShouldQueue
             $sourceProbeOutput = '';
             $sourceProbeError = '';
             if ($sourceDuration <= 0) {
-                $sourceProbe = Process::timeout(30)->run([
+                $sourceProbe = Process::timeout((int) config('movie_imports.timeouts.media_inspection_seconds', 45))->run([
                     $ffprobeBinary, '-v', 'error', '-headers', "Referer: {$referer}\r\n",
                     '-show_entries', 'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1',
                     ...$this->httpsTlsOptions($url), '-i', $url,
@@ -367,7 +367,7 @@ class ImportMovie implements ShouldQueue
 
             $import->update(['phase' => 'Verifying movie', 'progress_percent' => 96, 'downloaded_bytes' => $bytes]);
 
-            $probe = Process::timeout(30)->run([
+            $probe = Process::timeout((int) config('movie_imports.timeouts.media_inspection_seconds', 45))->run([
                 $ffprobeBinary, '-v', 'error', '-show_entries', 'format=duration',
                 '-of', 'default=noprint_wrappers=1:nokey=1', $disk->path($temporary),
             ]);

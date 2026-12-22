@@ -27,6 +27,7 @@ class MovieSourceBrowserException extends RuntimeException
         public readonly string $diagnosticId,
         public readonly array $runtimeDiagnostic,
         ?Throwable $previous = null,
+        public readonly string $status = 'INFRASTRUCTURE_ERROR',
     ) {
         parent::__construct($message, previous: $previous);
     }

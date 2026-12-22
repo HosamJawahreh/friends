@@ -14,6 +14,7 @@ use App\Support\MovieSourceBrowser;
 use App\Support\PosterArtworkGenerator;
 use App\Support\WikipediaMovieCatalog;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -149,6 +150,27 @@ class MovieImportTest extends TestCase
             ->assertOk()
             ->assertSee('No results')
             ->assertDontSee('Retry timed-out sources');
+    }
+
+    public function test_browser_infrastructure_timeout_is_not_saved_as_provider_timeout_or_access_blocked(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        $browser = Mockery::mock(MovieSourceBrowser::class);
+        $browser->shouldReceive('run')->once()->andThrow(new MovieSourceBrowserException(
+            'The CDP connection timed out.',
+            'test-diagnostic',
+            [],
+            status: 'INFRASTRUCTURE_ERROR',
+        ));
+        $this->app->instance(MovieSourceBrowser::class, $browser);
+
+        $this->actingAs($admin)
+            ->get(route('admin.library.movies.source-search', ['title' => 'Arrival']))
+            ->assertOk()
+            ->assertSee('Temporarily unavailable')
+            ->assertSee('not marked as blocked');
+
+        $this->assertFalse(Cache::has('movie-source-blocked:'.md5('FaselHD')));
     }
 
     public function test_local_joker_search_shows_the_year_from_its_verified_filename(): void

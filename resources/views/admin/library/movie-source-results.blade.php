@@ -82,7 +82,7 @@
         @if ($searchIncomplete && ($results !== [] || $localMovies->isNotEmpty()))
             <div class="source-results-notice" role="status">
                 <strong>Some sources were skipped</strong>
-                <p>Blocked sources are skipped while available sources are searched. Results below include matches from sources that responded.</p>
+                <p>Some providers may be temporarily unavailable or may have denied access. Matches below include only sources that responded successfully.</p>
             </div>
         @endif
 

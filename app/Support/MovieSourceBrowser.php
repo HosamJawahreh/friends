@@ -13,7 +13,11 @@ use Throwable;
 
 class MovieSourceBrowser
 {
-    public function __construct(private ExecutableFinder $executableFinder, private InternetArchiveMovieProvider $archive) {}
+    public function __construct(
+        private ExecutableFinder $executableFinder,
+        private InternetArchiveMovieProvider $archive,
+        private MovieBrowserSessionLimiter $sessionLimiter,
+    ) {}
 
     /** @return array<string, string> */
     public function runtimeEnvironment(): array
@@ -75,13 +79,20 @@ class MovieSourceBrowser
 
         $diagnosticId = (string) Str::uuid();
         $runtimeDiagnostic = $this->runtimeDiagnostic($node, $processSettings['chrome']);
+        $searchTimeout = (int) config('movie_imports.timeouts.overall_search_seconds', 150);
+        $resolveTimeout = (int) config('movie_imports.timeouts.resolve_seconds', 120);
+        $overallTimeout = $action === 'search' ? $searchTimeout : $resolveTimeout;
         Log::info('Movie browser PHP runtime before Node launch.', [
             'diagnostic_id' => $diagnosticId,
             ...$runtimeDiagnostic,
         ]);
 
         try {
-            $result = Process::env($processSettings['environment'])->timeout($action === 'search' ? 90 : 120)->run($command);
+            $result = $this->sessionLimiter->run(
+                fn () => Process::env($processSettings['environment'])
+                    ->timeout($overallTimeout + 10)
+                    ->run($command),
+            );
         } catch (Throwable $exception) {
             $detail = $this->redactSensitiveValues($exception->getMessage(), $sensitiveValues);
             throw new MovieSourceBrowserException(
@@ -89,6 +100,7 @@ class MovieSourceBrowser
                 $diagnosticId,
                 $runtimeDiagnostic,
                 $exception,
+                'INFRASTRUCTURE_ERROR',
             );
         }
 
@@ -99,13 +111,21 @@ class MovieSourceBrowser
                 'Movie browser exited with code '.$result->exitCode().': '.($detail ?: 'No diagnostic output. Check server process restrictions.'),
                 $diagnosticId,
                 $runtimeDiagnostic,
+                status: str_starts_with($detail, 'BROWSER_INFRASTRUCTURE_ERROR:')
+                    ? 'INFRASTRUCTURE_ERROR'
+                    : 'PROVIDER_ERROR',
             );
         }
 
         $data = json_decode($result->output(), true);
 
         if (! is_array($data)) {
-            throw new RuntimeException('Movie source browser returned an invalid response.');
+            throw new MovieSourceBrowserException(
+                'Movie source browser returned an invalid response.',
+                $diagnosticId,
+                $runtimeDiagnostic,
+                status: 'INFRASTRUCTURE_ERROR',
+            );
         }
 
         return $data;
@@ -496,6 +516,14 @@ JS;
         $environment = [
             'MOVIE_SOURCE_CDP_URL' => $cdpUrl,
             'MOVIE_SOURCE_CHROME' => $chrome,
+            'MOVIE_SOURCE_CDP_CONNECT_TIMEOUT_MS' => (string) config('movie_imports.timeouts.cdp_connect_ms', 10000),
+            'MOVIE_SOURCE_CONTEXT_TIMEOUT_MS' => (string) config('movie_imports.timeouts.context_creation_ms', 10000),
+            'MOVIE_SOURCE_NAVIGATION_TIMEOUT_MS' => (string) config('movie_imports.timeouts.page_navigation_ms', 12000),
+            'MOVIE_SOURCE_PROVIDER_TIMEOUT_MS' => (string) config('movie_imports.timeouts.provider_search_ms', 45000),
+            'MOVIE_SOURCE_HTTP_TIMEOUT_MS' => (string) config('movie_imports.timeouts.http_request_ms', 12000),
+            'MOVIE_SOURCE_METADATA_TIMEOUT_MS' => (string) config('movie_imports.timeouts.metadata_ms', 15000),
+            'MOVIE_SOURCE_OVERALL_SEARCH_TIMEOUT_MS' => (string) (config('movie_imports.timeouts.overall_search_seconds', 150) * 1000),
+            'MOVIE_SOURCE_RESOLVE_TIMEOUT_MS' => (string) (config('movie_imports.timeouts.resolve_seconds', 120) * 1000),
         ];
 
         if ($configuredLibraryPath !== '') {

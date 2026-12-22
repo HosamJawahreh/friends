@@ -4,6 +4,14 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { enrichMovieResult, isMatchingMovieTitle, movieListingQuery } from './movie-source-metadata.mjs';
+import {
+  BrowserInfrastructureError,
+  ProviderTimeoutError,
+  connectOverCdpWithRetry,
+  isBrowserInfrastructureError,
+  withIsolatedContext,
+  withTimeout,
+} from './movie-source-browser-session.mjs';
 
 const sites = [
   { name: 'FaselHD', origin: 'https://web122112x.faselhdx.life', path: '/movies/' },
@@ -35,50 +43,129 @@ const verificationTitles = (() => {
 })();
 const hasRequestedMovieTitle = title => verificationTitles.some(requestedTitle => isMatchingMovieTitle(title, requestedTitle));
 const action = process.argv[2];
+const timeout = {
+  cdpConnect: Number(process.env.MOVIE_SOURCE_CDP_CONNECT_TIMEOUT_MS || 10000),
+  contextCreation: Number(process.env.MOVIE_SOURCE_CONTEXT_TIMEOUT_MS || 10000),
+  navigation: Number(process.env.MOVIE_SOURCE_NAVIGATION_TIMEOUT_MS || 12000),
+  providerSearch: Number(process.env.MOVIE_SOURCE_PROVIDER_TIMEOUT_MS || 45000),
+  httpRequest: Number(process.env.MOVIE_SOURCE_HTTP_TIMEOUT_MS || 12000),
+  metadata: Number(process.env.MOVIE_SOURCE_METADATA_TIMEOUT_MS || 15000),
+  overallSearch: Number(process.env.MOVIE_SOURCE_OVERALL_SEARCH_TIMEOUT_MS || 150000),
+};
 let browser;
 let chrome;
 let profile;
+let localCdpEndpoint;
+let browserDisconnected = false;
+let chromeError = '';
+const activeContexts = new Set();
+
+function rememberBrowser(connection) {
+  browser = connection;
+  browserDisconnected = false;
+  connection.on('disconnected', () => {
+    if (browser === connection) {
+      browserDisconnected = true;
+    }
+  });
+
+  return connection;
+}
+
+async function connect(endpoint, connectTimeoutMs = timeout.cdpConnect) {
+  const connection = await connectOverCdpWithRetry(
+    (url, options) => chromium.connectOverCDP(url, options),
+    endpoint,
+    connectTimeoutMs,
+  );
+
+  return rememberBrowser(connection);
+}
 
 async function openBrowser() {
   if (process.env.MOVIE_SOURCE_CDP_URL) {
-    browser = await chromium.connectOverCDP(process.env.MOVIE_SOURCE_CDP_URL);
-    return;
+    return connect(process.env.MOVIE_SOURCE_CDP_URL);
   }
-  profile = await mkdtemp(join(tmpdir(), 'friends-movie-chrome-'));
-  const port = 40000 + Math.floor(Math.random() * 20000);
-  const binary = process.env.MOVIE_SOURCE_CHROME || '/usr/bin/google-chrome';
-  const flags = [`--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-dev-shm-usage', '--no-sandbox', '--disable-gpu'];
-  if (!process.env.DISPLAY) flags.push('--headless=new');
-  chrome = spawn(binary, flags, { stdio: ['ignore', 'ignore', 'pipe'] });
-  let chromeError = '';
-  chrome.stderr.on('data', chunk => { chromeError = (chromeError + chunk.toString()).slice(-1200); });
-  chrome.on('error', error => { chromeError = error.message; });
-  for (let attempt = 0; attempt < 40; attempt++) {
+
+  if (!chrome) {
+    profile = await mkdtemp(join(tmpdir(), 'friends-movie-chrome-'));
+    const port = 40000 + Math.floor(Math.random() * 20000);
+    const binary = process.env.MOVIE_SOURCE_CHROME || '/usr/bin/google-chrome';
+    const flags = [`--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-dev-shm-usage', '--no-sandbox', '--disable-gpu'];
+    if (!process.env.DISPLAY) flags.push('--headless=new');
+    chrome = spawn(binary, flags, { stdio: ['ignore', 'ignore', 'pipe'] });
+    localCdpEndpoint = `http://127.0.0.1:${port}`;
+    chrome.stderr.on('data', chunk => { chromeError = (chromeError + chunk.toString()).slice(-1200); });
+    chrome.on('error', error => { chromeError = error.message; });
+  }
+
+  const readinessDeadline = Date.now() + timeout.contextCreation;
+  while (Date.now() < readinessDeadline) {
     try {
-      browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`, { timeout: 1500 });
-      return;
-    } catch {
-      if (chrome.exitCode !== null) break;
+      return await connect(localCdpEndpoint, Math.min(1500, timeout.cdpConnect));
+    } catch (error) {
+      if (chrome.exitCode !== null) {
+        throw new BrowserInfrastructureError(`Local Chromium could not start: ${chromeError.trim() || error.message}`, { cause: error });
+      }
       await new Promise(resolve => setTimeout(resolve, 500));
     }
   }
-  throw new Error(`Chrome could not start: ${chromeError.trim() || 'No diagnostic output. Check display and process restrictions.'}`);
+
+  throw new BrowserInfrastructureError(`Local Chromium did not become ready: ${chromeError.trim() || 'startup deadline exceeded.'}`);
 }
 
-async function pageFor(url, timeout = 30000) {
-  const page = await browser.contexts()[0].newPage();
+async function disconnectBrowser() {
+  const connection = browser;
+  browser = undefined;
+  browserDisconnected = false;
+  await connection?.close().catch(() => {});
+}
+
+function assertBrowserConnected() {
+  if (!browser || browserDisconnected || !browser.isConnected()) {
+    throw new BrowserInfrastructureError('The Chromium CDP connection was lost.');
+  }
+
+  return browser;
+}
+
+function isProviderTimeout(error) {
+  return error instanceof ProviderTimeoutError
+    || /timeout|timed out|ERR_NAME_NOT_RESOLVED|ERR_CONNECTION_(?:TIMED_OUT|RESET|REFUSED)|ERR_NETWORK_CHANGED|EAI_AGAIN|ENOTFOUND|ECONNRESET|ECONNREFUSED|ECONNABORTED|ETIMEDOUT|EHOSTUNREACH/i.test(String(error?.message ?? error));
+}
+
+async function pageFor(context, url, navigationTimeoutMs = timeout.navigation) {
+  let page;
   try {
-    const response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout });
-    if ([401, 403, 429, 503].includes(response?.status())) throw new Error('ACCESS_BLOCKED: source denied the browser');
+    page = await context.newPage();
+  } catch (error) {
+    throw new BrowserInfrastructureError('Chromium could not create a page.', { cause: error });
+  }
+
+  try {
+    const response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: navigationTimeoutMs });
+    if ([401, 403, 429].includes(response?.status())) {
+      throw new Error('ACCESS_BLOCKED: source denied the browser');
+    }
+    if (response?.status() === 408 || response?.status() >= 500) {
+      throw new ProviderTimeoutError(`Provider returned temporary HTTP ${response.status()}.`);
+    }
 
     return page;
   } catch (error) {
-    if (/timeout|timed out/i.test(error.message)) {
+    if (isBrowserInfrastructureError(error)) {
+      await page.close().catch(() => {});
+      throw new BrowserInfrastructureError('The Chromium CDP session failed during navigation.', { cause: error });
+    }
+
+    if (isProviderTimeout(error)) {
       const title = await page.title().catch(() => '');
       if (/just a moment|attention required|cloudflare|verify you are human/i.test(title)) {
         await page.close().catch(() => {});
         throw new Error('ACCESS_BLOCKED: source challenge');
       }
+      await page.close().catch(() => {});
+      throw new ProviderTimeoutError('Provider page navigation timed out.');
     }
     await page.close().catch(() => {});
     throw error;
@@ -97,49 +184,63 @@ function allowed(url, site) {
 }
 
 async function searchSite(site) {
-  const page = await pageFor(`${site.origin}/?s=${encodeURIComponent(rawWanted)}`, 12000);
-  try {
-    const title = await page.title();
-    if (/just a moment|attention required|cloudflare/i.test(title)) throw new Error('ACCESS_BLOCKED: source challenge');
-    if (site.name === 'FaselHD' && await page.locator('#postList').count() === 0) throw new Error('The site did not return a movie search page.');
-    const entries = await page.locator('a[href]').evaluateAll(links => links.map(link => ({
-      url: link.href,
-      title: link.querySelector('img')?.alt || link.getAttribute('title') || link.innerText || '',
-      poster: link.querySelector('img')?.getAttribute('data-src') || link.querySelector('img')?.src || '',
-      description: (link.closest('article, li, .post, .item') || link.parentElement?.parentElement)
-        ?.querySelector('.description, .excerpt, .summary, .synopsis, p')?.textContent?.trim() || '',
-    })));
-    const matches = entries
-      .filter(item => allowed(item.url, site))
-      .map(item => {
-        const title = normalize(item.title);
-        const score = isMatchingMovieTitle(item.title, listingQuery)
-          ? (title === listingWanted ? 100 : 90)
-          : 0;
-        return { ...item, score };
-      })
-      .filter(item => item.score >= 65)
-      .sort((left, right) => right.score - left.score)
-      .slice(0, 50)
-      .map(({ score, ...item }) => ({ ...item, site: site.name }));
+  const connectedBrowser = assertBrowserConnected();
 
-    return enrichMatches(matches);
-  } finally { await page.close(); }
+  return withIsolatedContext(
+    connectedBrowser,
+    timeout.contextCreation,
+    timeout.providerSearch,
+    async context => {
+      const page = await pageFor(context, `${site.origin}/?s=${encodeURIComponent(rawWanted)}`);
+      try {
+        const title = await page.title();
+        if (/just a moment|attention required|cloudflare/i.test(title)) throw new Error('ACCESS_BLOCKED: source challenge');
+        if (site.name === 'FaselHD' && await page.locator('#postList').count() === 0) throw new Error('The site did not return a movie search page.');
+        const entries = await page.locator('a[href]').evaluateAll(links => links.map(link => ({
+          url: link.href,
+          title: link.querySelector('img')?.alt || link.getAttribute('title') || link.innerText || '',
+          poster: link.querySelector('img')?.getAttribute('data-src') || link.querySelector('img')?.src || '',
+          description: (link.closest('article, li, .post, .item') || link.parentElement?.parentElement)
+            ?.querySelector('.description, .excerpt, .summary, .synopsis, p')?.textContent?.trim() || '',
+        })));
+        const matches = entries
+          .filter(item => allowed(item.url, site))
+          .map(item => {
+            const title = normalize(item.title);
+            const score = isMatchingMovieTitle(item.title, listingQuery)
+              ? (title === listingWanted ? 100 : 90)
+              : 0;
+            return { ...item, score };
+          })
+          .filter(item => item.score >= 65)
+          .sort((left, right) => right.score - left.score)
+          .slice(0, 50)
+          .map(({ score, ...item }) => ({ ...item, site: site.name }));
+
+        return await enrichMatches(matches, context);
+      } finally {
+        await page.close().catch(() => {});
+      }
+    },
+    activeContexts,
+  );
 }
 
-async function enrichMatches(matches) {
+async function enrichMatches(matches, context) {
   const metadataLimit = 12;
   const concurrency = 4;
   const results = [...matches];
   let nextIndex = 0;
+  let metadataTimedOut = false;
 
   await Promise.all(Array.from({ length: Math.min(concurrency, metadataLimit, matches.length) }, async () => {
     while (nextIndex < Math.min(metadataLimit, matches.length)) {
       const index = nextIndex++;
       let detailPage;
       try {
-        detailPage = await pageFor(matches[index].url, 6000);
-        const pageMetadata = await detailPage.evaluate(() => {
+        detailPage = await pageFor(context, matches[index].url, timeout.metadata);
+        const pageMetadata = await withTimeout(
+          () => detailPage.evaluate(() => {
           const meta = selector => document.querySelector(selector)?.getAttribute('content')?.trim() || '';
           const absoluteUrl = value => {
             if (typeof value !== 'string' || value.trim() === '') {
@@ -223,17 +324,26 @@ async function enrichMatches(matches) {
             meta('meta[name="description"]'),
           ].filter(value => typeof value === 'string' && value.trim());
 
-          return {
-            titles,
-            descriptions,
-            images,
-            year: movieSchema.datePublished || movieSchema.dateCreated || '',
-          };
-        });
+            return {
+              titles,
+              descriptions,
+              images,
+              year: movieSchema.datePublished || movieSchema.dateCreated || '',
+            };
+          }),
+          timeout.metadata,
+          () => new ProviderTimeoutError('Source metadata retrieval timed out.'),
+        );
         const enriched = enrichMovieResult(matches[index], pageMetadata, verificationTitles);
         const { source_title_verified: titleVerified, ...result } = enriched;
         results[index] = titleVerified ? result : null;
-      } catch {
+      } catch (error) {
+        if (String(error?.message ?? error).startsWith('ACCESS_BLOCKED:') || isBrowserInfrastructureError(error)) {
+          throw error;
+        }
+        if (error instanceof ProviderTimeoutError) {
+          metadataTimedOut = true;
+        }
         results[index] = hasRequestedMovieTitle(matches[index].title)
           ? {
             ...matches[index],
@@ -255,17 +365,22 @@ async function enrichMatches(matches) {
       : null;
   }
 
-  return results.filter(Boolean);
+  const verifiedResults = results.filter(Boolean);
+  if (verifiedResults.length === 0 && metadataTimedOut) {
+    throw new ProviderTimeoutError('Provider timed out while verifying source metadata.');
+  }
+
+  return verifiedResults;
 }
 
-async function resolveFasel(page) {
+async function resolveFasel(context, page) {
   const frameUrl = await page.locator('iframe[data-src*="video_player"]').first().getAttribute('data-src');
   if (!frameUrl) throw new Error('FaselHD player is unavailable.');
-  const framePage = await pageFor(frameUrl);
+  const framePage = await pageFor(context, frameUrl);
   try {
     await framePage.waitForFunction(() => window.hlsPlaylist?.sources?.[0]?.file, null, { timeout: 15000 });
     const master = await framePage.evaluate(() => window.hlsPlaylist.sources[0].file);
-    const response = await framePage.request.get(master, { headers: { Referer: page.url() }, timeout: 30000 });
+    const response = await framePage.request.get(master, { headers: { Referer: page.url() }, timeout: timeout.httpRequest });
     if (!response.ok()) throw new Error('FaselHD playlist is unavailable.');
     const body = await response.text();
     const lines = body.split(/\r?\n/);
@@ -280,19 +395,21 @@ async function resolveFasel(page) {
     variants.sort((a, b) => (a.quality > 720) - (b.quality > 720) || (a.quality > 720 ? a.quality - b.quality : b.quality - a.quality));
     for (const variant of variants) {
       try {
-        const playlist = await framePage.request.get(variant.url, { headers: { Referer: page.url() }, timeout: 15000 });
+        const playlist = await framePage.request.get(variant.url, { headers: { Referer: page.url() }, timeout: timeout.httpRequest });
         if (playlist.ok()) {
           const contents = await playlist.text();
           variant.duration = [...contents.matchAll(/#EXTINF:([\d.]+)/g)].reduce((sum, match) => sum + Number(match[1]), 0);
         }
-      } catch { /* FFmpeg will report an unavailable variant. */ }
+      } catch (error) {
+        if (isBrowserInfrastructureError(error)) throw error;
+      }
     }
     return variants;
   } finally { await framePage.close(); }
 }
 
-async function resolveStreamHg(url) {
-  const host = await pageFor(url);
+async function resolveStreamHg(context, url) {
+  const host = await pageFor(context, url);
   try {
     host.on('popup', popup => popup.close().catch(() => {}));
     let masterResponse;
@@ -313,16 +430,18 @@ async function resolveStreamHg(url) {
       const next = lines.slice(i + 1).find(line => line.trim() && !line.startsWith('#'));
       if (!next) continue;
       const variantUrl = new URL(next, master).href;
-      const response = await host.request.get(variantUrl, { headers: { Referer: host.url() }, timeout: 15000 });
+      const response = await host.request.get(variantUrl, { headers: { Referer: host.url() }, timeout: timeout.httpRequest });
       if (!response.ok()) continue;
       const contents = await response.text();
       const duration = [...contents.matchAll(/#EXTINF:([\d.]+)/g)].reduce((sum, match) => sum + Number(match[1]), 0);
       const firstSegment = contents.split(/\r?\n/).find(line => line.startsWith('https://'));
       if (duration > 1200 && firstSegment) {
         try {
-          const segment = await host.request.get(firstSegment, { timeout: 8000 });
+          const segment = await host.request.get(firstSegment, { timeout: timeout.httpRequest });
           if (segment.ok() && (await segment.body()).length > 1000) variants.push({ quality, url: variantUrl, duration, format: 'hls', referer: host.url() });
-        } catch { /* Ignore streams whose media segments cannot be reached. */ }
+        } catch (error) {
+          if (isBrowserInfrastructureError(error)) throw error;
+        }
       }
     }
     variants.sort((a, b) => (a.quality > 720) - (b.quality > 720) || (a.quality > 720 ? a.quality - b.quality : b.quality - a.quality));
@@ -330,64 +449,178 @@ async function resolveStreamHg(url) {
   } finally { await host.close(); }
 }
 
-async function resolve(url) {
+async function resolve(url, connectedBrowser) {
   const site = sites.find(item => allowed(url, item));
   if (!site) throw new Error('Unsupported movie URL.');
-  const page = await pageFor(url);
-  try {
-    if (site.name === 'FaselHD') return { site: site.name, variants: await resolveFasel(page) };
-    const form = page.locator('form:has(input[name="View"])').first();
-    if (await form.count()) {
-      await Promise.allSettled([page.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 20000 }), form.evaluate(element => element.submit())]);
-    }
-    const links = await page.locator('.serversList [data-link], .serversList a[href], a.ser-link[href]').evaluateAll(elements => elements.map(element => element.dataset.link || element.href).filter(Boolean));
-    for (const link of links) {
-      let parsed;
-      try { parsed = new URL(link); } catch { continue; }
-      if (parsed.protocol !== 'https:') continue;
-      if (['hgcloud.to', 'streamhg.com'].includes(parsed.hostname)) {
-        try {
-          const variants = await resolveStreamHg(link);
-          if (variants.length) return { site: site.name, variants };
-        } catch { /* Try the next host. */ }
+  return withIsolatedContext(
+    connectedBrowser,
+    timeout.contextCreation,
+    Number(process.env.MOVIE_SOURCE_RESOLVE_TIMEOUT_MS || 120000),
+    async context => {
+      const page = await pageFor(context, url);
+      try {
+        if (site.name === 'FaselHD') {
+          return { site: site.name, variants: await resolveFasel(context, page) };
+        }
+
+        const form = page.locator('form:has(input[name="View"])').first();
+        if (await form.count()) {
+          await Promise.allSettled([
+            page.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: timeout.navigation }),
+            form.evaluate(element => element.submit()),
+          ]);
+        }
+        const links = await page.locator('.serversList [data-link], .serversList a[href], a.ser-link[href]')
+          .evaluateAll(elements => elements.map(element => element.dataset.link || element.href).filter(Boolean));
+        let hostFailure = null;
+        for (const link of links) {
+          let parsed;
+          try { parsed = new URL(link); } catch { continue; }
+          if (parsed.protocol !== 'https:') continue;
+          if (['hgcloud.to', 'streamhg.com'].includes(parsed.hostname)) {
+            try {
+              const variants = await resolveStreamHg(context, link);
+              if (variants.length) return { site: site.name, variants };
+            } catch (error) {
+              if (isBrowserInfrastructureError(error)) throw error;
+              if (String(error.message).startsWith('ACCESS_BLOCKED:') || isProviderTimeout(error)) {
+                hostFailure ??= error;
+              }
+            }
+          }
+          if (/\.(m3u8|mp4)(\?|$)/i.test(link)) {
+            return { site: site.name, variants: [{ quality: 0, url: link }] };
+          }
+        }
+        if (hostFailure !== null) throw hostFailure;
+        throw new Error('EgyDead has no verified playable stream at present.');
+      } finally {
+        await page.close().catch(() => {});
       }
-      if (/\.(m3u8|mp4)(\?|$)/i.test(link)) return { site: site.name, variants: [{ quality: 0, url: link }] };
-    }
-    throw new Error('EgyDead has no verified playable stream at present.');
-  } finally { await page.close(); }
+    },
+    activeContexts,
+    'Stream resolution',
+  );
 }
 
-try {
-  await openBrowser();
-  if (action === 'search') {
-    if (!rawWanted) throw new Error('Movie title is required.');
-    const results = [];
-    const errors = [];
-    const providers = [];
-    const seen = new Set();
-    for (const site of sites.filter(item => requestedSites.size === 0 || requestedSites.has(item.name))) {
+function providerStatus(error) {
+  if (isBrowserInfrastructureError(error)) return 'INFRASTRUCTURE_ERROR';
+  if (String(error.message).startsWith('ACCESS_BLOCKED:')) return 'ACCESS_BLOCKED';
+  if (isProviderTimeout(error)) return 'TIMEOUT';
+
+  return 'PROVIDER_ERROR';
+}
+
+function selectedProviders() {
+  return sites.filter(site => requestedSites.size === 0 || requestedSites.has(site.name));
+}
+
+async function searchAllProviders() {
+  const results = [];
+  const errors = [];
+  const providers = [];
+  const seen = new Set();
+  const providersToSearch = selectedProviders();
+
+  try {
+    await openBrowser();
+  } catch (error) {
+    for (const site of providersToSearch) {
+      providers.push({ name: site.name, status: 'INFRASTRUCTURE_ERROR', message: error.message });
+      errors.push(`${site.name}: ${error.message}`);
+    }
+
+    return { results, errors, providers };
+  }
+
+  for (const site of providersToSearch) {
+    for (let attempt = 0; attempt < 2; attempt++) {
       try {
+        if (!browser || browserDisconnected || !browser.isConnected()) {
+          await disconnectBrowser();
+          await openBrowser();
+        }
+
         const matches = await searchSite(site);
         providers.push({ name: site.name, status: matches.length ? 'SUCCESS' : 'NO_RESULTS', count: matches.length });
         for (const match of matches) {
           const key = `${site.name}:${match.title.toLowerCase().replace(/[^\p{Script=Latin}\p{N}]+/gu, ' ').trim() || normalize(match.title)}`;
-          if (!seen.has(key)) { results.push(match); seen.add(key); }
+          if (!seen.has(key)) {
+            results.push(match);
+            seen.add(key);
+          }
         }
-      } catch (error) {
-        const status = error.message.startsWith('ACCESS_BLOCKED:') ? 'ACCESS_BLOCKED' : /timeout|timed out/i.test(error.message) ? 'TIMEOUT' : 'PROVIDER_ERROR';
+
+        break;
+      } catch (initialError) {
+        let error = initialError;
+        if (providerStatus(error) === 'INFRASTRUCTURE_ERROR' && attempt === 0) {
+          await disconnectBrowser();
+          try {
+            await openBrowser();
+            continue;
+          } catch (reconnectError) {
+            error = reconnectError;
+          }
+        }
+
+        const status = providerStatus(error);
         providers.push({ name: site.name, status, message: error.message });
         errors.push(`${site.name}: ${error.message}`);
+        break;
       }
     }
-    console.log(JSON.stringify({ results, errors, providers }));
+  }
+
+  return { results, errors, providers };
+}
+
+async function runSearch() {
+  return withTimeout(
+    searchAllProviders,
+    timeout.overallSearch,
+    () => {
+      for (const context of activeContexts) {
+        context.close().catch(() => {});
+      }
+
+      return new BrowserInfrastructureError('Overall movie search execution timed out.');
+    },
+  );
+}
+
+async function resolveWithReconnect(url) {
+  await openBrowser();
+  try {
+    return await resolve(url, browser);
+  } catch (error) {
+    if (!isBrowserInfrastructureError(error)) throw error;
+
+    await disconnectBrowser();
+    await openBrowser();
+    return resolve(url, browser);
+  }
+}
+
+try {
+  if (action === 'search') {
+    if (!rawWanted) throw new Error('Movie title is required.');
+    console.log(JSON.stringify(await runSearch()));
   } else if (action === 'resolve') {
-    console.log(JSON.stringify(await resolve(process.argv[3] || '')));
-  } else throw new Error('Unknown action.');
+    console.log(JSON.stringify(await resolveWithReconnect(process.argv[3] || '')));
+  } else {
+    throw new Error('Unknown action.');
+  }
 } catch (error) {
-  console.error(error.message);
+  const prefix = isBrowserInfrastructureError(error) ? 'BROWSER_INFRASTRUCTURE_ERROR: ' : '';
+  console.error(`${prefix}${error.message}`);
   process.exitCode = 1;
 } finally {
-  await browser?.close().catch(() => {});
+  for (const context of activeContexts) {
+    await context.close().catch(() => {});
+  }
+  activeContexts.clear();
+  await disconnectBrowser();
   chrome?.kill();
   if (profile) await rm(profile, { recursive: true, force: true }).catch(() => {});
 }

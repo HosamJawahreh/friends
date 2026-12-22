@@ -2,6 +2,9 @@
 
 namespace App\Support;
 
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use RuntimeException;
@@ -24,6 +27,8 @@ class InternetArchiveMovieProvider
 
     private const VIDEO_EXTENSION = '/\.(?:mp4|m4v|mkv|avi|mov|webm)$/i';
 
+    private ?PendingRequest $httpClient = null;
+
     /** @return array<int, array{site: string, title: string, url: string, poster: ?string, description: string, source_file: string, file_extension: string, file_format: ?string, file_size: int, duration: float}> */
     public function search(string $title): array
     {
@@ -42,12 +47,19 @@ class InternetArchiveMovieProvider
         }
 
         $escapedTitle = addcslashes($this->withoutSequelSuffix($baseTitle), '\\"');
-        $response = Http::connectTimeout(5)->timeout(15)->get('https://archive.org/advancedsearch.php', [
-            'q' => 'title:"'.$escapedTitle.'" AND mediatype:movies',
-            'fl' => ['identifier', 'title', 'year', 'date', 'description', 'mediatype', 'collection', 'licenseurl', 'format', 'size', 'runtime'],
-            'rows' => 100,
-            'output' => 'json',
-        ]);
+        $searchDeadline = microtime(true) + (int) config('movie_imports.archive.search_budget_seconds', 75);
+        $response = $this->archiveRequest(
+            'https://archive.org/advancedsearch.php',
+            'GET',
+            'search_timeout_seconds',
+            [
+                'q' => 'title:"'.$escapedTitle.'" AND mediatype:movies',
+                'fl' => ['identifier', 'title', 'year', 'date', 'description', 'mediatype', 'collection', 'licenseurl', 'format', 'size', 'runtime'],
+                'rows' => 100,
+                'output' => 'json',
+            ],
+            $searchDeadline,
+        );
         if (! $response->successful()) {
             throw new RuntimeException(in_array($response->status(), [403, 429], true)
                 ? 'ACCESS_BLOCKED: Internet Archive API returned HTTP '.$response->status().'.'
@@ -63,12 +75,23 @@ class InternetArchiveMovieProvider
         })->take(20);
 
         $results = [];
+        $hadTransientFailure = false;
         foreach ($items as $item) {
             $id = $item['identifier'] ?? null;
             if (! is_string($id) || ! preg_match('/^[A-Za-z0-9._-]+$/', $id)) {
                 continue;
             }
-            $metadata = $this->metadata($id);
+            try {
+                $metadata = $this->metadata($id, $searchDeadline);
+            } catch (RuntimeException $exception) {
+                if (! $this->isTimeoutFailure($exception)) {
+                    throw $exception;
+                }
+
+                $hadTransientFailure = true;
+
+                continue;
+            }
             $movieMetadata = $metadata['metadata'] ?? [];
             if (! is_array($movieMetadata) || ($movieMetadata['mediatype'] ?? null) !== 'movies') {
                 continue;
@@ -93,14 +116,24 @@ class InternetArchiveMovieProvider
                 continue;
             }
             $metadataYear = $this->metadataYear($movieMetadata, $movieTitle);
-            $movieCandidates = $this->movieFileCandidates($id, $movieTitle, $metadataYear, $playableFiles);
+            try {
+                $movieCandidates = $this->movieFileCandidates($id, $movieTitle, $metadataYear, $playableFiles, $searchDeadline);
+            } catch (RuntimeException $exception) {
+                if (! $this->isTimeoutFailure($exception)) {
+                    throw $exception;
+                }
+
+                $hadTransientFailure = true;
+
+                continue;
+            }
             if ($movieCandidates === []) {
                 continue;
             }
 
             $poster = count($movieCandidates) === 1
                 && $this->hasSingleMovieFileGroup($movieTitle, $metadataYear, $playableFiles)
-                ? $this->posterUrl($id)
+                ? $this->posterUrl($id, $searchDeadline)
                 : null;
             foreach ($movieCandidates as $candidate) {
                 if ($this->titleMatchScore($candidate['title'], $normalizedSearch) < 65
@@ -129,6 +162,10 @@ class InternetArchiveMovieProvider
                     'duration' => $this->duration($file['length'] ?? null),
                 ];
             }
+        }
+
+        if ($results === [] && $hadTransientFailure) {
+            throw new RuntimeException('TIMEOUT: Internet Archive candidates could not be fully verified before the request deadline.');
         }
 
         return $this->deduplicateMovies($results);
@@ -180,6 +217,71 @@ class InternetArchiveMovieProvider
         $score += (int) min(25, floor(((float) ($candidate['duration'] ?? 0)) / 600));
 
         return $score;
+    }
+
+    /**
+     * @param  array<string, mixed>  $query
+     */
+    private function archiveRequest(string $url, string $method, string $timeoutKey, array $query = [], ?float $deadline = null): Response
+    {
+        $configuredTimeout = max(1, (int) config('movie_imports.archive.'.$timeoutKey, 15));
+        $configuredConnectTimeout = max(1, (int) config('movie_imports.archive.connect_timeout_seconds', 10));
+        $attempts = max(1, min(4, (int) config('movie_imports.archive.retry_attempts', 3)));
+        $this->httpClient ??= Http::connectTimeout($configuredConnectTimeout)->timeout($configuredTimeout);
+
+        for ($attempt = 1; $attempt <= $attempts; $attempt++) {
+            $timeout = $configuredTimeout;
+            if ($deadline !== null) {
+                $remaining = $deadline - microtime(true);
+                if ($remaining <= 0) {
+                    throw new RuntimeException('TIMEOUT: Internet Archive search exceeded its configured time budget.');
+                }
+
+                $timeout = min($timeout, max(1, (int) ceil($remaining)));
+            }
+
+            $this->httpClient
+                ->connectTimeout(min($configuredConnectTimeout, $timeout))
+                ->timeout($timeout);
+
+            try {
+                $response = match ($method) {
+                    'GET' => $this->httpClient->get($url, $query),
+                    'HEAD' => $this->httpClient->head($url),
+                    default => throw new RuntimeException('Unsupported Internet Archive HTTP method.'),
+                };
+            } catch (ConnectionException $exception) {
+                if ($attempt === $attempts) {
+                    throw new RuntimeException(
+                        'TIMEOUT: Internet Archive request failed after bounded network retries.',
+                        previous: $exception,
+                    );
+                }
+
+                usleep(min(1_000_000, 250_000 * (2 ** ($attempt - 1))));
+
+                continue;
+            }
+
+            if ($response->serverError() || $response->status() === 408) {
+                if ($attempt === $attempts) {
+                    throw new RuntimeException('TIMEOUT: Internet Archive returned HTTP '.$response->status().' after bounded retries.');
+                }
+
+                usleep(min(1_000_000, 250_000 * (2 ** ($attempt - 1))));
+
+                continue;
+            }
+
+            return $response;
+        }
+
+        throw new RuntimeException('TIMEOUT: Internet Archive request exhausted its retry budget.');
+    }
+
+    private function isTimeoutFailure(RuntimeException $exception): bool
+    {
+        return str_starts_with($exception->getMessage(), 'TIMEOUT:');
     }
 
     /** @return array{site: string, variants: array<int, array{quality: int, url: string, duration: float}>} */
@@ -259,9 +361,14 @@ class InternetArchiveMovieProvider
     }
 
     /** @return array<string, mixed> */
-    private function metadata(string $id): array
+    private function metadata(string $id, ?float $deadline = null): array
     {
-        $response = Http::connectTimeout(3)->timeout(7)->get('https://archive.org/metadata/'.$id);
+        $response = $this->archiveRequest(
+            'https://archive.org/metadata/'.$id,
+            'GET',
+            'metadata_timeout_seconds',
+            deadline: $deadline,
+        );
         if (! $response->successful()) {
             $prefix = in_array($response->status(), [403, 429], true) ? 'ACCESS_BLOCKED: ' : '';
 
@@ -275,10 +382,14 @@ class InternetArchiveMovieProvider
     }
 
     /** @param array<string, mixed> $file */
-    private function isReachable(string $id, array $file): bool
+    private function isReachable(string $id, array $file, ?float $deadline = null): bool
     {
-        $response = Http::connectTimeout(3)->timeout(6)
-            ->head($this->downloadUrl($id, $file['name']));
+        $response = $this->archiveRequest(
+            $this->downloadUrl($id, $file['name']),
+            'HEAD',
+            'file_timeout_seconds',
+            deadline: $deadline,
+        );
         if (in_array($response->status(), [403, 429], true)) {
             throw new RuntimeException('ACCESS_BLOCKED: Internet Archive movie file returned HTTP '.$response->status().'.');
         }
@@ -312,7 +423,7 @@ class InternetArchiveMovieProvider
      * @param  array<int, array<string, mixed>>  $files
      * @return array<int, array{title: string, year: ?string, file: array<string, mixed>}>
      */
-    private function movieFileCandidates(string $id, string $itemTitle, ?string $itemYear, array $files): array
+    private function movieFileCandidates(string $id, string $itemTitle, ?string $itemYear, array $files, ?float $deadline = null): array
     {
         $groups = [];
         $seenFiles = [];
@@ -345,6 +456,7 @@ class InternetArchiveMovieProvider
         }
 
         $candidates = [];
+        $hadTransientFailure = false;
         foreach ($groups as $group) {
             usort($group, function (array $left, array $right): int {
                 $resolution = (int) ($right['file']['height'] ?? 0) <=> (int) ($left['file']['height'] ?? 0);
@@ -360,13 +472,28 @@ class InternetArchiveMovieProvider
             });
 
             foreach ($group as $candidate) {
-                if (! $this->isReachable($id, $candidate['file'])) {
+                try {
+                    $reachable = $this->isReachable($id, $candidate['file'], $deadline);
+                } catch (RuntimeException $exception) {
+                    if (! $this->isTimeoutFailure($exception)) {
+                        throw $exception;
+                    }
+
+                    $hadTransientFailure = true;
+
+                    continue;
+                }
+                if (! $reachable) {
                     continue;
                 }
 
                 $candidates[] = $candidate;
                 break;
             }
+        }
+
+        if ($candidates === [] && $hadTransientFailure) {
+            throw new RuntimeException('TIMEOUT: Internet Archive video inspection failed after bounded network retries.');
         }
 
         return $candidates;
@@ -501,11 +628,16 @@ class InternetArchiveMovieProvider
         return 0;
     }
 
-    private function posterUrl(string $id): ?string
+    private function posterUrl(string $id, ?float $deadline = null): ?string
     {
         $url = 'https://archive.org/services/img/'.$id;
         try {
-            $response = Http::connectTimeout(3)->timeout(6)->get($url);
+            $response = $this->archiveRequest(
+                $url,
+                'GET',
+                'poster_timeout_seconds',
+                deadline: $deadline,
+            );
             $contentType = mb_strtolower(trim(explode(';', $response->header('Content-Type', ''))[0]));
             if (! $response->successful()
                 || ! str_starts_with($contentType, 'image/')

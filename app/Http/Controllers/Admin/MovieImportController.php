@@ -154,8 +154,10 @@ class MovieImportController extends Controller
                     $results[] = $result;
                 }
             } catch (Throwable $exception) {
-                $status = str_contains($exception->getMessage(), 'ACCESS_BLOCKED') ? 'ACCESS_BLOCKED'
-                    : (preg_match('/timeout|timed out|cURL error 28/i', $exception->getMessage()) ? 'TIMEOUT' : 'PROVIDER_ERROR');
+                $status = $exception instanceof MovieSourceBrowserException
+                    ? $exception->status
+                    : (str_contains($exception->getMessage(), 'ACCESS_BLOCKED') ? 'ACCESS_BLOCKED'
+                        : (preg_match('/timeout|timed out|cURL error 28/i', $exception->getMessage()) ? 'TIMEOUT' : 'PROVIDER_ERROR'));
                 $providerDiagnostics[] = ['name' => $provider, 'status' => $status, 'message' => $exception->getMessage()];
                 if (in_array($status, ['ACCESS_BLOCKED', 'TIMEOUT'], true)) {
                     Cache::put($cacheKey, $status, now()->addMinutes($status === 'ACCESS_BLOCKED' ? 30 : 5));
@@ -205,7 +207,7 @@ class MovieImportController extends Controller
 
         $providerStatuses = collect($providerDiagnostics)->pluck('status');
         $completedSearches = $providerStatuses->filter(fn (string $status): bool => in_array($status, ['SUCCESS', 'NO_RESULTS'], true))->count();
-        $searchIncomplete = $providerStatuses->contains(fn (string $status): bool => in_array($status, ['ACCESS_BLOCKED', 'TIMEOUT', 'PROVIDER_ERROR'], true));
+        $searchIncomplete = $providerStatuses->contains(fn (string $status): bool => in_array($status, ['ACCESS_BLOCKED', 'TIMEOUT', 'PROVIDER_ERROR', 'INFRASTRUCTURE_ERROR'], true));
         $canRetryTimedOutProviders = $providerStatuses->contains('TIMEOUT');
 
         if ($results === [] && $localMovies->isEmpty() && $completedSearches === 0) {
@@ -241,6 +243,7 @@ class MovieImportController extends Controller
                     'TIMEOUT' => ['label' => 'Timed out', 'message' => str_contains((string) ($provider['message'] ?? ''), 'paused')
                         ? 'This source timed out recently and is paused for 5 minutes.'
                         : 'This source took too long to respond. Other sources were checked.'],
+                    'INFRASTRUCTURE_ERROR' => ['label' => 'Temporarily unavailable', 'message' => 'The browser service is temporarily unavailable. This source was not marked as blocked.'],
                     'PROVIDER_ERROR' => ['label' => 'Unavailable', 'message' => 'This source could not complete the search.'],
                     default => ['label' => 'Status unknown', 'message' => 'The source status could not be confirmed.'],
                 };

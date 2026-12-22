@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Support\InternetArchiveMovieProvider;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
@@ -772,5 +773,85 @@ class InternetArchiveMovieProviderTest extends TestCase
 
         $this->assertSame([], app(InternetArchiveMovieProvider::class)->search('Joker 2019'));
         Http::assertSentCount(2);
+    }
+
+    public function test_archive_dns_failure_retries_and_recovers_before_reporting_no_results(): void
+    {
+        Http::preventStrayRequests();
+        $attempts = 0;
+        Http::fake(function (Request $request) use (&$attempts) {
+            $attempts++;
+            if ($attempts === 1) {
+                throw new ConnectionException('DNS resolution timed out.');
+            }
+
+            return Http::response(['response' => ['docs' => []]]);
+        });
+
+        $results = app(InternetArchiveMovieProvider::class)->search('Arrival');
+
+        $this->assertSame([], $results);
+        $this->assertSame(2, $attempts);
+    }
+
+    public function test_archive_dns_exhaustion_is_a_timeout_not_a_no_results_response(): void
+    {
+        Http::preventStrayRequests();
+        $attempts = 0;
+        Http::fake(function (Request $request) use (&$attempts) {
+            $attempts++;
+
+            throw new ConnectionException('DNS resolution failed.');
+        });
+
+        try {
+            app(InternetArchiveMovieProvider::class)->search('Arrival');
+            $this->fail('A failed Archive request must not be reported as an empty result set.');
+        } catch (\RuntimeException $exception) {
+            $this->assertStringStartsWith('TIMEOUT:', $exception->getMessage());
+        }
+
+        $this->assertSame(3, $attempts);
+    }
+
+    public function test_transient_archive_server_failure_does_not_discard_other_verified_candidates(): void
+    {
+        Http::preventStrayRequests();
+        $unavailableMetadataAttempts = 0;
+        Http::fake(function (Request $request) use (&$unavailableMetadataAttempts) {
+            $url = $request->url();
+            if (str_contains($url, 'advancedsearch.php')) {
+                return Http::response(['response' => ['docs' => [
+                    ['identifier' => 'temporarily-unavailable', 'title' => 'Arrival', 'mediatype' => 'movies'],
+                    ['identifier' => 'verified-arrival', 'title' => 'Arrival', 'mediatype' => 'movies'],
+                ]]]);
+            }
+            if (str_contains($url, '/metadata/temporarily-unavailable')) {
+                $unavailableMetadataAttempts++;
+
+                return Http::response([], 503);
+            }
+            if (str_contains($url, '/metadata/verified-arrival')) {
+                return Http::response([
+                    'metadata' => ['mediatype' => 'movies', 'title' => 'Arrival'],
+                    'files' => [[
+                        'name' => 'Arrival.mp4',
+                        'format' => 'MPEG4',
+                        'size' => '120000000',
+                        'length' => '01:35:00',
+                    ]],
+                ]);
+            }
+            if (str_contains($url, '/download/verified-arrival/')) {
+                return Http::response('', 200, ['Content-Type' => 'video/mp4']);
+            }
+
+            return Http::response('', 404);
+        });
+
+        $results = app(InternetArchiveMovieProvider::class)->search('Arrival');
+
+        $this->assertSame(['Arrival'], array_column($results, 'title'));
+        $this->assertSame(3, $unavailableMetadataAttempts);
     }
 }
