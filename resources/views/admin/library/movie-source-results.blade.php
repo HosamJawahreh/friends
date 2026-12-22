@@ -24,7 +24,7 @@
         @if ($error)
             <div class="library-studio-status source-results-error" role="alert" data-diagnostic-id="{{ $diagnosticId }}">
                 <div>
-                    <strong>Search could not finish</strong>
+                    <strong>Search temporarily unavailable</strong>
                     <p>{{ $error }}</p>
                     <small>Diagnostic reference: {{ $diagnosticId }}</small>
                 </div>
@@ -32,7 +32,8 @@
             <script>
                 console.error('Movie source search failed', {
                     diagnosticId: {{ \Illuminate\Support\Js::from($diagnosticId) }},
-                    error: {{ \Illuminate\Support\Js::from($error) }},
+                    message: {{ \Illuminate\Support\Js::from($error) }},
+                    error: {{ \Illuminate\Support\Js::from($technicalError ?? $error) }},
                 });
             </script>
         @endif
@@ -40,29 +41,36 @@
         <section class="admin-panel source-provider-panel" aria-label="Source status">
             <div class="source-provider-heading">
                 <div>
-                    <div class="eyebrow">SEARCH HEALTH</div>
-                    <h2>Source status</h2>
+                    <div class="eyebrow">SOURCE AVAILABILITY</div>
+                    <h2>Search coverage</h2>
                 </div>
-                <span class="source-provider-count">{{ count($providerDiagnostics) }} {{ \Illuminate\Support\Str::plural('source', count($providerDiagnostics)) }} checked</span>
+                <span class="source-provider-count">{{ count($providerDisplayDiagnostics) }} {{ \Illuminate\Support\Str::plural('source', count($providerDisplayDiagnostics)) }} checked</span>
             </div>
 
-            @if ($providerDiagnostics !== [])
+            @if ($providerDisplayDiagnostics !== [])
                 <ul class="source-provider-list">
-                    @foreach ($providerDiagnostics as $provider)
+                    @foreach ($providerDisplayDiagnostics as $provider)
                         <li class="source-provider-card source-provider-card--{{ strtolower($provider['status']) }}">
                             <span class="source-provider-indicator" aria-hidden="true"></span>
                             <span class="source-provider-copy">
                                 <strong>{{ $provider['name'] }}</strong>
-                                <small>{{ ! empty($provider['message']) ? $provider['message'] : str_replace('_', ' ', $provider['status']) }}</small>
+                                <small>{{ $provider['message'] }}</small>
                             </span>
-                            <span class="source-provider-state">{{ str_replace('_', ' ', $provider['status']) }}</span>
+                            <span class="source-provider-state">{{ $provider['label'] }}</span>
                         </li>
                     @endforeach
                 </ul>
             @else
-                <p class="source-provider-empty">No movie sources are configured for this search.</p>
+                <p class="source-provider-empty">No movie sources could be checked.</p>
             @endif
         </section>
+
+        @if ($searchIncomplete && ($results !== [] || $localMovies->isNotEmpty()))
+            <div class="source-results-notice" role="status">
+                <strong>Some sources could not be checked</strong>
+                <p>These results may be incomplete. Try again later, or add the movie manually from Movie Studio.</p>
+            </div>
+        @endif
 
         @if ($results !== [] || $localMovies->isNotEmpty())
             <section class="source-results-section" aria-label="Movie search results">
@@ -133,7 +141,7 @@
                 </div>
             </section>
         @elseif (! $error)
-            <section class="source-empty-state" aria-live="polite">
+            <section class="source-empty-state {{ $searchIncomplete ? 'source-empty-state--partial' : '' }}" aria-live="polite">
                 <span class="source-empty-icon" aria-hidden="true">
                     <svg viewBox="0 0 24 24" fill="none">
                         <circle cx="10.8" cy="10.8" r="6.8" stroke="currentColor" stroke-width="1.6" />
@@ -141,10 +149,17 @@
                     </svg>
                 </span>
                 <div>
-                    <div class="eyebrow">NO MATCHES FOUND</div>
-                    <h2>Try a different search</h2>
-                    <p>Adding the release year can help narrow down the right movie.</p>
-                    <a href="{{ route('admin.library.movies.create') }}">Search another title <span aria-hidden="true">→</span></a>
+                    @if ($searchIncomplete)
+                        <div class="eyebrow">SEARCH INCOMPLETE</div>
+                        <h2>We could not check every source</h2>
+                        <p>A source returned no matches, but others were temporarily unavailable. Changing the title may not help; try again later or add the movie manually.</p>
+                        <a href="{{ route('admin.library.movies.create') }}">Return to Movie Studio <span aria-hidden="true">→</span></a>
+                    @else
+                        <div class="eyebrow">NO MATCHES FOUND</div>
+                        <h2>No matches for this title</h2>
+                        <p>Try adding the release year or searching with an alternate title.</p>
+                        <a href="{{ route('admin.library.movies.create') }}">Search another title <span aria-hidden="true">→</span></a>
+                    @endif
                 </div>
             </section>
         @endif

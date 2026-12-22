@@ -29,6 +29,7 @@ class MovieImportController extends Controller
         $providerDiagnostics = [];
         $diagnosticId = null;
         $runtimeDiagnostic = [];
+        $technicalError = null;
         $localMovies = Movie::query()->where('is_available', true)->get()
             ->filter(fn (Movie $movie): bool => $identity->matchesSearch($movie->title, $query));
 
@@ -75,14 +76,19 @@ class MovieImportController extends Controller
                 if ($exception instanceof MovieSourceBrowserException) {
                     $diagnosticId = $exception->diagnosticId;
                     $runtimeDiagnostic = $exception->runtimeDiagnostic;
+                    $technicalError = $exception->getMessage();
                 }
             }
         }
 
-        if ($results === [] && $localMovies->isEmpty() && ! collect($providerDiagnostics)->contains('status', 'NO_RESULTS')) {
-            $error = count($providerDiagnostics) === 1 && isset($providerDiagnostics[0]['message'])
-                ? $providerDiagnostics[0]['message']
-                : 'No provider could complete this search. See provider status below.';
+        $providerStatuses = collect($providerDiagnostics)->pluck('status');
+        $completedSearches = $providerStatuses->filter(fn (string $status): bool => in_array($status, ['SUCCESS', 'NO_RESULTS'], true))->count();
+        $searchIncomplete = $providerStatuses->contains(fn (string $status): bool => in_array($status, ['ACCESS_BLOCKED', 'TIMEOUT', 'PROVIDER_ERROR'], true));
+
+        if ($results === [] && $localMovies->isEmpty() && $completedSearches === 0) {
+            $error = $providerDiagnostics === []
+                ? 'No movie sources are available for this search. You can add the movie manually from Movie Studio.'
+                : 'We could not reach any movie sources. Try again later, or add the movie manually from Movie Studio.';
         }
 
         if ($error !== null) {
@@ -90,7 +96,8 @@ class MovieImportController extends Controller
             Log::warning('Movie source search failed.', [
                 'diagnostic_id' => $diagnosticId,
                 'title' => $query,
-                'error' => $error,
+                'error' => $technicalError ?? $error,
+                'user_message' => $error,
                 'php_fpm_runtime' => $runtimeDiagnostic,
             ]);
         }
@@ -101,7 +108,35 @@ class MovieImportController extends Controller
             'result_count' => count($results),
         ]);
 
-        return view('admin.library.movie-source-results', compact('query', 'results', 'error', 'diagnosticId', 'localMovies', 'providerDiagnostics'));
+        $providerDisplayDiagnostics = collect($providerDiagnostics)
+            ->map(function (array $provider): array {
+                $presentation = match ($provider['status'] ?? null) {
+                    'SUCCESS' => ['label' => 'Available', 'message' => 'This source responded successfully.'],
+                    'NO_RESULTS' => ['label' => 'No results', 'message' => 'No matching titles were found at this source.'],
+                    'ACCESS_BLOCKED' => ['label' => 'Temporarily blocked', 'message' => 'This source temporarily denied access. Try again later.'],
+                    'TIMEOUT' => ['label' => 'Timed out', 'message' => 'This source took too long to respond.'],
+                    'PROVIDER_ERROR' => ['label' => 'Unavailable', 'message' => 'This source could not complete the search.'],
+                    default => ['label' => 'Status unknown', 'message' => 'The source status could not be confirmed.'],
+                };
+
+                return [
+                    'name' => (string) ($provider['name'] ?? 'Movie source'),
+                    'status' => (string) ($provider['status'] ?? 'UNKNOWN'),
+                    ...$presentation,
+                ];
+            })
+            ->all();
+
+        return view('admin.library.movie-source-results', compact(
+            'query',
+            'results',
+            'error',
+            'diagnosticId',
+            'localMovies',
+            'providerDisplayDiagnostics',
+            'searchIncomplete',
+            'technicalError',
+        ));
     }
 
     public function store(Request $request, MovieImportIdentity $identity): RedirectResponse

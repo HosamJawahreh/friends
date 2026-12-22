@@ -648,6 +648,9 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .source-provider-card--access_blocked .source-provider-indicator, .source-provider-card--provider_error .source-provider-indicator, .source-provider-card--timeout .source-provider-indicator { background: #e8796d; box-shadow: 0 0 10px rgba(232,121,109,.3); }
 .source-provider-card--access_blocked .source-provider-state, .source-provider-card--provider_error .source-provider-state, .source-provider-card--timeout .source-provider-state { border-color: rgba(232,121,109,.24); color: #e7aaa1; }
 .source-provider-empty { margin: 0; color: #928a81; font-size: 10px; }
+.source-results-notice { margin: 0 0 20px; padding: 13px 15px; border: 1px solid rgba(224,184,76,.2); border-radius: 4px; background: linear-gradient(110deg, rgba(110,84,28,.15), rgba(27,24,22,.86)); color: #c9b986; }
+.source-results-notice strong { color: #ead89e; font-size: 10px; }
+.source-results-notice p { margin: 4px 0 0; color: #a99c77; font-size: 9px; line-height: 1.6; }
 .source-results-section { margin-top: 4px; }
 .source-results-toolbar { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 13px; }
 .source-results-toolbar h2 { display: flex; align-items: center; gap: 10px; margin: 7px 0 0; color: #f4eee6; font-family: Georgia, serif; font-size: 24px; font-weight: 400; letter-spacing: -.025em; }
@@ -684,6 +687,9 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .source-empty-state a { display: inline-flex; align-items: center; gap: 9px; margin-top: 12px; color: var(--orange-light); font-size: 9px; font-weight: 600; }
 .source-empty-state a span { font-size: 13px; transition: transform .18s ease; }
 .source-empty-state a:hover span { transform: translateX(3px); }
+.source-empty-state--partial { border-color: rgba(224,184,76,.22); background: radial-gradient(ellipse at 0 0, rgba(224,184,76,.09), transparent 43%), linear-gradient(135deg, #1e1c19, #171615 76%); }
+.source-empty-state--partial .source-empty-icon { border-color: rgba(224,184,76,.3); background: rgba(224,184,76,.08); color: #e0c269; }
+.source-empty-state--partial .eyebrow { color: #d3b961; }
 .library-studio-column { display: flex; min-width: 0; flex-direction: column; gap: 17px; }
 .library-studio-single-column { width: min(100%, 960px); margin-inline: auto; }
 .library-studio-action-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }

@@ -49,7 +49,8 @@ class MovieImportTest extends TestCase
 
         for ($attempt = 0; $attempt < 2; $attempt++) {
             $this->actingAs($admin)->get(route('admin.library.movies.source-search', ['title' => 'Example Film']))
-                ->assertOk()->assertSee('ACCESS BLOCKED')->assertSee('Example Film');
+                ->assertOk()->assertSee('Temporarily blocked')->assertSee('Example Film')
+                ->assertDontSee('ACCESS_BLOCKED');
         }
     }
 
@@ -84,9 +85,79 @@ class MovieImportTest extends TestCase
 
         $this->actingAs($admin)->get(route('admin.library.movies.source-search', ['title' => 'Unknown Film']))
             ->assertOk()
-            ->assertSee('NO RESULTS')
-            ->assertSee('TIMEOUT')
-            ->assertSee('PROVIDER ERROR');
+            ->assertSee('SEARCH INCOMPLETE')
+            ->assertSee('No results')
+            ->assertSee('Timed out')
+            ->assertSee('Unavailable')
+            ->assertDontSee('Navigation timed out')
+            ->assertDontSee('API malformed response');
+    }
+
+    public function test_partial_search_explains_that_blocked_sources_may_have_more_matches(): void
+    {
+        config(['movie_imports.providers' => ['FaselHD', 'EgyDead', 'Internet Archive']]);
+        $admin = User::factory()->create(['is_admin' => true]);
+        $browser = Mockery::mock(MovieSourceBrowser::class);
+        $browser->shouldReceive('run')->once()->with('search', 'The Matrix', 'FaselHD')
+            ->andReturn(['results' => [], 'providers' => [[
+                'name' => 'FaselHD',
+                'status' => 'ACCESS_BLOCKED',
+                'message' => 'ACCESS_BLOCKED: source denied the browser',
+            ]]]);
+        $browser->shouldReceive('run')->once()->with('search', 'The Matrix', 'EgyDead')
+            ->andThrow(new \RuntimeException('ACCESS_BLOCKED: source denied the browser'));
+        $this->app->instance(MovieSourceBrowser::class, $browser);
+        $archive = Mockery::mock(InternetArchiveMovieProvider::class);
+        $archive->shouldReceive('search')->once()->with('The Matrix')->andReturn([]);
+        $this->app->instance(InternetArchiveMovieProvider::class, $archive);
+
+        $this->actingAs($admin)->get(route('admin.library.movies.source-search', ['title' => 'The Matrix']))
+            ->assertOk()
+            ->assertSee('SOURCE AVAILABILITY')
+            ->assertSee('Temporarily blocked')
+            ->assertSee('SEARCH INCOMPLETE')
+            ->assertSee('We could not check every source')
+            ->assertSee('Changing the title may not help')
+            ->assertDontSee('NO MATCHES FOUND')
+            ->assertDontSee('ACCESS_BLOCKED: source denied the browser');
+    }
+
+    public function test_completed_search_with_no_provider_matches_shows_no_results_state(): void
+    {
+        config(['movie_imports.providers' => ['FaselHD', 'EgyDead', 'Internet Archive']]);
+        $admin = User::factory()->create(['is_admin' => true]);
+        $browser = Mockery::mock(MovieSourceBrowser::class);
+        $browser->shouldReceive('run')->once()->with('search', 'Unknown Film', 'FaselHD')
+            ->andReturn(['results' => [], 'providers' => [['name' => 'FaselHD', 'status' => 'NO_RESULTS']]]);
+        $browser->shouldReceive('run')->once()->with('search', 'Unknown Film', 'EgyDead')
+            ->andReturn(['results' => [], 'providers' => [['name' => 'EgyDead', 'status' => 'NO_RESULTS']]]);
+        $this->app->instance(MovieSourceBrowser::class, $browser);
+        $archive = Mockery::mock(InternetArchiveMovieProvider::class);
+        $archive->shouldReceive('search')->once()->with('Unknown Film')->andReturn([]);
+        $this->app->instance(InternetArchiveMovieProvider::class, $archive);
+
+        $this->actingAs($admin)->get(route('admin.library.movies.source-search', ['title' => 'Unknown Film']))
+            ->assertOk()
+            ->assertSee('NO MATCHES FOUND')
+            ->assertSee('No matches for this title')
+            ->assertDontSee('SEARCH INCOMPLETE')
+            ->assertDontSee('Search temporarily unavailable');
+    }
+
+    public function test_total_provider_failure_shows_safe_error_and_diagnostic_reference(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        $browser = Mockery::mock(MovieSourceBrowser::class);
+        $browser->shouldReceive('run')->once()->with('search', 'The Matrix', 'FaselHD')
+            ->andThrow(new \RuntimeException('Navigation failed at /private/browser/path'));
+        $this->app->instance(MovieSourceBrowser::class, $browser);
+
+        $this->actingAs($admin)->get(route('admin.library.movies.source-search', ['title' => 'The Matrix']))
+            ->assertOk()
+            ->assertSee('Search temporarily unavailable')
+            ->assertSee('We could not reach any movie sources')
+            ->assertSee('Diagnostic reference:')
+            ->assertDontSee('/private/browser/path');
     }
 
     public function test_existing_movie_appears_when_source_search_returns_no_results(): void
