@@ -129,15 +129,22 @@ class MovieImportTest extends TestCase
         $browser = Mockery::mock(MovieSourceBrowser::class);
         $browser->shouldReceive('run')->once()->with('search', 'Joker', 'FaselHD')
             ->andReturn(['results' => [], 'providers' => [['name' => 'FaselHD', 'status' => 'TIMEOUT']]]);
+        $browser->shouldReceive('run')->once()->with('search', 'Joker', 'FaselHD')
+            ->andReturn(['results' => [], 'providers' => [['name' => 'FaselHD', 'status' => 'NO_RESULTS']]]);
         $this->app->instance(MovieSourceBrowser::class, $browser);
         $archive = Mockery::mock(InternetArchiveMovieProvider::class);
-        $archive->shouldReceive('search')->twice()->with('Joker')->andReturn([]);
+        $archive->shouldReceive('search')->times(3)->with('Joker')->andReturn([]);
         $this->app->instance(InternetArchiveMovieProvider::class, $archive);
 
         $this->actingAs($admin)->get(route('admin.library.movies.source-search', ['title' => 'Joker']))
-            ->assertOk()->assertSee('Timed out');
+            ->assertOk()->assertSee('Timed out')->assertSee('Retry timed-out sources');
         $this->actingAs($admin)->get(route('admin.library.movies.source-search', ['title' => 'Joker']))
-            ->assertOk()->assertSee('Timed out')->assertSee('No results');
+            ->assertOk()->assertSee('Timed out')->assertSee('No results')->assertSee('Retry timed-out sources');
+        $this->actingAs($admin)
+            ->get(route('admin.library.movies.source-search', ['title' => 'Joker', 'retry_timeouts' => 1]))
+            ->assertOk()
+            ->assertSee('No results')
+            ->assertDontSee('Retry timed-out sources');
     }
 
     public function test_local_joker_search_shows_the_year_from_its_verified_filename(): void
@@ -167,7 +174,7 @@ class MovieImportTest extends TestCase
             ->andReturn(['results' => [], 'providers' => [['name' => 'FaselHD', 'status' => 'ACCESS_BLOCKED']]]);
         $this->app->instance(MovieSourceBrowser::class, $browser);
         $archive = Mockery::mock(InternetArchiveMovieProvider::class);
-        $archive->shouldReceive('search')->twice()->with('Example Film')->andReturn([[
+        $archive->shouldReceive('search')->times(3)->with('Example Film')->andReturn([[
             'site' => 'Internet Archive', 'title' => 'Example Film',
             'url' => 'https://archive.org/details/example-film',
             'poster' => 'https://archive.org/services/img/example-film',
@@ -177,8 +184,15 @@ class MovieImportTest extends TestCase
         for ($attempt = 0; $attempt < 2; $attempt++) {
             $this->actingAs($admin)->get(route('admin.library.movies.source-search', ['title' => 'Example Film']))
                 ->assertOk()->assertSee('Skipped')->assertSee('Example Film')
-                ->assertDontSee('ACCESS_BLOCKED');
+                ->assertDontSee('ACCESS_BLOCKED')
+                ->assertDontSee('Retry timed-out sources');
         }
+        $this->actingAs($admin)
+            ->get(route('admin.library.movies.source-search', ['title' => 'Example Film', 'retry_timeouts' => 1]))
+            ->assertOk()
+            ->assertSee('Skipped')
+            ->assertSee('Example Film')
+            ->assertDontSee('Retry timed-out sources');
     }
 
     public function test_movie_search_allows_more_than_ten_requests_per_minute(): void

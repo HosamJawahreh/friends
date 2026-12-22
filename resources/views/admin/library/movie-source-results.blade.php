@@ -69,6 +69,14 @@
             @else
                 <p class="source-provider-empty">No movie sources could be checked.</p>
             @endif
+            @if ($canRetryTimedOutProviders)
+                <div class="source-provider-retry">
+                    <small>Retry timed-out sources once. Sources that denied access remain paused.</small>
+                    <a class="source-results-search-link" href="{{ route('admin.library.movies.source-search', ['title' => $query, 'retry_timeouts' => 1]) }}">
+                        Retry timed-out sources <span aria-hidden="true">↻</span>
+                    </a>
+                </div>
+            @endif
         </section>
 
         @if ($searchIncomplete && ($results !== [] || $localMovies->isNotEmpty()))

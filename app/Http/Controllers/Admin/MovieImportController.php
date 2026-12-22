@@ -25,6 +25,7 @@ class MovieImportController extends Controller
     public function search(Request $request, MovieSourceBrowser $browser, MovieImportIdentity $identity, InternetArchiveMovieProvider $archive, WikipediaMovieCatalog $catalog): View
     {
         $query = trim($request->validate(['title' => ['required', 'string', 'min:3', 'max:100']])['title']);
+        $retryTimedOutProviders = $request->boolean('retry_timeouts');
         $results = [];
         $error = null;
         $providerDiagnostics = [];
@@ -53,6 +54,10 @@ class MovieImportController extends Controller
         foreach ($providers as $provider) {
             $cacheKey = 'movie-source-blocked:'.md5($provider);
             $pausedStatus = Cache::get($cacheKey);
+            if ($retryTimedOutProviders && $pausedStatus === 'TIMEOUT') {
+                Cache::forget($cacheKey);
+                $pausedStatus = null;
+            }
             if (in_array($pausedStatus, ['ACCESS_BLOCKED', 'TIMEOUT'], true) || $pausedStatus === true) {
                 $pausedProviders[$provider] = $pausedStatus === 'TIMEOUT' ? 'TIMEOUT' : 'ACCESS_BLOCKED';
             } elseif ($provider !== 'Internet Archive') {
@@ -195,6 +200,7 @@ class MovieImportController extends Controller
         $providerStatuses = collect($providerDiagnostics)->pluck('status');
         $completedSearches = $providerStatuses->filter(fn (string $status): bool => in_array($status, ['SUCCESS', 'NO_RESULTS'], true))->count();
         $searchIncomplete = $providerStatuses->contains(fn (string $status): bool => in_array($status, ['ACCESS_BLOCKED', 'TIMEOUT', 'PROVIDER_ERROR'], true));
+        $canRetryTimedOutProviders = $providerStatuses->contains('TIMEOUT');
 
         if ($results === [] && $localMovies->isEmpty() && $completedSearches === 0) {
             $error = $providerDiagnostics === []
@@ -249,6 +255,7 @@ class MovieImportController extends Controller
             'localMovies',
             'providerDisplayDiagnostics',
             'searchIncomplete',
+            'canRetryTimedOutProviders',
             'technicalError',
             'imports',
             'metadataNotice',

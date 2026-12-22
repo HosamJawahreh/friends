@@ -651,6 +651,9 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .source-provider-copy strong { color: #eee7df; font-size: 10px; font-weight: 600; }
 .source-provider-copy small { color: #8d857d; font-size: 8px; line-height: 1.5; overflow-wrap: anywhere; }
 .source-provider-state { padding: 5px 7px; border: 1px solid rgba(224,184,76,.19); border-radius: 999px; color: #d7bc73; font-size: 7px; font-weight: 650; letter-spacing: .08em; text-align: center; text-transform: uppercase; }
+.source-provider-retry { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; }
+.source-provider-retry small { color: #8d857d; font-size: 8px; line-height: 1.5; }
+.source-provider-retry .source-results-search-link { min-height: 34px; }
 .source-provider-card--success .source-provider-indicator { background: #8bc7aa; box-shadow: 0 0 10px rgba(139,199,170,.35); }
 .source-provider-card--success .source-provider-state { border-color: rgba(139,199,170,.24); color: #a9d8bd; }
 .source-provider-card--access_blocked .source-provider-indicator, .source-provider-card--provider_error .source-provider-indicator, .source-provider-card--timeout .source-provider-indicator { background: #e8796d; box-shadow: 0 0 10px rgba(232,121,109,.3); }
@@ -1006,6 +1009,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
     .source-results-heading-row { align-items: flex-start; flex-direction: column; gap: 13px; }
     .source-results-search-link { align-self: flex-start; }
     .source-provider-heading { align-items: flex-start; }
+    .source-provider-retry { align-items: flex-start; flex-direction: column; }
     .source-results-toolbar { align-items: flex-start; flex-direction: column; gap: 6px; }
     .source-results-download-note { grid-template-columns: 36px minmax(0, 1fr); gap: 11px; padding: 13px; }
     .source-results-download-icon { width: 36px; height: 36px; }
