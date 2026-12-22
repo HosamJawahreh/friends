@@ -99,6 +99,27 @@ class MovieImportTest extends TestCase
             ->assertDontSee('API malformed response');
     }
 
+    public function test_search_shows_when_source_page_metadata_could_not_be_verified(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        $browser = Mockery::mock(MovieSourceBrowser::class);
+        $browser->shouldReceive('run')->once()->with('search', 'The Equalizer', 'FaselHD')
+            ->andReturn(['results' => [[
+                'site' => 'FaselHD',
+                'title' => 'The Equalizer',
+                'url' => 'https://web122112x.faselhdx.life/movies/the-equalizer',
+                'poster' => null,
+                'description' => '',
+                'metadata_warning' => 'Source details could not be checked; the displayed information comes from the search listing.',
+            ]]]);
+        $this->app->instance(MovieSourceBrowser::class, $browser);
+
+        $this->actingAs($admin)
+            ->get(route('admin.library.movies.source-search', ['title' => 'The Equalizer']))
+            ->assertOk()
+            ->assertSee('Source details could not be checked; the displayed information comes from the search listing.');
+    }
+
     public function test_partial_search_explains_that_blocked_sources_may_have_more_matches(): void
     {
         config(['movie_imports.providers' => ['FaselHD', 'EgyDead', 'Internet Archive']]);
@@ -515,6 +536,109 @@ class MovieImportTest extends TestCase
         $this->assertStringContainsString('Diagnostic reference:', $import->fresh()->error);
         Process::assertRan(fn ($process): bool => $process->command[0] === PHP_BINARY
             && in_array($directFileUrl, $process->command, true));
+    }
+
+    public function test_https_imports_verify_tls_and_use_the_configured_ca_file_before_input(): void
+    {
+        Storage::fake('local');
+        Process::preventStrayProcesses();
+        $caFile = '/etc/test-certs/ca bundle.pem';
+        config(['services.ffmpeg_ca_file' => $caFile]);
+        Process::fake(function ($process) {
+            return in_array('-show_entries', $process->command, true)
+                ? Process::result(output: '5700')
+                : Process::result(exitCode: 8);
+        });
+        $admin = User::factory()->create(['is_admin' => true]);
+        $import = MovieImport::query()->create([
+            'user_id' => $admin->getKey(),
+            'title' => 'Public Domain Film',
+            'source' => 'Internet Archive',
+            'source_url' => 'https://archive.org/details/public-domain-film',
+            'status' => 'queued',
+        ]);
+        $directFileUrl = 'https://archive.org/download/public-domain-film/film.mp4';
+        $browser = Mockery::mock(MovieSourceBrowser::class);
+        $browser->shouldNotReceive('run');
+        $archive = Mockery::mock(InternetArchiveMovieProvider::class);
+        $archive->shouldReceive('resolve')->once()->with($import->source_url)->andReturn([
+            'site' => 'Internet Archive',
+            'variants' => [['quality' => 720, 'url' => $directFileUrl]],
+        ]);
+
+        (new ImportMovie($import->getKey()))->handle($browser, $archive, app(MovieImportIdentity::class), app(MovieLibraryWriter::class), app(PosterArtworkGenerator::class));
+
+        $this->assertDatabaseHas('movie_imports', ['id' => $import->getKey(), 'status' => 'failed']);
+        Process::assertRan(function ($process) use ($directFileUrl, $caFile): bool {
+            $inputIndex = array_search('-i', $process->command, true);
+            $verifyIndex = array_search('-tls_verify', $process->command, true);
+            $caFileIndex = array_search('-ca_file', $process->command, true);
+
+            return in_array('-show_entries', $process->command, true)
+                && $inputIndex !== false
+                && $verifyIndex !== false
+                && $caFileIndex !== false
+                && $verifyIndex < $inputIndex
+                && $process->command[$verifyIndex + 1] === '1'
+                && $caFileIndex < $inputIndex
+                && $process->command[$caFileIndex + 1] === $caFile
+                && $process->command[$inputIndex + 1] === $directFileUrl;
+        });
+        Process::assertRan(function ($process) use ($directFileUrl, $caFile): bool {
+            $inputIndex = array_search('-i', $process->command, true);
+            $verifyIndex = array_search('-tls_verify', $process->command, true);
+            $caFileIndex = array_search('-ca_file', $process->command, true);
+
+            return in_array('-fs', $process->command, true)
+                && $inputIndex !== false
+                && $verifyIndex !== false
+                && $caFileIndex !== false
+                && $verifyIndex < $inputIndex
+                && $process->command[$verifyIndex + 1] === '1'
+                && $caFileIndex < $inputIndex
+                && $process->command[$caFileIndex + 1] === $caFile
+                && $process->command[$inputIndex + 1] === $directFileUrl;
+        });
+    }
+
+    public function test_https_imports_still_verify_tls_when_no_ca_file_is_configured(): void
+    {
+        Storage::fake('local');
+        Process::preventStrayProcesses();
+        config(['services.ffmpeg_ca_file' => null]);
+        Process::fake(fn () => Process::result(exitCode: 8));
+        $admin = User::factory()->create(['is_admin' => true]);
+        $import = MovieImport::query()->create([
+            'user_id' => $admin->getKey(),
+            'title' => 'Public Domain Film',
+            'source' => 'Internet Archive',
+            'source_url' => 'https://archive.org/details/public-domain-film',
+            'status' => 'queued',
+        ]);
+        $directFileUrl = 'https://archive.org/download/public-domain-film/film.mp4';
+        $browser = Mockery::mock(MovieSourceBrowser::class);
+        $browser->shouldNotReceive('run');
+        $archive = Mockery::mock(InternetArchiveMovieProvider::class);
+        $archive->shouldReceive('resolve')->once()->with($import->source_url)->andReturn([
+            'site' => 'Internet Archive',
+            'variants' => [['quality' => 720, 'url' => $directFileUrl, 'duration' => 5700]],
+        ]);
+
+        (new ImportMovie($import->getKey()))->handle($browser, $archive, app(MovieImportIdentity::class), app(MovieLibraryWriter::class), app(PosterArtworkGenerator::class));
+
+        $this->assertDatabaseHas('movie_imports', ['id' => $import->getKey(), 'status' => 'failed']);
+        Process::assertRan(function ($process) use ($directFileUrl): bool {
+            $inputIndex = array_search('-i', $process->command, true);
+            $verifyIndex = array_search('-tls_verify', $process->command, true);
+
+            return in_array('-fs', $process->command, true)
+                && $inputIndex !== false
+                && $verifyIndex !== false
+                && $verifyIndex < $inputIndex
+                && $process->command[$verifyIndex + 1] === '1'
+                && ! in_array('-ca_file', $process->command, true)
+                && $process->command[$inputIndex + 1] === $directFileUrl;
+        });
     }
 
     public function test_import_download_uses_the_same_two_gib_limit_as_movie_uploads(): void

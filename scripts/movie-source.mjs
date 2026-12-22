@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { enrichMovieResult, isMatchingMovieTitle } from './movie-source-metadata.mjs';
 
 const sites = [
   { name: 'FaselHD', origin: 'https://web122112x.faselhdx.life', path: '/movies/' },
@@ -10,9 +11,8 @@ const sites = [
 ];
 
 const normalize = value => value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-const rawWanted = (process.argv[3] || '').replace(/\b(?:19|20)\d{2}\b/g, ' ').trim();
+const rawWanted = (process.argv[3] || '').trim();
 const wanted = normalize(rawWanted);
-const wantedTerms = [...new Set(wanted.split(' ').filter(term => term && !['the', 'a', 'an', 'of', 'and'].includes(term)))];
 const action = process.argv[2];
 let browser;
 let chrome;
@@ -44,11 +44,17 @@ async function openBrowser() {
   throw new Error(`Chrome could not start: ${chromeError.trim() || 'No diagnostic output. Check display and process restrictions.'}`);
 }
 
-async function pageFor(url) {
+async function pageFor(url, timeout = 30000) {
   const page = await browser.contexts()[0].newPage();
-  const response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 });
-  if ([401, 403, 429, 503].includes(response?.status())) throw new Error('ACCESS_BLOCKED: source denied the browser');
-  return page;
+  try {
+    const response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout });
+    if ([401, 403, 429, 503].includes(response?.status())) throw new Error('ACCESS_BLOCKED: source denied the browser');
+
+    return page;
+  } catch (error) {
+    await page.close().catch(() => {});
+    throw error;
+  }
 }
 
 function allowed(url, site) {
@@ -79,19 +85,145 @@ async function searchSite(site) {
       .filter(item => allowed(item.url, site))
       .map(item => {
         const title = normalize(item.title);
-        const titleTerms = new Set(title.split(' '));
-        const coverage = wantedTerms.length
-          ? wantedTerms.filter(term => titleTerms.has(term)).length / wantedTerms.length
+        const score = isMatchingMovieTitle(item.title, rawWanted)
+          ? (title === wanted ? 100 : 90)
           : 0;
-        const score = title === wanted ? 100 : title.startsWith(`${wanted} `) ? 90 : coverage >= 0.75 ? 70 + coverage * 20 : 0;
         return { ...item, score };
       })
       .filter(item => item.score >= 65)
       .sort((left, right) => right.score - left.score)
       .slice(0, 50)
       .map(({ score, ...item }) => ({ ...item, site: site.name }));
-    return matches;
+
+    return enrichMatches(matches);
   } finally { await page.close(); }
+}
+
+async function enrichMatches(matches) {
+  const metadataLimit = 12;
+  const concurrency = 4;
+  const results = [...matches];
+  let nextIndex = 0;
+
+  await Promise.all(Array.from({ length: Math.min(concurrency, metadataLimit, matches.length) }, async () => {
+    while (nextIndex < Math.min(metadataLimit, matches.length)) {
+      const index = nextIndex++;
+      let detailPage;
+      try {
+        detailPage = await pageFor(matches[index].url, 12000);
+        const pageMetadata = await detailPage.evaluate(() => {
+          const meta = selector => document.querySelector(selector)?.getAttribute('content')?.trim() || '';
+          const absoluteUrl = value => {
+            if (typeof value !== 'string' || value.trim() === '') {
+              return '';
+            }
+            try {
+              return new URL(value, location.href).href;
+            } catch {
+              return '';
+            }
+          };
+          const visibleText = selector => [...document.querySelectorAll(selector)]
+            .map(element => element.textContent?.replace(/\s+/g, ' ').trim() || '')
+            .filter(Boolean);
+          const schemaNodes = [];
+          const visit = value => {
+            if (Array.isArray(value)) {
+              value.forEach(visit);
+            } else if (value && typeof value === 'object') {
+              schemaNodes.push(value);
+              if (value['@graph']) visit(value['@graph']);
+            }
+          };
+          for (const script of document.querySelectorAll('script[type="application/ld+json"]')) {
+            try {
+              visit(JSON.parse(script.textContent || ''));
+            } catch {
+              continue;
+            }
+          }
+          const movieSchema = schemaNodes.find(item => {
+            const types = Array.isArray(item['@type']) ? item['@type'] : [item['@type']];
+            return types.some(type => /^(movie|film|videoobject)$/i.test(String(type)));
+          }) || {};
+          const schemaImages = Array.isArray(movieSchema.image) ? movieSchema.image : [movieSchema.image];
+          const images = schemaImages.map(image => ({
+            url: absoluteUrl(typeof image === 'string' ? image : image?.url || image?.contentUrl || ''),
+            source: 'json-ld',
+            className: 'poster',
+          }));
+          images.push(
+            { url: absoluteUrl(meta('meta[property="og:image"]')), source: 'og:image', className: 'poster' },
+            { url: absoluteUrl(meta('meta[name="twitter:image"]')), source: 'twitter:image', className: 'poster' },
+          );
+          const heading = document.querySelector('h1, [itemprop="name"], .movie-title, .entry-title');
+          const contentRoot = heading?.closest('article, .single-movie, .movie-details, .post, main')
+            || heading?.parentElement?.parentElement;
+          const contentImages = contentRoot
+            ? [...contentRoot.querySelectorAll('img')].filter(image => {
+              const relatedCard = image.closest('.related, .recommendations, .recommended, .movie-card, .movie-item, .related-posts');
+
+              return !relatedCard || relatedCard.contains(heading);
+            })
+            : [];
+          for (const image of contentImages.slice(0, 20)) {
+            images.push({
+              url: image.currentSrc || image.src,
+              alt: image.alt || '',
+              className: typeof image.className === 'string' ? image.className : '',
+              width: image.naturalWidth || image.width,
+              height: image.naturalHeight || image.height,
+              source: 'img',
+            });
+          }
+
+          const headings = [...document.querySelectorAll('h1, [itemprop="name"], .movie-title, .entry-title')]
+            .map(element => element.textContent?.replace(/\s+/g, ' ').trim() || '')
+            .filter(Boolean)
+            .map(value => ({ value, source: 'heading' }));
+          const titles = [
+            { value: movieSchema.name || '', source: 'json-ld' },
+            ...headings,
+            { value: meta('meta[property="og:title"]'), source: 'og:title' },
+            { value: meta('meta[name="twitter:title"]'), source: 'twitter:title' },
+            { value: document.title || '', source: 'title' },
+          ].filter(candidate => candidate.value);
+          const descriptions = [
+            movieSchema.description,
+            ...visibleText('[itemprop="description"], .synopsis, .storyline, .plot, .movie-description'),
+            meta('meta[property="og:description"]'),
+            meta('meta[name="description"]'),
+          ].filter(value => typeof value === 'string' && value.trim());
+
+          return {
+            titles,
+            descriptions,
+            images,
+            year: movieSchema.datePublished || movieSchema.dateCreated || '',
+          };
+        });
+        const enriched = enrichMovieResult(matches[index], pageMetadata, rawWanted);
+        const { source_title_verified: titleVerified, ...result } = enriched;
+        results[index] = titleVerified ? result : null;
+      } catch {
+        results[index] = {
+          ...matches[index],
+          metadata_warning: 'Source details could not be checked; the displayed information comes from the search listing.',
+        };
+      } finally {
+        await detailPage?.close().catch(() => {});
+      }
+    }
+  }));
+
+  for (let index = metadataLimit; index < matches.length; index++) {
+    results[index] = {
+      ...matches[index],
+      metadata_warning: 'Source details were not checked for this lower-ranked match.',
+    };
+  }
+
+  return results.filter(Boolean);
 }
 
 async function resolveFasel(page) {

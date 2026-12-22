@@ -135,6 +135,9 @@
                                 <span class="source-result-source">{{ $result['site'] }} SOURCE</span>
                                 <h3>{{ $result['title'] }}</h3>
                                 <p class="source-result-description">{{ $result['description'] ?: 'No short description was provided by this source.' }}</p>
+                                @if (! empty($result['metadata_warning']))
+                                    <small class="source-result-duplicate-note">{{ $result['metadata_warning'] }}</small>
+                                @endif
                                 @if ($result['duplicate'])
                                     <small class="source-result-duplicate-note">Already in the library or download queue.</small>
                                 @endif

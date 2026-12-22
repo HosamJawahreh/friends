@@ -95,6 +95,7 @@ class InternetArchiveMovieProvider
                 || preg_match(self::REJECT, $movieTitle)
                 || preg_match(self::REJECT_DESCRIPTION, $descriptionText)
                 || $files === []
+                || $this->hasMultipleMovieFileTitles($files)
                 || ! $this->isReachable($id, $files[0]['name'])) {
                 continue;
             }
@@ -141,7 +142,11 @@ class InternetArchiveMovieProvider
             || preg_match(self::REJECT, (string) ($metadata['metadata']['title'] ?? ''))) {
             throw new RuntimeException('The Archive item is not a feature film.');
         }
-        $files = collect($this->playableFiles($metadata['files'] ?? []))
+        $playableFiles = $this->playableFiles($metadata['files'] ?? []);
+        if ($this->hasMultipleMovieFileTitles($playableFiles)) {
+            throw new RuntimeException('This Archive item contains multiple movie titles and cannot be imported as one film.');
+        }
+        $files = collect($playableFiles)
             ->sortBy(fn ($file): int => abs((int) ($file['height'] ?? 720) - 720))
             ->values();
 
@@ -286,22 +291,28 @@ class InternetArchiveMovieProvider
             return 'https://archive.org/download/'.$id.'/'.$encodedName;
         }
 
+        return null;
+    }
+
+    /** @param array<int, array<string, mixed>> $files */
+    private function hasMultipleMovieFileTitles(array $files): bool
+    {
+        $titles = [];
         foreach ($files as $file) {
-            if (! is_array($file) || ! is_string($file['name'] ?? null)
-                || basename($file['name']) !== $file['name']
-                || ! preg_match('/^__ia_thumb\.(?:jpe?g|png|webp)$/i', $file['name'])) {
+            $filename = $file['name'] ?? null;
+            if (! is_string($filename)) {
                 continue;
             }
 
-            $size = filter_var($file['size'] ?? null, FILTER_VALIDATE_INT);
-            if (! is_int($size) || $size < 1 || $size > 8_000_000) {
-                continue;
+            $title = pathinfo($filename, PATHINFO_FILENAME);
+            $title = preg_replace('/(?:[._\s-]+)(?:2160p?|1440p?|1080p?|720p?|480p?|360p?|4k|bluray|blu-ray|web[- ]?dl|webrip|x26[45]|h26[45]|hevc|aac|compressed)(?:[._\s-].*)?$/iu', '', $title);
+            $key = implode(' ', $this->titleTokens($title));
+            if ($key !== '') {
+                $titles[$key] = true;
             }
-
-            return 'https://archive.org/download/'.$id.'/'.rawurlencode($file['name']);
         }
 
-        return null;
+        return count($titles) > 1;
     }
 
     /** @return array<int, string> */

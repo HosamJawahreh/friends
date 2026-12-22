@@ -104,7 +104,7 @@ class InternetArchiveMovieProviderTest extends TestCase
             && ! str_contains($request->url(), '2019'));
     }
 
-    public function test_search_uses_the_archive_item_thumbnail_when_no_poster_or_cover_is_available(): void
+    public function test_search_does_not_use_the_archive_item_thumbnail_as_a_movie_poster(): void
     {
         Http::preventStrayRequests();
         Http::fake([
@@ -123,10 +123,44 @@ class InternetArchiveMovieProviderTest extends TestCase
 
         $results = app(InternetArchiveMovieProvider::class)->search('Preview Film');
 
-        $this->assertSame(
-            'https://archive.org/download/preview-film/__ia_thumb.jpg',
-            $results[0]['poster'],
-        );
+        $this->assertNull($results[0]['poster']);
+    }
+
+    public function test_search_omits_archive_items_that_bundle_multiple_movie_titles(): void
+    {
+        Http::preventStrayRequests();
+        Http::fake([
+            'archive.org/advancedsearch.php*' => Http::response(['response' => ['docs' => [
+                ['identifier' => 'equalizer-bundle', 'title' => 'The Equalizer', 'mediatype' => 'movies'],
+            ]]]),
+            'archive.org/metadata/equalizer-bundle' => Http::response([
+                'metadata' => ['mediatype' => 'movies', 'title' => 'The Equalizer'],
+                'files' => [
+                    ['name' => 'The Equalizer.mp4', 'size' => '120000000', 'length' => '01:35:00'],
+                    ['name' => 'The Equalizer 2.mp4', 'size' => '120000000', 'length' => '01:35:00'],
+                    ['name' => 'The Equalizer 3.mp4', 'size' => '120000000', 'length' => '01:35:00'],
+                ],
+            ]),
+        ]);
+
+        $this->assertSame([], app(InternetArchiveMovieProvider::class)->search('The Equalizer'));
+        Http::assertNotSent(fn (Request $request): bool => str_contains($request->url(), '/download/'));
+    }
+
+    public function test_resolve_rejects_archive_items_that_bundle_multiple_movie_titles(): void
+    {
+        Http::fake([
+            'archive.org/metadata/equalizer-bundle' => Http::response([
+                'metadata' => ['mediatype' => 'movies', 'title' => 'The Equalizer'],
+                'files' => [
+                    ['name' => 'The Equalizer.mp4', 'size' => '120000000', 'length' => '01:35:00'],
+                    ['name' => 'The Equalizer 2.mp4', 'size' => '120000000', 'length' => '01:35:00'],
+                ],
+            ]),
+        ]);
+
+        $this->expectExceptionMessage('contains multiple movie titles');
+        app(InternetArchiveMovieProvider::class)->resolve('https://archive.org/details/equalizer-bundle');
     }
 
     public function test_search_returns_more_than_eight_playable_matches_and_ignores_title_articles(): void

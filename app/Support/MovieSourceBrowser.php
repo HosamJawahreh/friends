@@ -74,7 +74,7 @@ class MovieSourceBrowser
         ]);
 
         try {
-            $result = Process::env($processSettings['environment'])->timeout($action === 'search' ? 45 : 120)->run($command);
+            $result = Process::env($processSettings['environment'])->timeout($action === 'search' ? 90 : 120)->run($command);
         } catch (Throwable $exception) {
             $detail = $this->redactSensitiveValues($exception->getMessage(), $sensitiveValues);
             throw new MovieSourceBrowserException(

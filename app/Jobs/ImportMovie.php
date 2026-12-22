@@ -233,7 +233,8 @@ class ImportMovie implements ShouldQueue
             if ($sourceDuration <= 0) {
                 $sourceProbe = Process::timeout(30)->run([
                     $ffprobeBinary, '-v', 'error', '-headers', "Referer: {$referer}\r\n",
-                    '-show_entries', 'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1', $url,
+                    '-show_entries', 'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1',
+                    ...$this->httpsTlsOptions($url), '-i', $url,
                 ]);
                 $this->ensureImportIsRunning();
                 $sourceDuration = $sourceProbe->successful() ? (float) trim($sourceProbe->output()) : 0;
@@ -263,6 +264,7 @@ class ImportMovie implements ShouldQueue
             if (($variant['format'] ?? null) === 'hls') {
                 array_push($ffmpegCommand, '-allowed_extensions', 'ALL', '-f', 'hls');
             }
+            $ffmpegCommand = [...$ffmpegCommand, ...$this->httpsTlsOptions($url)];
             array_push($ffmpegCommand,
                 '-i', $url, '-map', '0:v:0', '-map', '0:a:0?', '-c', 'copy',
                 '-movflags', '+faststart', '-fs', (string) self::MAX_BYTES,
@@ -422,6 +424,22 @@ class ImportMovie implements ShouldQueue
         }
 
         return $path;
+    }
+
+    /** @return array<int, string> */
+    private function httpsTlsOptions(string $url): array
+    {
+        if (strtolower((string) parse_url($url, PHP_URL_SCHEME)) !== 'https') {
+            return [];
+        }
+
+        $options = ['-tls_verify', '1'];
+        $caFile = config('services.ffmpeg_ca_file');
+        if (is_string($caFile) && trim($caFile) !== '') {
+            array_push($options, '-ca_file', $caFile);
+        }
+
+        return $options;
     }
 
     private function ensureImportIsRunning(): void
