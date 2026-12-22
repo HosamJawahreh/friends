@@ -71,7 +71,7 @@
             @endif
             @if ($canRetryTimedOutProviders)
                 <div class="source-provider-retry">
-                    <small>Retry timed-out sources once. Sources that denied access remain paused.</small>
+                    <small>Retry timed-out sources once. Sources that denied access will be checked again on your next search.</small>
                     <a class="source-results-search-link" href="{{ route('admin.library.movies.source-search', ['title' => $query, 'retry_timeouts' => 1]) }}">
                         Retry timed-out sources <span aria-hidden="true">↻</span>
                     </a>
@@ -81,7 +81,7 @@
 
         @if ($searchIncomplete && ($results !== [] || $localMovies->isNotEmpty()))
             <div class="source-results-notice" role="status">
-                <strong>Some sources were skipped</strong>
+                <strong>Some sources were unavailable</strong>
                 <p>Some providers may be temporarily unavailable or may have denied access. Matches below include only sources that responded successfully.</p>
             </div>
         @endif
@@ -215,7 +215,7 @@
                     @if ($searchIncomplete)
                         <div class="eyebrow">SEARCH INCOMPLETE</div>
                         <h2>We could not check every source</h2>
-                        <p>Blocked sources were skipped, and the available sources returned no matches. Try again later or add the movie manually.</p>
+                        <p>Some sources may have denied access, and available sources returned no matches. Try the search again or add the movie manually.</p>
                         <a href="{{ route('admin.library.movies.create') }}">Return to Movie Studio <span aria-hidden="true">→</span></a>
                     @else
                         <div class="eyebrow">NO MATCHES FOUND</div>

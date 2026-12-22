@@ -191,16 +191,26 @@ class MovieImportTest extends TestCase
             ->assertSee('YOUR LIBRARY');
     }
 
-    public function test_blocked_provider_is_skipped_on_the_next_search_and_archive_still_returns_results(): void
+    public function test_blocked_providers_are_retried_on_each_search_and_legacy_entries_are_cleared(): void
     {
-        config(['movie_imports.providers' => ['FaselHD', 'Internet Archive']]);
+        config(['movie_imports.providers' => ['FaselHD', 'EgyDead', 'Internet Archive']]);
         $admin = User::factory()->create(['is_admin' => true]);
+        $faselBlockedKey = 'movie-source-blocked:'.md5('FaselHD');
+        $egyDeadBlockedKey = 'movie-source-blocked:'.md5('EgyDead');
+        Cache::put($faselBlockedKey, 'ACCESS_BLOCKED', now()->addMinutes(30));
+        Cache::put($egyDeadBlockedKey, true, now()->addMinutes(30));
         $browser = Mockery::mock(MovieSourceBrowser::class);
-        $browser->shouldReceive('run')->once()->with('search', 'Example Film', 'FaselHD')
-            ->andReturn(['results' => [], 'providers' => [['name' => 'FaselHD', 'status' => 'ACCESS_BLOCKED']]]);
+        $browser->shouldReceive('run')->twice()->with('search', 'Example Film', 'FaselHD,EgyDead')
+            ->andReturn([
+                'results' => [],
+                'providers' => [
+                    ['name' => 'FaselHD', 'status' => 'ACCESS_BLOCKED'],
+                    ['name' => 'EgyDead', 'status' => 'ACCESS_BLOCKED'],
+                ],
+            ]);
         $this->app->instance(MovieSourceBrowser::class, $browser);
         $archive = Mockery::mock(InternetArchiveMovieProvider::class);
-        $archive->shouldReceive('search')->times(3)->with('Example Film')->andReturn([[
+        $archive->shouldReceive('search')->twice()->with('Example Film')->andReturn([[
             'site' => 'Internet Archive', 'title' => 'Example Film',
             'url' => 'https://archive.org/details/example-film',
             'poster' => 'https://archive.org/services/img/example-film',
@@ -209,16 +219,14 @@ class MovieImportTest extends TestCase
 
         for ($attempt = 0; $attempt < 2; $attempt++) {
             $this->actingAs($admin)->get(route('admin.library.movies.source-search', ['title' => 'Example Film']))
-                ->assertOk()->assertSee('Skipped')->assertSee('Example Film')
+                ->assertOk()->assertSee('Access denied')->assertSee('Example Film')
                 ->assertDontSee('ACCESS_BLOCKED')
+                ->assertDontSee('Access was denied. This source is paused for 30 minutes while other sources are checked.')
                 ->assertDontSee('Retry timed-out sources');
+
+            $this->assertFalse(Cache::has($faselBlockedKey));
+            $this->assertFalse(Cache::has($egyDeadBlockedKey));
         }
-        $this->actingAs($admin)
-            ->get(route('admin.library.movies.source-search', ['title' => 'Example Film', 'retry_timeouts' => 1]))
-            ->assertOk()
-            ->assertSee('Skipped')
-            ->assertSee('Example Film')
-            ->assertDontSee('Retry timed-out sources');
     }
 
     public function test_movie_search_allows_more_than_ten_requests_per_minute(): void
@@ -510,9 +518,9 @@ class MovieImportTest extends TestCase
         $this->actingAs($admin)->get(route('admin.library.movies.source-search', ['title' => 'The Matrix']))
             ->assertOk()
             ->assertSee('SOURCE AVAILABILITY')
-            ->assertSee('Skipped')
+            ->assertSee('Access denied')
             ->assertSee('SEARCH INCOMPLETE')
-            ->assertSee('Blocked sources were skipped')
+            ->assertSee('Some sources may have denied access')
             ->assertSee('available sources returned no matches')
             ->assertDontSee('NO MATCHES FOUND')
             ->assertDontSee('ACCESS_BLOCKED: source denied the browser');

@@ -49,7 +49,7 @@ class EnsureSingleMovieSearchTest extends TestCase
         $releasedLock->release();
     }
 
-    public function test_second_search_gets_immediate_conflict_and_does_not_change_provider_cooldowns(): void
+    public function test_second_search_gets_immediate_conflict_without_changing_provider_status_cache(): void
     {
         $admin = User::factory()->create(['is_admin' => true]);
         $blockedProviderKey = 'movie-source-blocked:'.md5('FaselHD');
