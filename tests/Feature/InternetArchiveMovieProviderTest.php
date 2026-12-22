@@ -105,7 +105,12 @@ class InternetArchiveMovieProviderTest extends TestCase
         Http::preventStrayRequests();
         $documents = collect(range(1, 10))->map(fn (int $number): array => [
             'identifier' => 'sample-film-'.$number,
-            'title' => 'Sample Film '.$number,
+            'title' => 'The Sample Film',
+            'mediatype' => 'movies',
+            'year' => '2020',
+        ])->push([
+            'identifier' => 'sample-film-soundtrack',
+            'title' => 'The Sample Film',
             'mediatype' => 'movies',
             'year' => '2020',
         ])->all();
@@ -114,11 +119,17 @@ class InternetArchiveMovieProviderTest extends TestCase
             'archive.org/metadata/*' => function (Request $request) {
                 $identifier = basename((string) parse_url($request->url(), PHP_URL_PATH));
                 preg_match('/sample-film-(\d+)/', $identifier, $number);
+                $title = isset($number[1])
+                    ? 'Sample Film '.$number[1]
+                    : 'Sample Film';
 
                 return Http::response([
                     'metadata' => [
                         'mediatype' => 'movies',
-                        'title' => 'Sample Film '.$number[1],
+                        'title' => $title,
+                        'description' => isset($number[1])
+                            ? 'A story about a sample film.'
+                            : 'Music composer by a sample artist.',
                     ],
                     'files' => [[
                         'name' => $identifier.'.mp4',
@@ -135,6 +146,14 @@ class InternetArchiveMovieProviderTest extends TestCase
 
         $this->assertCount(10, $results);
         $this->assertSame('Sample Film 1', $results[0]['title']);
+        $this->assertSame(
+            'https://archive.org/services/img/sample-film-1',
+            $results[0]['poster'],
+        );
+        $this->assertSame(
+            array_map(fn (int $number): string => 'Sample Film '.$number, range(1, 10)),
+            array_column($results, 'title'),
+        );
         Http::assertSent(function (Request $request): bool {
             parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
 
@@ -143,6 +162,60 @@ class InternetArchiveMovieProviderTest extends TestCase
                 && str_contains($query['q'] ?? '', ' OR ')
                 && ! str_contains($query['q'] ?? '', '"The"');
         });
+    }
+
+    public function test_search_uses_full_metadata_titles_for_equalizer_sequels_and_their_posters(): void
+    {
+        Http::preventStrayRequests();
+        Http::fake([
+            'archive.org/advancedsearch.php*' => Http::response(['response' => ['docs' => [
+                ['identifier' => 'equalizer-one', 'title' => 'The Equalizer', 'mediatype' => 'movies'],
+                ['identifier' => 'equalizer-two', 'title' => 'The Equalizer', 'mediatype' => 'movies'],
+                ['identifier' => 'equalizer-three', 'title' => 'The Equalizer', 'mediatype' => 'movies'],
+                ['identifier' => 'equalizer-music', 'title' => 'The Equalizer', 'mediatype' => 'movies'],
+            ]]]),
+            'archive.org/metadata/*' => function (Request $request) {
+                $identifier = basename((string) parse_url($request->url(), PHP_URL_PATH));
+                $titles = [
+                    'equalizer-one' => 'The Equalizer (2014)',
+                    'equalizer-two' => 'The Equalizer 2 (2018)',
+                    'equalizer-three' => 'The Equalizer 3 (2023)',
+                    'equalizer-music' => 'The Equalizer',
+                ];
+
+                return Http::response([
+                    'metadata' => [
+                        'mediatype' => 'movies',
+                        'title' => $titles[$identifier],
+                        'description' => $identifier === 'equalizer-music'
+                            ? 'Music composer by a sample artist.'
+                            : 'An action film.',
+                    ],
+                    'files' => [[
+                        'name' => $identifier.'.mp4',
+                        'size' => '120000000',
+                        'height' => '720',
+                        'length' => '01:35:00',
+                    ]],
+                ]);
+            },
+            'archive.org/download/*' => Http::response('', 200, ['Content-Type' => 'video/mp4']),
+        ]);
+
+        $results = app(InternetArchiveMovieProvider::class)->search('The Equalizer');
+
+        $this->assertSame(
+            ['The Equalizer (2014)', 'The Equalizer 2 (2018)', 'The Equalizer 3 (2023)'],
+            array_column($results, 'title'),
+        );
+        $this->assertSame(
+            [
+                'https://archive.org/services/img/equalizer-one',
+                'https://archive.org/services/img/equalizer-two',
+                'https://archive.org/services/img/equalizer-three',
+            ],
+            array_column($results, 'poster'),
+        );
     }
 
     public function test_joker_2019_related_archive_items_are_not_offered_as_full_films(): void

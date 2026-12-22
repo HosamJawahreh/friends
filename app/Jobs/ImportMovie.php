@@ -29,11 +29,12 @@ class ImportMovie implements ShouldQueue
 
     private const MAX_BYTES = 2_147_483_648;
 
-    public function __construct(public int $importId) {}
+    public function __construct(public int $importId, public bool $directDownload = false) {}
 
     public function handle(MovieSourceBrowser $browser, InternetArchiveMovieProvider $archive, MovieImportIdentity $identity, MovieLibraryWriter $writer, PosterArtworkGenerator $posters): void
     {
-        $claimed = MovieImport::query()->whereKey($this->importId)->whereIn('status', ['queued', 'starting'])->update([
+        $claimableStatuses = $this->directDownload ? ['starting'] : ['queued'];
+        $claimed = MovieImport::query()->whereKey($this->importId)->whereIn('status', $claimableStatuses)->update([
             'status' => 'running', 'phase' => 'Finding source', 'progress_percent' => 0,
             'downloaded_bytes' => 0, 'error' => null,
         ]);

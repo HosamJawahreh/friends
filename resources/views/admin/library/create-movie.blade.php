@@ -62,16 +62,16 @@
                             <li class="library-managed-row" data-source-import-id="{{ $import->id }}" data-import-status="{{ $import->status }}">
                                 <span class="library-managed-copy"><strong>{{ $import->title }}</strong><small>{{ $import->source }} · <span data-import-phase>{{ $import->phase ?? ucfirst($import->status) }}</span></small>
                                     <span class="upload-overall" style="display:block;margin-top:8px">
-                                        <span class="upload-overall-heading"><span data-import-bytes>{{ $import->downloaded_bytes ? number_format($import->downloaded_bytes / 1048576, 1).' MB downloaded' : match ($import->status) { 'starting' => 'Waiting for worker...', 'queued' => 'Waiting to start', 'failed' => 'Download failed', 'complete' => 'Download complete', 'publishing' => 'Saving to library', default => 'Preparing download' } }}</span><strong data-import-percent>{{ $import->progress_percent ?? 0 }}%</strong></span>
+                                        <span class="upload-overall-heading"><span data-import-bytes>{{ $import->downloaded_bytes ? number_format($import->downloaded_bytes / 1048576, 1).' MB downloaded' : match ($import->status) { 'starting' => 'Starting direct download...', 'queued' => 'Waiting to start', 'failed' => 'Download failed', 'complete' => 'Download complete', 'publishing' => 'Saving to library', default => 'Preparing download' } }}</span><strong data-import-percent>{{ $import->progress_percent ?? 0 }}%</strong></span>
                                         <span class="upload-progress-track" role="progressbar" aria-label="Import progress for {{ $import->title }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ $import->progress_percent ?? 0 }}"><span style="width:{{ $import->progress_percent ?? 0 }}%" data-import-bar></span></span>
                                     </span>
                                     <small data-import-error>{{ $import->error }}</small>
-                                    <small data-import-worker-warning>@if (($import->status === 'queued' && $import->created_at->lt(now()->subMinutes(2))) || ($import->status === 'starting' && $import->updated_at->lt(now()->subMinutes(2)))) No worker has claimed this import. Check that the scheduled movie-import queue worker is running, then try again. @endif</small>
+                                    <small data-import-start-warning>@if ($import->status === 'starting' && $import->updated_at->lt(now()->subMinutes(2))) The direct download request did not start. Try again. @endif</small>
                                 </span>
                                 <span class="movie-import-actions">
                                     <form method="POST" action="{{ route('admin.library.movies.imports.start', $import) }}" data-import-start-form @if (! in_array($import->status, ['queued', 'failed'], true) && ! ($import->status === 'starting' && $import->updated_at->lt(now()->subMinutes(2)))) hidden @endif>
                                         @csrf
-                                        <button class="text-button" type="submit">{{ $import->status === 'failed' ? 'Retry download' : 'Start import' }} →</button>
+                                        <button class="text-button" type="submit">{{ $import->status === 'failed' ? 'Retry download' : 'Download now' }} →</button>
                                     </form>
                                     @if (in_array($import->status, ['queued', 'starting', 'running'], true))
                                         <form method="POST" action="{{ route('admin.library.movies.imports.destroy', $import) }}" data-import-cancel-form onsubmit="return confirm('Cancel and remove this import?')">

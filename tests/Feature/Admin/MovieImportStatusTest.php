@@ -6,6 +6,8 @@ use App\Jobs\ImportMovie;
 use App\Models\MovieImport;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
 
@@ -42,6 +44,7 @@ class MovieImportStatusTest extends TestCase
     public function test_admin_can_start_a_waiting_import_without_changing_completed_jobs(): void
     {
         Queue::fake();
+        Bus::fake();
         $admin = User::factory()->create(['is_admin' => true]);
         $import = MovieImport::query()->create([
             'user_id' => $admin->id, 'title' => 'Waiting Film', 'source' => 'Internet Archive',
@@ -52,26 +55,27 @@ class MovieImportStatusTest extends TestCase
         $this->actingAs($admin)->getJson(route('admin.library.movies.imports.status'))
             ->assertOk()
             ->assertJsonPath('imports.0.can_start', true)
-            ->assertJsonPath('imports.0.worker_warning', 'No worker has claimed this import. Check that the scheduled movie-import queue worker is running, then try again.');
+            ->assertJsonPath('imports.0.start_warning', null);
 
         for ($attempt = 0; $attempt < 6; $attempt++) {
             $this->actingAs($admin)->post(route('admin.library.movies.imports.start', $import))->assertRedirect();
         }
 
         $this->assertDatabaseHas('movie_imports', ['id' => $import->id, 'status' => 'starting']);
-        Queue::assertPushed(ImportMovie::class, fn (ImportMovie $job): bool => $job->connection === 'background');
-        Queue::assertPushed(ImportMovie::class, fn (ImportMovie $job): bool => $job->connection === 'movie_imports' && $job->queue === 'movie-imports');
-        Queue::assertPushedTimes(ImportMovie::class, 2);
+        Bus::assertDispatchedSyncTimes(ImportMovie::class, 1);
+        Queue::assertNothingPushed();
 
         $import->update(['status' => 'complete']);
         $this->actingAs($admin)->post(route('admin.library.movies.imports.start', $import))->assertRedirect();
 
-        Queue::assertPushedTimes(ImportMovie::class, 2);
+        Bus::assertDispatchedSyncTimes(ImportMovie::class, 1);
+        Queue::assertNothingPushed();
     }
 
-    public function test_stale_starting_import_can_be_restarted_through_both_queue_paths(): void
+    public function test_stale_starting_import_can_be_restarted_synchronously(): void
     {
         Queue::fake();
+        Bus::fake();
         $admin = User::factory()->create(['is_admin' => true]);
         $import = MovieImport::query()->create([
             'user_id' => $admin->id,
@@ -79,28 +83,28 @@ class MovieImportStatusTest extends TestCase
             'source' => 'Internet Archive',
             'source_url' => 'https://archive.org/details/stalled-film',
             'status' => 'starting',
-            'phase' => 'Waiting for worker',
+            'phase' => 'Starting direct download',
         ]);
         MovieImport::query()->whereKey($import->getKey())->update(['updated_at' => now()->subMinutes(3)]);
 
         $this->actingAs($admin)->getJson(route('admin.library.movies.imports.status'))
             ->assertOk()
             ->assertJsonPath('imports.0.can_start', true)
-            ->assertJsonPath('imports.0.worker_warning', 'No worker has claimed this import. Check that the scheduled movie-import queue worker is running, then try again.');
+            ->assertJsonPath('imports.0.start_warning', 'The direct download request did not start. Try again.');
 
         $this->actingAs($admin)
             ->post(route('admin.library.movies.imports.start', $import))
             ->assertRedirect(route('admin.library.movies.create'));
 
-        Queue::assertPushed(ImportMovie::class, fn (ImportMovie $job): bool => $job->connection === 'movie_imports' && $job->queue === 'movie-imports');
-        Queue::assertPushed(ImportMovie::class, fn (ImportMovie $job): bool => $job->connection === 'background');
-        Queue::assertPushedTimes(ImportMovie::class, 2);
+        Bus::assertDispatchedSyncTimes(ImportMovie::class, 1);
+        Queue::assertNothingPushed();
         $this->assertDatabaseHas('movie_imports', ['id' => $import->id, 'status' => 'starting']);
     }
 
     public function test_failed_download_can_be_retried_and_clears_previous_error(): void
     {
         Queue::fake();
+        Bus::fake();
         $admin = User::factory()->create(['is_admin' => true]);
         $import = MovieImport::query()->create([
             'user_id' => $admin->id,
@@ -125,14 +129,13 @@ class MovieImportStatusTest extends TestCase
         $this->assertDatabaseHas('movie_imports', [
             'id' => $import->id,
             'status' => 'starting',
-            'phase' => 'Waiting for worker',
+            'phase' => 'Starting direct download',
             'progress_percent' => 0,
             'downloaded_bytes' => 0,
             'error' => null,
         ]);
-        Queue::assertPushed(ImportMovie::class, fn (ImportMovie $job): bool => $job->connection === 'movie_imports' && $job->queue === 'movie-imports');
-        Queue::assertPushed(ImportMovie::class, fn (ImportMovie $job): bool => $job->connection === 'background');
-        Queue::assertPushedTimes(ImportMovie::class, 2);
+        Bus::assertDispatchedSyncTimes(ImportMovie::class, 1);
+        Queue::assertNothingPushed();
     }
 
     public function test_stale_start_button_is_already_rendered_for_status_polling_to_reveal(): void
@@ -144,7 +147,7 @@ class MovieImportStatusTest extends TestCase
             'source' => 'Internet Archive',
             'source_url' => 'https://archive.org/details/stalled-film',
             'status' => 'starting',
-            'phase' => 'Waiting for worker',
+            'phase' => 'Starting direct download',
         ]);
 
         $response = $this->actingAs($admin)->get(route('admin.library.movies.create'));
@@ -160,7 +163,7 @@ class MovieImportStatusTest extends TestCase
 
         $staleResponse = $this->get(route('admin.library.movies.create'));
 
-        $staleResponse->assertOk()->assertSee('No worker has claimed this import.', false);
+        $staleResponse->assertOk()->assertSee('The direct download request did not start.', false);
         $this->assertDoesNotMatchRegularExpression('/<form[^>]*data-import-start-form[^>]*\shidden(?:\s|>)/', $staleResponse->getContent());
     }
 
@@ -177,6 +180,35 @@ class MovieImportStatusTest extends TestCase
         $this->actingAs($member)->post(route('admin.library.movies.imports.start', $import))->assertForbidden();
 
         Queue::assertNothingPushed();
+    }
+
+    public function test_a_second_direct_download_is_rejected_while_another_is_running(): void
+    {
+        Queue::fake();
+        Bus::fake();
+        $admin = User::factory()->create(['is_admin' => true]);
+        $import = MovieImport::query()->create([
+            'user_id' => $admin->id,
+            'title' => 'Waiting Film',
+            'source' => 'Internet Archive',
+            'source_url' => 'https://archive.org/details/waiting-film',
+            'status' => 'queued',
+        ]);
+        $lock = Cache::lock('movie-import-direct-download', 7300);
+        $this->assertTrue($lock->get());
+
+        try {
+            $this->actingAs($admin)
+                ->postJson(route('admin.library.movies.imports.start', $import))
+                ->assertStatus(409)
+                ->assertJsonPath('message', 'Another direct download is in progress. This import can start when it finishes.');
+
+            $this->assertDatabaseHas('movie_imports', ['id' => $import->id, 'status' => 'queued']);
+            Bus::assertNotDispatchedSync(ImportMovie::class);
+            Queue::assertNothingPushed();
+        } finally {
+            $lock->release();
+        }
     }
 
     public function test_admin_can_cancel_a_queued_import_and_delete_its_record(): void

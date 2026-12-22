@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Admin;
 
 use App\Exceptions\MovieSourceBrowserException;
 use App\Http\Controllers\Controller;
-use App\Jobs\ImportMovie;
 use App\Models\Movie;
 use App\Models\MovieImport;
 use App\Support\InternetArchiveMovieProvider;
@@ -179,9 +178,6 @@ class MovieImportController extends Controller
             'status' => 'queued',
         ]);
 
-        ImportMovie::dispatch($import->getKey())->onConnection('movie_imports')->onQueue('movie-imports');
-        ImportMovie::dispatch($import->getKey())->onConnection('background');
-
-        return redirect()->route('admin.library.movies.create')->with('status', 'Movie import queued. Its status appears below.');
+        return redirect()->route('admin.library.movies.create')->with('status', 'Direct download is starting. Its progress appears below.');
     }
 }

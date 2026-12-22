@@ -406,7 +406,7 @@ class MovieImportTest extends TestCase
         }
     }
 
-    public function test_admin_can_preview_a_movie_and_queue_a_signed_candidate(): void
+    public function test_admin_can_preview_a_movie_and_create_a_direct_import(): void
     {
         Queue::fake();
         $admin = User::factory()->create(['is_admin' => true]);
@@ -435,8 +435,7 @@ class MovieImportTest extends TestCase
             ->assertRedirect(route('admin.library.movies.create'));
 
         $this->assertDatabaseHas('movie_imports', ['title' => 'Example Movie 2019', 'status' => 'queued']);
-        Queue::assertPushed(ImportMovie::class, fn (ImportMovie $job): bool => $job->connection === 'movie_imports' && $job->queue === 'movie-imports');
-        Queue::assertPushed(ImportMovie::class, fn (ImportMovie $job): bool => $job->connection === 'background');
+        Queue::assertNothingPushed();
     }
 
     public function test_existing_movie_is_not_queued_again(): void
@@ -572,7 +571,7 @@ class MovieImportTest extends TestCase
         ]);
     }
 
-    public function test_starting_import_can_be_claimed_by_the_worker(): void
+    public function test_starting_import_is_claimed_only_by_direct_execution(): void
     {
         Storage::fake('local');
         $admin = User::factory()->create(['is_admin' => true]);
@@ -586,6 +585,10 @@ class MovieImportTest extends TestCase
         $browser->shouldReceive('run')->once()->with('search', $import->title, 'EgyDead')->andReturn(['results' => []]);
 
         (new ImportMovie($import->getKey()))->handle($browser, app(InternetArchiveMovieProvider::class), app(MovieImportIdentity::class), app(MovieLibraryWriter::class), app(PosterArtworkGenerator::class));
+
+        $this->assertDatabaseHas('movie_imports', ['id' => $import->getKey(), 'status' => 'starting']);
+
+        (new ImportMovie($import->getKey(), true))->handle($browser, app(InternetArchiveMovieProvider::class), app(MovieImportIdentity::class), app(MovieLibraryWriter::class), app(PosterArtworkGenerator::class));
 
         $this->assertDatabaseHas('movie_imports', ['id' => $import->getKey(), 'status' => 'failed']);
     }

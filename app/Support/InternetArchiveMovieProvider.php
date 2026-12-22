@@ -14,7 +14,9 @@ class InternetArchiveMovieProvider
 
     private const STOP_WORDS = ['the', 'a', 'an', 'of', 'and'];
 
-    private const REJECT = '/\b(trailer|teaser|featurette|interview|review|clip|clips|poster|image|promo|promotional|footage|test|behind the scenes|making of|analysis|reaction|scene|opening|logo)\b/i';
+    private const REJECT = '/\b(trailer|teaser|featurette|interview|review|clip|clips|poster|image|promo|promotional|footage|test|behind the scenes|making of|analysis|reaction|scene|opening|logo|soundtrack|sound track|original score|film score|movie score|music album|music composer)\b/i';
+
+    private const REJECT_DESCRIPTION = '/\b(soundtrack|sound track|music composer by|music composed by|original score by|movie score by)\b/i';
 
     /** @return array<int, array{site: string, title: string, url: string, poster: string, description: string}> */
     public function search(string $title): array
@@ -65,24 +67,37 @@ class InternetArchiveMovieProvider
         $results = [];
         foreach ($candidates as $item) {
             $id = $item['identifier'] ?? null;
-            $name = $item['title'] ?? null;
-            if (! is_string($id) || ! preg_match('/^[A-Za-z0-9._-]+$/', $id) || ! is_string($name)) {
+            $indexedTitle = $item['title'] ?? null;
+            if (! is_string($id) || ! preg_match('/^[A-Za-z0-9._-]+$/', $id) || ! is_string($indexedTitle)) {
                 continue;
             }
             $metadata = $this->metadata($id);
+            $movieMetadata = $metadata['metadata'] ?? [];
+            if (! is_array($movieMetadata)) {
+                continue;
+            }
+            $movieTitle = $movieMetadata['title'] ?? $indexedTitle;
+            if (! is_string($movieTitle)) {
+                continue;
+            }
+            $description = $movieMetadata['description'] ?? null;
+            $descriptionText = is_array($description)
+                ? implode(' ', array_filter($description, 'is_string'))
+                : (is_string($description) ? $description : '');
             $files = $this->playableFiles($metadata['files'] ?? []);
-            if (($metadata['metadata']['mediatype'] ?? null) !== 'movies'
-                || $this->titleMatchScore((string) ($metadata['metadata']['title'] ?? ''), $normalizedSearch) < 65
-                || preg_match(self::REJECT, (string) ($metadata['metadata']['title'] ?? ''))
+            if (($movieMetadata['mediatype'] ?? null) !== 'movies'
+                || $this->titleMatchScore($movieTitle, $normalizedSearch) < 65
+                || preg_match(self::REJECT, $movieTitle)
+                || preg_match(self::REJECT_DESCRIPTION, $descriptionText)
                 || $files === []
                 || ! $this->isReachable($id, $files[0]['name'])) {
                 continue;
             }
             $results[] = [
-                'site' => 'Internet Archive', 'title' => $name,
+                'site' => 'Internet Archive', 'title' => $movieTitle,
                 'url' => 'https://archive.org/details/'.$id,
                 'poster' => 'https://archive.org/services/img/'.$id,
-                'description' => $this->shortDescription($metadata['metadata']['description'] ?? null),
+                'description' => $this->shortDescription($description),
             ];
         }
 

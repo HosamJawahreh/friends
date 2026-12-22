@@ -8,6 +8,8 @@ use App\Models\MovieImport;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 class MovieImportStatusController extends Controller
@@ -28,40 +30,78 @@ class MovieImportStatusController extends Controller
                     'error' => $import->error,
                     'movie_url' => $import->movie_id ? route('admin.library.movies.show', $import->movie_id) : null,
                     'can_start' => $canStart,
-                    'worker_warning' => ($import->status === 'queued' && $import->created_at->lt(now()->subMinutes(2))) || $staleStart
-                        ? 'No worker has claimed this import. Check that the scheduled movie-import queue worker is running, then try again.' : null,
+                    'start_warning' => $staleStart
+                        ? 'The direct download request did not start. Try again.' : null,
                 ];
             })]);
     }
 
-    public function start(MovieImport $import): RedirectResponse
+    public function start(Request $request, MovieImport $import): JsonResponse|RedirectResponse
     {
-        $started = MovieImport::query()
-            ->whereKey($import->getKey())
-            ->where(function (Builder $query): void {
-                $query->whereIn('status', ['queued', 'failed'])
-                    ->orWhere(function (Builder $query): void {
-                        $query->where('status', 'starting')
-                            ->where('updated_at', '<=', now()->subMinutes(2));
-                    });
-            })
-            ->update([
-                'status' => 'starting',
-                'phase' => 'Waiting for worker',
-                'progress_percent' => 0,
-                'downloaded_bytes' => 0,
-                'error' => null,
-            ]);
+        $lock = Cache::lock('movie-import-direct-download', 7300);
+        if (! $lock->get()) {
+            $message = 'Another direct download is in progress. This import can start when it finishes.';
 
-        if ($started === 0) {
-            return redirect()->route('admin.library.movies.create')
-                ->with('status', 'This import is already starting or can no longer be started.');
+            return $request->expectsJson()
+                ? response()->json(['message' => $message], 409)
+                : redirect()->route('admin.library.movies.create')->withErrors(['import' => $message]);
         }
 
-        ImportMovie::dispatch($import->getKey())->onConnection('movie_imports')->onQueue('movie-imports');
-        ImportMovie::dispatch($import->getKey())->onConnection('background');
+        try {
+            $started = MovieImport::query()
+                ->whereKey($import->getKey())
+                ->where(function (Builder $query): void {
+                    $query->whereIn('status', ['queued', 'failed'])
+                        ->orWhere(function (Builder $query): void {
+                            $query->where('status', 'starting')
+                                ->where('updated_at', '<=', now()->subMinutes(2));
+                        });
+                })
+                ->update([
+                    'status' => 'starting',
+                    'phase' => 'Starting direct download',
+                    'progress_percent' => 0,
+                    'downloaded_bytes' => 0,
+                    'error' => null,
+                ]);
 
-        return redirect()->route('admin.library.movies.create')->with('status', 'Start request sent. Waiting for a worker to claim this import.');
+            if ($started === 0) {
+                $message = 'This import is already starting or can no longer be started.';
+
+                return $request->expectsJson()
+                    ? response()->json(['message' => $message], 409)
+                    : redirect()->route('admin.library.movies.create')->with('status', $message);
+            }
+
+            set_time_limit(0);
+            ignore_user_abort(true);
+            $importId = $import->getKey();
+            ImportMovie::dispatchSync($importId, true);
+            $completedImport = MovieImport::query()->find($importId);
+            if ($completedImport === null) {
+                $message = 'Import was cancelled and removed.';
+
+                return $request->expectsJson()
+                    ? response()->json(['status' => 'cancelled', 'message' => $message])
+                    : redirect()->route('admin.library.movies.create')->with('status', $message);
+            }
+
+            $message = $completedImport->status === 'complete'
+                ? 'Movie downloaded and added to your library.'
+                : 'Download finished. Check the import details below.';
+
+            return $request->expectsJson()
+                ? response()->json([
+                    'status' => $completedImport->status,
+                    'phase' => $completedImport->phase,
+                    'progress_percent' => $completedImport->progress_percent,
+                    'error' => $completedImport->error,
+                    'message' => $message,
+                ])
+                : redirect()->route('admin.library.movies.create')->with('status', $message);
+        } finally {
+            $lock->release();
+        }
     }
 
     public function destroy(MovieImport $import): RedirectResponse
