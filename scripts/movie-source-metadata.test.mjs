@@ -128,9 +128,29 @@ test('uses all catalog film identities to verify the correct sequel and year', (
 });
 
 test('matches legitimate sequels and release years without treating title numbers as years', () => {
+  assert.equal(isMatchingMovieTitle('فيلم Joker 2019 مترجم', 'Joker'), true);
+  assert.equal(isMatchingMovieTitle('فيلم Joker 2019 مترجم', 'Joker 2020'), false);
+  assert.equal(isMatchingMovieTitle('مشاهدة فيلم Joker 1 2019 مترجم', 'Joker (2019)'), true);
+  assert.equal(isMatchingMovieTitle('مشاهدة فيلم Joker 2 2019 مترجم', 'Joker (2019)'), false);
   assert.equal(isMatchingMovieTitle('The Equalizer 2 (2018)', 'The Equalizer'), true);
   assert.equal(isMatchingMovieTitle('The Equalizer (2014)', 'The Equalizer 2014'), true);
   assert.equal(isMatchingMovieTitle('The Equalizer 2 (2018)', 'The Equalizer (2018)'), false);
   assert.equal(isMatchingMovieTitle('The Equalizer 2000 (1987)', 'The Equalizer'), false);
   assert.equal(isMatchingMovieTitle('The Equalizer 2000 (1987)', 'The Equalizer 2000'), false);
+});
+
+test('uses the requested film title for a verified first-installment alias', () => {
+  const result = enrichMovieResult({
+    title: 'مشاهدة فيلم Joker 1 2019 مترجم',
+    poster: null,
+    description: '',
+  }, {
+    titles: [{ value: 'مشاهدة فيلم Joker 1 2019 مترجم', source: 'og:title' }],
+    year: '2019',
+    descriptions: ['Joker is a 2019 psychological thriller starring Joaquin Phoenix.'],
+    images: [],
+  }, ['Joker (2019)']);
+
+  assert.equal(result.title, 'Joker (2019)');
+  assert.equal(result.source_title_verified, true);
 });

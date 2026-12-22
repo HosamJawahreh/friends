@@ -11,6 +11,7 @@ import {
   ProviderTimeoutError,
   connectOverCdpWithRetry,
   isBrowserInfrastructureError,
+  waitForAutomaticChallenge,
   withDefaultContext,
   withIsolatedContext,
   withTimeout,
@@ -45,6 +46,7 @@ const timeout = {
   cdpConnect: Number(process.env.MOVIE_SOURCE_CDP_CONNECT_TIMEOUT_MS || 10000),
   contextCreation: Number(process.env.MOVIE_SOURCE_CONTEXT_TIMEOUT_MS || 10000),
   navigation: Number(process.env.MOVIE_SOURCE_NAVIGATION_TIMEOUT_MS || 12000),
+  challenge: Number(process.env.MOVIE_SOURCE_CHALLENGE_WAIT_MS || 20000),
   providerSearch: Number(process.env.MOVIE_SOURCE_PROVIDER_TIMEOUT_MS || 45000),
   httpRequest: Number(process.env.MOVIE_SOURCE_HTTP_TIMEOUT_MS || 12000),
   metadata: Number(process.env.MOVIE_SOURCE_METADATA_TIMEOUT_MS || 15000),
@@ -146,7 +148,9 @@ async function pageFor(context, url, navigationTimeoutMs = timeout.navigation) {
   try {
     const response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: navigationTimeoutMs });
     if ([401, 403, 429].includes(response?.status())) {
-      throw new Error('ACCESS_BLOCKED: source denied the browser');
+      if (!await waitForAutomaticChallenge(page, timeout.challenge)) {
+        throw new Error('ACCESS_BLOCKED: source denied the browser');
+      }
     }
     if (response?.status() === 408 || response?.status() >= 500) {
       throw new ProviderTimeoutError(`Provider returned temporary HTTP ${response.status()}.`);
@@ -162,6 +166,9 @@ async function pageFor(context, url, navigationTimeoutMs = timeout.navigation) {
     if (isProviderTimeout(error)) {
       const title = await page.title().catch(() => '');
       if (/just a moment|attention required|cloudflare|verify you are human/i.test(title)) {
+        if (await waitForAutomaticChallenge(page, timeout.challenge)) {
+          return page;
+        }
         await page.close().catch(() => {});
         throw new Error('ACCESS_BLOCKED: source challenge');
       }

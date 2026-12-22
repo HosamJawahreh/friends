@@ -74,13 +74,17 @@ class MovieSourceBrowserTest extends TestCase
             'movie_imports.node' => '/opt/alt/alt-nodejs22/root/usr/bin/node',
             'movie_imports.cdp_url' => 'http://127.0.0.1:9222',
             'movie_imports.use_default_cdp_context' => true,
+            'movie_imports.fasel_origin' => 'https://web123x.faselhdx.life',
+            'movie_imports.timeouts.challenge_wait_ms' => 20000,
         ]);
         Process::preventStrayProcesses();
         Process::fake(['*' => Process::result(output: '{"results":[]}')]);
 
         app(MovieSourceBrowser::class)->run('search', 'Joker');
 
-        Process::assertRan(fn ($process): bool => ($process->environment['MOVIE_SOURCE_USE_DEFAULT_CONTEXT'] ?? null) === '1');
+        Process::assertRan(fn ($process): bool => ($process->environment['MOVIE_SOURCE_USE_DEFAULT_CONTEXT'] ?? null) === '1'
+            && ($process->environment['MOVIE_SOURCE_FASEL_ORIGIN'] ?? null) === 'https://web123x.faselhdx.life'
+            && ($process->environment['MOVIE_SOURCE_CHALLENGE_WAIT_MS'] ?? null) === '20000');
     }
 
     public function test_remote_cdp_default_context_can_be_disabled(): void

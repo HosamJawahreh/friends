@@ -10,12 +10,9 @@ function cleanTitle(value) {
 
 function titleKey(value) {
   let title = normalize(cleanTitle(value).replace(/\s*\(\s*(?:19|20)\d{2}\s*\)\s*$/u, ''));
-  if (/\s+(?:19|20)\d{2}$/u.test(title)) {
-    const titleWithoutYear = title.replace(/\s+(?:19|20)\d{2}$/u, '');
-    const lastToken = titleWithoutYear.split(' ').at(-1);
-    if (/^(?:[1-9]\d?|ii|iii|iv|v)$/u.test(lastToken)) {
-      title = titleWithoutYear;
-    }
+  const releaseYear = titleYear(value);
+  if (releaseYear && title.endsWith(` ${releaseYear}`)) {
+    title = title.slice(0, -releaseYear.length).trim();
   }
 
   return title.replace(/^\s*(?:the|a|an)\s+/u, '').trim();
@@ -64,6 +61,9 @@ function titleMatchScore(candidate, requested, pageYear = '') {
   }
   if (candidateKey === requestedKey) {
     return 100;
+  }
+  if (requestedYear && candidateKey === `${requestedKey} 1`) {
+    return 90;
   }
   if (requestedYear) {
     return 0;
@@ -129,17 +129,24 @@ export function enrichMovieResult(result, pageMetadata, requestedTitle) {
   const requestedTitles = (Array.isArray(requestedTitle) ? requestedTitle : [requestedTitle])
     .filter(title => typeof title === 'string' && title.trim() !== '');
   const year = metadataYear(pageMetadata.year) || titleYear(result.title);
-  const title = (pageMetadata.titles ?? [])
+  const matchingTitle = (pageMetadata.titles ?? [])
     .flatMap(candidate => requestedTitles.map(requested => ({
       title: cleanTitle(candidate.value),
       score: titleMatchScore(candidate.value, requested, year),
+      requested,
     })))
     .filter(candidate => candidate.score > 0)
     .sort((left, right) => right.score - left.score)
-    .find(candidate => candidate.title)?.title;
-  const selectedTitle = title && year && !/\b(?:19|20)\d{2}\b/u.test(title)
-    ? `${title} (${year})`
-    : title;
+    .find(candidate => candidate.title);
+  const title = matchingTitle?.title;
+  const firstInstallmentAlias = matchingTitle && year
+    && titleKey(matchingTitle.title) === `${titleKey(matchingTitle.requested)} 1`;
+  let selectedTitle = title;
+  if (firstInstallmentAlias) {
+    selectedTitle = matchingTitle.requested;
+  } else if (title && year && !/\b(?:19|20)\d{2}\b/u.test(title)) {
+    selectedTitle = `${title} (${year})`;
+  }
   const description = (pageMetadata.descriptions ?? []).map(cleanDescription).find(Boolean);
   const poster = (pageMetadata.images ?? [])
     .map(safePoster)

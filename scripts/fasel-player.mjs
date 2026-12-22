@@ -1,4 +1,9 @@
 export async function resolveFaselPlayer(page, navigationTimeoutMs, httpTimeoutMs, isBrowserInfrastructureError) {
+  const subscriptionPrompt = page.locator('.fp-card .fp-later');
+  if (await subscriptionPrompt.isVisible()) {
+    await subscriptionPrompt.click({ timeout: navigationTimeoutMs });
+  }
+
   const player = page.locator('iframe[name="player_iframe"][data-src*="video_player"]').first();
   if (await player.count() === 0) throw new Error('FaselHD player is unavailable.');
 

@@ -43,6 +43,26 @@ export async function withTimeout(operation, timeoutMs, timeoutError) {
   }
 }
 
+export async function waitForAutomaticChallenge(page, timeoutMs) {
+  const challengeTitle = /just a moment|attention required|cloudflare|verify you are human/i;
+  if (!challengeTitle.test(await page.title().catch(() => ''))) {
+    return false;
+  }
+
+  try {
+    await page.waitForFunction(
+      () => !/just a moment|attention required|cloudflare|verify you are human/i.test(document.title)
+        && document.readyState !== 'loading',
+      null,
+      { timeout: timeoutMs, polling: 250 },
+    );
+  } catch {
+    return false;
+  }
+
+  return !challengeTitle.test(await page.title().catch(() => ''));
+}
+
 export async function withIsolatedContext(
   browser,
   contextTimeoutMs,

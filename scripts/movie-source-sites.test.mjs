@@ -1,13 +1,19 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { allowedMovieUrl, sites } from './movie-source-sites.mjs';
+import { allowedMovieUrl, faselOrigin, sites } from './movie-source-sites.mjs';
 
 const fasel = sites.find(site => site.name === 'FaselHD');
 
-test('FaselHD searches its current canonical host and accepts movie links from both known hosts', () => {
-  assert.equal(fasel.origin, 'https://www.faselhd.cc');
+test('FaselHD searches its reachable movie mirror and accepts movie links from both known hosts', () => {
+  assert.equal(fasel.origin, 'https://web122218x.faselhdx.life');
   assert.equal(allowedMovieUrl('https://www.faselhd.cc/movies/joker-2019', fasel), true);
   assert.equal(allowedMovieUrl('https://web122112x.faselhdx.life/movies/joker-2019', fasel), true);
+});
+
+test('FaselHD mirror override accepts only a movie source origin', () => {
+  assert.equal(faselOrigin('https://web123x.faselhdx.life'), 'https://web123x.faselhdx.life');
+  assert.equal(faselOrigin('https://evil.example'), 'https://web122218x.faselhdx.life');
+  assert.equal(faselOrigin('https://web123x.faselhdx.life/movies/joker'), 'https://web122218x.faselhdx.life');
 });
 
 test('FaselHD rejects nonmovie paths and lookalike hosts', () => {

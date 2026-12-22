@@ -4,6 +4,7 @@ import {
   BrowserInfrastructureError,
   ProviderTimeoutError,
   connectOverCdpWithRetry,
+  waitForAutomaticChallenge,
   withDefaultContext,
   withIsolatedContext,
 } from './movie-source-browser-session.mjs';
@@ -164,4 +165,26 @@ test('missing default CDP context falls back to an isolated context', async () =
 
   assert.equal(result, 'searched');
   assert.equal(isolatedContextClosed, true);
+});
+
+test('automatic provider verification may finish without challenge interaction', async () => {
+  let title = 'Just a moment...';
+  const page = {
+    title: async () => title,
+    async waitForFunction(callback, argument, options) {
+      assert.equal(options.timeout, 20000);
+      title = 'Joker 2019 search results';
+    },
+  };
+
+  assert.equal(await waitForAutomaticChallenge(page, 20000), true);
+});
+
+test('a persistent verification page remains blocked after the wait deadline', async () => {
+  const page = {
+    title: async () => 'Just a moment...',
+    waitForFunction: async () => { throw new Error('Timeout exceeded'); },
+  };
+
+  assert.equal(await waitForAutomaticChallenge(page, 1000), false);
 });

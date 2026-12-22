@@ -515,11 +515,13 @@ JS;
 
         $environment = [
             'MOVIE_SOURCE_CDP_URL' => $cdpUrl,
+            'MOVIE_SOURCE_FASEL_ORIGIN' => (string) config('movie_imports.fasel_origin'),
             'MOVIE_SOURCE_USE_DEFAULT_CONTEXT' => config('movie_imports.use_default_cdp_context', true) ? '1' : '0',
             'MOVIE_SOURCE_CHROME' => $chrome,
             'MOVIE_SOURCE_CDP_CONNECT_TIMEOUT_MS' => (string) config('movie_imports.timeouts.cdp_connect_ms', 10000),
             'MOVIE_SOURCE_CONTEXT_TIMEOUT_MS' => (string) config('movie_imports.timeouts.context_creation_ms', 10000),
             'MOVIE_SOURCE_NAVIGATION_TIMEOUT_MS' => (string) config('movie_imports.timeouts.page_navigation_ms', 12000),
+            'MOVIE_SOURCE_CHALLENGE_WAIT_MS' => (string) config('movie_imports.timeouts.challenge_wait_ms', 20000),
             'MOVIE_SOURCE_PROVIDER_TIMEOUT_MS' => (string) config('movie_imports.timeouts.provider_search_ms', 45000),
             'MOVIE_SOURCE_HTTP_TIMEOUT_MS' => (string) config('movie_imports.timeouts.http_request_ms', 12000),
             'MOVIE_SOURCE_METADATA_TIMEOUT_MS' => (string) config('movie_imports.timeouts.metadata_ms', 15000),
