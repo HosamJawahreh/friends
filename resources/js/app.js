@@ -2421,6 +2421,7 @@ movieSourceForm?.addEventListener('submit', () => {
 const sourceImports = document.querySelector('[data-source-imports]');
 if (sourceImports) {
     const rows = [...sourceImports.querySelectorAll('[data-source-import-id]')];
+    const pollError = sourceImports.parentElement.querySelector('[data-import-poll-error]');
     let timer;
     for (const form of sourceImports.querySelectorAll('[data-import-start-form], [data-import-cancel-form]')) {
         form.addEventListener('submit', (event) => {
@@ -2435,8 +2436,19 @@ if (sourceImports) {
     const refreshImports = async () => {
         try {
             const response = await fetch(sourceImports.dataset.statusUrl, { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
-            if (!response.ok) return;
+            if (!response.ok) {
+                if (pollError) {
+                    pollError.textContent = `Could not refresh import status (HTTP ${response.status}). Reload this page and try again.`;
+                    pollError.hidden = false;
+                }
+
+                return;
+            }
             const data = await response.json();
+            if (pollError) {
+                pollError.textContent = '';
+                pollError.hidden = true;
+            }
             for (const item of data.imports || []) {
                 const row = rows.find((entry) => Number(entry.dataset.sourceImportId) === item.id);
                 if (!row) continue;
@@ -2445,7 +2457,7 @@ if (sourceImports) {
                 row.querySelector('[data-import-percent]').textContent = `${item.progress_percent}%`;
                 row.querySelector('[data-import-bytes]').textContent = item.downloaded_bytes > 0
                     ? `${(item.downloaded_bytes / 1048576).toFixed(1)} MB downloaded`
-                    : (item.status === 'starting' ? 'Starting import...' : (item.status === 'queued' ? 'Waiting to start' : 'Preparing download'));
+                    : (item.status === 'starting' ? 'Waiting for worker...' : (item.status === 'queued' ? 'Waiting to start' : 'Preparing download'));
                 const bar = row.querySelector('[data-import-bar]');
                 bar.style.width = `${item.progress_percent}%`;
                 bar.parentElement.setAttribute('aria-valuenow', String(item.progress_percent));
@@ -2459,7 +2471,13 @@ if (sourceImports) {
                 if (item.movie_url) { link.href = item.movie_url; link.hidden = false; }
             }
             if (!rows.some((row) => ['queued', 'starting', 'running', 'publishing'].includes(row.dataset.importStatus))) clearInterval(timer);
-        } catch { /* A later poll can recover from a temporary connection failure. */ }
+        } catch (error) {
+            if (pollError) {
+                pollError.textContent = 'Could not refresh import status. Check your connection and reload this page.';
+                pollError.hidden = false;
+            }
+            console.error('Movie import status refresh failed', error);
+        }
     };
     if (rows.some((row) => ['queued', 'starting', 'running', 'publishing'].includes(row.dataset.importStatus))) {
         timer = setInterval(refreshImports, 2500);

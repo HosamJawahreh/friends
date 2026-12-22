@@ -712,6 +712,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .library-managed-row[data-source-import-id] { grid-template-columns: minmax(0, 1fr) auto; }
 .library-managed-row[data-source-import-id] .upload-overall { width: min(100%, 420px); }
 .library-managed-row[data-source-import-id] [data-import-worker-warning], .library-managed-row[data-source-import-id] [data-import-error] { white-space: normal; }
+.movie-import-poll-error { margin: 0 0 10px; color: #e7aaa1; font-size: 9px; line-height: 1.5; }
 .movie-import-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; }
 .movie-import-actions form { margin: 0; }
 .movie-import-actions .text-button { min-height: 28px; }

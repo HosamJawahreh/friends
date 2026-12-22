@@ -28,7 +28,7 @@ class MovieImportStatusController extends Controller
                     'movie_url' => $import->movie_id ? route('admin.library.movies.show', $import->movie_id) : null,
                     'can_start' => $import->status === 'queued' || $staleStart,
                     'worker_warning' => ($import->status === 'queued' && $import->created_at->lt(now()->subMinutes(2))) || $staleStart
-                        ? 'Import worker has not started. Start it below or check the server scheduler.' : null,
+                        ? 'No worker has claimed this import. Check that the scheduled movie-import queue worker is running, then try again.' : null,
                 ];
             })]);
     }
@@ -44,16 +44,17 @@ class MovieImportStatusController extends Controller
                             ->where('updated_at', '<=', now()->subMinutes(2));
                     });
             })
-            ->update(['status' => 'starting', 'phase' => 'Starting worker']);
+            ->update(['status' => 'starting', 'phase' => 'Waiting for worker']);
 
         if ($started === 0) {
             return redirect()->route('admin.library.movies.create')
                 ->with('status', 'This import is already starting or can no longer be started.');
         }
 
+        ImportMovie::dispatch($import->getKey())->onConnection('movie_imports')->onQueue('movie-imports');
         ImportMovie::dispatch($import->getKey())->onConnection('background');
 
-        return redirect()->route('admin.library.movies.create')->with('status', 'Import worker start requested.');
+        return redirect()->route('admin.library.movies.create')->with('status', 'Start request sent. Waiting for a worker to claim this import.');
     }
 
     public function destroy(MovieImport $import): RedirectResponse
