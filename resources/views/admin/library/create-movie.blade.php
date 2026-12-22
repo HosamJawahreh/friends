@@ -33,12 +33,6 @@
                 </div>
                 <p class="movie-source-description">Search by title; adding the release year can help find the right version. Review the poster before starting an import.</p>
                 <p class="movie-source-readiness" role="status">Browser: {{ $importReadiness['browser_mode'] }}.</p>
-                @if ($importReadiness['missing'] !== [])
-                    <div class="movie-source-readiness" role="alert">
-                        <strong>Import requirements missing:</strong>
-                        <ul>@foreach ($importReadiness['missing'] as $requirement)<li>{{ $requirement }}</li>@endforeach</ul>
-                    </div>
-                @endif
                 <form method="GET" action="{{ route('admin.library.movies.source-search') }}" class="movie-source-form">
                     <label for="source-movie-title">Movie title</label>
                     <div class="movie-source-search-control">
