@@ -127,7 +127,7 @@ class MovieImportTest extends TestCase
             ->assertDontSee('Download to library');
     }
 
-    public function test_recent_timeout_is_paused_while_archive_search_continues(): void
+    public function test_provider_timeout_does_not_block_later_searches_while_archive_continues(): void
     {
         config(['movie_imports.providers' => ['FaselHD', 'Internet Archive']]);
         $admin = User::factory()->create(['is_admin' => true]);
@@ -138,18 +138,15 @@ class MovieImportTest extends TestCase
             ->andReturn(['results' => [], 'providers' => [['name' => 'FaselHD', 'status' => 'NO_RESULTS']]]);
         $this->app->instance(MovieSourceBrowser::class, $browser);
         $archive = Mockery::mock(InternetArchiveMovieProvider::class);
-        $archive->shouldReceive('search')->times(3)->with('Joker')->andReturn([]);
+        $archive->shouldReceive('search')->twice()->with('Joker')->andReturn([]);
         $this->app->instance(InternetArchiveMovieProvider::class, $archive);
 
         $this->actingAs($admin)->get(route('admin.library.movies.source-search', ['title' => 'Joker']))
-            ->assertOk()->assertSee('Timed out')->assertSee('Retry timed-out sources');
+            ->assertOk()->assertSee('Timed out')->assertDontSee('Retry timed-out sources');
+        $this->assertFalse(Cache::has('movie-source-blocked:'.md5('FaselHD')));
         $this->actingAs($admin)->get(route('admin.library.movies.source-search', ['title' => 'Joker']))
-            ->assertOk()->assertSee('Timed out')->assertSee('No results')->assertSee('Retry timed-out sources');
-        $this->actingAs($admin)
-            ->get(route('admin.library.movies.source-search', ['title' => 'Joker', 'retry_timeouts' => 1]))
-            ->assertOk()
-            ->assertSee('No results')
-            ->assertDontSee('Retry timed-out sources');
+            ->assertOk()->assertSee('No results')->assertDontSee('Timed out');
+        $this->assertFalse(Cache::has('movie-source-blocked:'.md5('FaselHD')));
     }
 
     public function test_access_denied_provider_is_checked_again_on_the_next_search(): void

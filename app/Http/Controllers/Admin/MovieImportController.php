@@ -25,7 +25,6 @@ class MovieImportController extends Controller
     public function search(Request $request, MovieSourceBrowser $browser, MovieImportIdentity $identity, InternetArchiveMovieProvider $archive, WikipediaMovieCatalog $catalog): View
     {
         $query = trim($request->validate(['title' => ['required', 'string', 'min:3', 'max:100']])['title']);
-        $retryTimedOutProviders = $request->boolean('retry_timeouts');
         $results = [];
         $error = null;
         $providerDiagnostics = [];
@@ -53,22 +52,11 @@ class MovieImportController extends Controller
         ));
 
         $providers = config('movie_imports.providers', []);
-        $pausedProviders = [];
         $browserProviders = [];
         foreach ($providers as $provider) {
             $cacheKey = 'movie-source-blocked:'.md5($provider);
-            $pausedStatus = Cache::get($cacheKey);
-            if ($retryTimedOutProviders && $pausedStatus === 'TIMEOUT') {
-                Cache::forget($cacheKey);
-                $pausedStatus = null;
-            }
-            if ($pausedStatus === 'ACCESS_BLOCKED' || $pausedStatus === true) {
-                Cache::forget($cacheKey);
-                $pausedStatus = null;
-            }
-            if (in_array($pausedStatus, ['ACCESS_BLOCKED', 'TIMEOUT'], true) || $pausedStatus === true) {
-                $pausedProviders[$provider] = $pausedStatus === 'TIMEOUT' ? 'TIMEOUT' : 'ACCESS_BLOCKED';
-            } elseif ($provider !== 'Internet Archive') {
+            Cache::forget($cacheKey);
+            if ($provider !== 'Internet Archive') {
                 $browserProviders[] = $provider;
             }
         }
@@ -89,18 +77,6 @@ class MovieImportController extends Controller
         }
 
         foreach ($providers as $provider) {
-            $cacheKey = 'movie-source-blocked:'.md5($provider);
-            if (isset($pausedProviders[$provider])) {
-                $status = $pausedProviders[$provider];
-                $providerDiagnostics[] = [
-                    'name' => $provider,
-                    'status' => $status,
-                    'message' => 'Timed out recently; paused for 5 minutes.',
-                ];
-
-                continue;
-            }
-
             try {
                 if ($provider === 'Internet Archive') {
                     $response = ['results' => $archive->search($sourceSearchQuery)];
@@ -136,8 +112,6 @@ class MovieImportController extends Controller
                     continue;
                 }
                 if ($diagnostic['status'] === 'TIMEOUT') {
-                    Cache::put($cacheKey, 'TIMEOUT', now()->addMinutes(5));
-
                     continue;
                 }
                 foreach ($response['results'] ?? [] as $result) {
@@ -161,9 +135,6 @@ class MovieImportController extends Controller
                     : (str_contains($exception->getMessage(), 'ACCESS_BLOCKED') ? 'ACCESS_BLOCKED'
                         : (preg_match('/timeout|timed out|cURL error 28/i', $exception->getMessage()) ? 'TIMEOUT' : 'PROVIDER_ERROR'));
                 $providerDiagnostics[] = ['name' => $provider, 'status' => $status, 'message' => $exception->getMessage()];
-                if ($status === 'TIMEOUT') {
-                    Cache::put($cacheKey, $status, now()->addMinutes(5));
-                }
                 if ($exception instanceof MovieSourceBrowserException) {
                     $diagnosticId = $exception->diagnosticId;
                     $runtimeDiagnostic = $exception->runtimeDiagnostic;
@@ -210,7 +181,6 @@ class MovieImportController extends Controller
         $providerStatuses = collect($providerDiagnostics)->pluck('status');
         $completedSearches = $providerStatuses->filter(fn (string $status): bool => in_array($status, ['SUCCESS', 'NO_RESULTS'], true))->count();
         $searchIncomplete = $providerStatuses->contains(fn (string $status): bool => in_array($status, ['ACCESS_BLOCKED', 'TIMEOUT', 'PROVIDER_ERROR', 'INFRASTRUCTURE_ERROR'], true));
-        $canRetryTimedOutProviders = $providerStatuses->contains('TIMEOUT');
 
         if ($results === [] && $localMovies->isEmpty() && $completedSearches === 0) {
             $error = $providerDiagnostics === []
@@ -269,7 +239,6 @@ class MovieImportController extends Controller
             'localMovies',
             'providerDisplayDiagnostics',
             'searchIncomplete',
-            'canRetryTimedOutProviders',
             'technicalError',
             'imports',
             'metadataNotice',
