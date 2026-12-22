@@ -400,7 +400,7 @@ class MovieImportTest extends TestCase
             ->get(route('admin.library.movies.source-search', ['title' => 'Example Movie 2019']))
             ->assertOk()
             ->assertSee('Example Movie 2019')
-            ->assertSee('Import this movie');
+            ->assertSee('Download to library');
 
         $this->actingAs($admin)
             ->post(route('admin.library.movies.import'), ['candidate' => Crypt::encryptString(json_encode($candidate))])
@@ -446,11 +446,44 @@ class MovieImportTest extends TestCase
         $browser->shouldReceive('run')->once()->with('resolve', $import->source_url)->andThrow(new \RuntimeException('Player unavailable'));
         $browser->shouldReceive('run')->once()->with('search', $import->title, 'EgyDead')->andReturn(['results' => []]);
 
-        (new ImportMovie($import->getKey()))->handle($browser, app(MovieImportIdentity::class), app(MovieLibraryWriter::class), app(PosterArtworkGenerator::class));
+        (new ImportMovie($import->getKey()))->handle($browser, app(InternetArchiveMovieProvider::class), app(MovieImportIdentity::class), app(MovieLibraryWriter::class), app(PosterArtworkGenerator::class));
 
         $this->assertDatabaseHas('movie_imports', ['id' => $import->getKey(), 'status' => 'failed']);
         $this->assertDatabaseCount('movies', 0);
         Storage::disk('local')->assertEmpty();
+    }
+
+    public function test_archive_import_downloads_from_the_direct_file_url_without_launching_a_browser(): void
+    {
+        Storage::fake('local');
+        Process::preventStrayProcesses();
+        Process::fake(fn () => Process::result(errorOutput: 'Source probe failed.', exitCode: 1));
+        $admin = User::factory()->create(['is_admin' => true]);
+        $import = MovieImport::query()->create([
+            'user_id' => $admin->getKey(),
+            'title' => 'Public Domain Film',
+            'source' => 'Internet Archive',
+            'source_url' => 'https://archive.org/details/public-domain-film',
+            'status' => 'queued',
+        ]);
+        $directFileUrl = 'https://archive.org/download/public-domain-film/film.mp4';
+        $browser = Mockery::mock(MovieSourceBrowser::class);
+        $browser->shouldNotReceive('run');
+        $archive = Mockery::mock(InternetArchiveMovieProvider::class);
+        $archive->shouldReceive('resolve')->once()->with($import->source_url)->andReturn([
+            'site' => 'Internet Archive',
+            'variants' => [['quality' => 720, 'url' => $directFileUrl]],
+        ]);
+
+        (new ImportMovie($import->getKey()))->handle($browser, $archive, app(MovieImportIdentity::class), app(MovieLibraryWriter::class), app(PosterArtworkGenerator::class));
+
+        $this->assertDatabaseHas('movie_imports', [
+            'id' => $import->getKey(),
+            'status' => 'failed',
+            'error' => 'Source movie duration could not be verified.',
+        ]);
+        Process::assertRan(fn ($process): bool => $process->command[0] === 'ffprobe'
+            && in_array($directFileUrl, $process->command, true));
     }
 
     public function test_already_running_import_is_not_claimed_or_processed_again(): void
@@ -464,7 +497,7 @@ class MovieImportTest extends TestCase
         $browser = Mockery::mock(MovieSourceBrowser::class);
         $browser->shouldNotReceive('run');
 
-        (new ImportMovie($import->getKey()))->handle($browser, app(MovieImportIdentity::class), app(MovieLibraryWriter::class), app(PosterArtworkGenerator::class));
+        (new ImportMovie($import->getKey()))->handle($browser, app(InternetArchiveMovieProvider::class), app(MovieImportIdentity::class), app(MovieLibraryWriter::class), app(PosterArtworkGenerator::class));
 
         $this->assertDatabaseHas('movie_imports', [
             'id' => $import->getKey(),
@@ -487,7 +520,7 @@ class MovieImportTest extends TestCase
         $browser->shouldReceive('run')->once()->with('resolve', $import->source_url)->andReturn(['variants' => []]);
         $browser->shouldReceive('run')->once()->with('search', $import->title, 'EgyDead')->andReturn(['results' => []]);
 
-        (new ImportMovie($import->getKey()))->handle($browser, app(MovieImportIdentity::class), app(MovieLibraryWriter::class), app(PosterArtworkGenerator::class));
+        (new ImportMovie($import->getKey()))->handle($browser, app(InternetArchiveMovieProvider::class), app(MovieImportIdentity::class), app(MovieLibraryWriter::class), app(PosterArtworkGenerator::class));
 
         $this->assertDatabaseHas('movie_imports', ['id' => $import->getKey(), 'status' => 'failed']);
     }
@@ -509,7 +542,7 @@ class MovieImportTest extends TestCase
                 return ['variants' => []];
             });
 
-        (new ImportMovie($import->getKey()))->handle($browser, app(MovieImportIdentity::class), app(MovieLibraryWriter::class), app(PosterArtworkGenerator::class));
+        (new ImportMovie($import->getKey()))->handle($browser, app(InternetArchiveMovieProvider::class), app(MovieImportIdentity::class), app(MovieLibraryWriter::class), app(PosterArtworkGenerator::class));
 
         $this->assertDatabaseMissing('movie_imports', ['id' => $import->getKey()]);
         $this->assertDatabaseCount('movies', 0);

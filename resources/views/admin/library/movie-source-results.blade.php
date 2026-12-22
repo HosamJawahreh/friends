@@ -13,7 +13,7 @@
             <div class="source-results-heading-row">
                 <div>
                     <h1>Review <em>results.</em></h1>
-                    <p>Results for <span class="source-results-query">“{{ $query }}”</span>. Check the title and artwork before importing.</p>
+                    <p>Results for <span class="source-results-query">“{{ $query }}”</span>. Confirm the title and artwork before downloading.</p>
                 </div>
                 <a class="source-results-search-link" href="{{ route('admin.library.movies.create') }}">
                     Search another movie <span aria-hidden="true">↗</span>
@@ -73,13 +73,26 @@
         @endif
 
         @if ($results !== [] || $localMovies->isNotEmpty())
+            <aside class="source-results-download-note" role="status">
+                <span class="source-results-download-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none">
+                        <path d="M12 3.75v10.5m0 0 4-4m-4 4-4-4M4.75 15.5v3.75h14.5V15.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                </span>
+                <span class="source-results-download-copy">
+                    <strong>Download directly to your library</strong>
+                    <small>The server downloads and verifies the selected file. Track progress in Movie Studio.</small>
+                </span>
+                <a href="{{ route('admin.library.movies.create') }}">View progress <span aria-hidden="true">→</span></a>
+            </aside>
+
             <section class="source-results-section" aria-label="Movie search results">
                 <div class="source-results-toolbar">
                     <div>
                         <div class="eyebrow">MATCHES</div>
                         <h2>Movies to review <span class="source-results-count">{{ count($results) + $localMovies->count() }}</span></h2>
                     </div>
-                    <p>Check each poster before importing.</p>
+                    <p>Downloads are verified before they appear in your library.</p>
                 </div>
 
                 <div class="source-results-list">
@@ -131,7 +144,7 @@
                                         @csrf
                                         <input type="hidden" name="candidate" value="{{ $result['token'] }}">
                                         <button class="source-import-button" type="submit">
-                                            Import this movie <span aria-hidden="true">→</span>
+                                            Download to library <span aria-hidden="true">↓</span>
                                         </button>
                                     </form>
                                 @endif

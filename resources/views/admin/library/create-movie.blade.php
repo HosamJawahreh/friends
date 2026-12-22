@@ -24,14 +24,15 @@
                 <div class="movie-source-heading">
                     <div>
                         <div class="eyebrow"><span class="eyebrow-dot"></span> SOURCE SEARCH</div>
-                        <h2>Find a movie to import</h2>
+                        <h2>Find a movie to download</h2>
                     </div>
                     <ul class="movie-source-badges" aria-label="Available movie sources">
                         <li>FaselHD</li>
                         <li>EgyDead</li>
+                        <li>Internet Archive</li>
                     </ul>
                 </div>
-                <p class="movie-source-description">Search by title; adding the release year can help find the right version. Review the poster before starting an import.</p>
+                <p class="movie-source-description">Search by title, confirm the poster, then download the verified file directly into your library.</p>
                 <p class="movie-source-readiness" role="status">Browser: {{ $importReadiness['browser_mode'] }}.</p>
                 <form method="GET" action="{{ route('admin.library.movies.source-search') }}" class="movie-source-form">
                     <label for="source-movie-title">Movie title</label>
@@ -50,10 +51,10 @@
                             </svg>
                         </button>
                     </div>
-                    <p class="movie-source-hint">Searches FaselHD first, then EgyDead.</p>
+                    <p class="movie-source-hint">Choose a match to download it directly to the library. Progress appears below.</p>
                 </form>
                 @if ($imports->isNotEmpty())
-                    <h3>Recent imports</h3>
+                    <h3>Recent downloads</h3>
                     <a class="text-button" href="{{ route('admin.library.movies.create') }}">Refresh status ↻</a>
                     <p class="movie-import-poll-error" data-import-poll-error role="status" hidden></p>
                     <ul class="library-managed-list" data-source-imports data-status-url="{{ route('admin.library.movies.imports.status') }}">

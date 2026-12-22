@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Exceptions\MovieImportCancelledException;
 use App\Models\MovieImport;
+use App\Support\InternetArchiveMovieProvider;
 use App\Support\MovieImportIdentity;
 use App\Support\MovieLibraryWriter;
 use App\Support\MovieSourceBrowser;
@@ -30,7 +31,7 @@ class ImportMovie implements ShouldQueue
 
     public function __construct(public int $importId) {}
 
-    public function handle(MovieSourceBrowser $browser, MovieImportIdentity $identity, MovieLibraryWriter $writer, PosterArtworkGenerator $posters): void
+    public function handle(MovieSourceBrowser $browser, InternetArchiveMovieProvider $archive, MovieImportIdentity $identity, MovieLibraryWriter $writer, PosterArtworkGenerator $posters): void
     {
         $claimed = MovieImport::query()->whereKey($this->importId)->whereIn('status', ['queued', 'starting'])->update([
             'status' => 'running', 'phase' => 'Finding source', 'progress_percent' => 0,
@@ -53,11 +54,9 @@ class ImportMovie implements ShouldQueue
                 throw new RuntimeException('This movie is already in the library.');
             }
 
-            try {
-                $variants = $browser->run('resolve', $import->source_url)['variants'] ?? [];
-            } catch (Throwable) {
-                $variants = [];
-            }
+            $variants = $import->source === 'Internet Archive'
+                ? ($archive->resolve($import->source_url)['variants'] ?? [])
+                : $this->resolveBrowserVariants($browser, $import->source_url);
             $this->ensureImportIsRunning();
 
             $temporary = $directory.'/movie.mp4';
@@ -258,6 +257,16 @@ class ImportMovie implements ShouldQueue
     {
         if (! $this->isImportRunning()) {
             throw new MovieImportCancelledException;
+        }
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    private function resolveBrowserVariants(MovieSourceBrowser $browser, string $sourceUrl): array
+    {
+        try {
+            return $browser->run('resolve', $sourceUrl)['variants'] ?? [];
+        } catch (Throwable) {
+            return [];
         }
     }
 
