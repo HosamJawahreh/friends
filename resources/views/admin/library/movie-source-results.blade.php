@@ -38,6 +38,8 @@
             </script>
         @endif
 
+        @include('admin.library.partials.movie-imports')
+
         <section class="admin-panel source-provider-panel" aria-label="Source status">
             <div class="source-provider-heading">
                 <div>
@@ -81,7 +83,7 @@
                 </span>
                 <span class="source-results-download-copy">
                     <strong>Download directly to your library</strong>
-                    <small>The server downloads and verifies the selected file. Track progress in Movie Studio.</small>
+                    <small>Your active downloads stay visible while you search for and start other movies.</small>
                 </span>
                 <a href="{{ route('admin.library.movies.create') }}">View progress <span aria-hidden="true">→</span></a>
             </aside>

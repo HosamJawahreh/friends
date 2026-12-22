@@ -43,7 +43,7 @@ class LibraryController extends Controller
                 ->paginate(12)
                 ->withQueryString(),
             'search' => $search,
-            'imports' => MovieImport::query()->latest()->limit(10)->get(),
+            'imports' => MovieImport::query()->visibleInRecentDownloads()->latest()->get(),
             'importReadiness' => $readiness->check(),
         ]);
     }

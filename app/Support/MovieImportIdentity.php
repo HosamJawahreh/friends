@@ -45,7 +45,7 @@ class MovieImportIdentity
 
         $identity = $this->normalize($title);
 
-        foreach (MovieImport::query()->whereIn('status', ['queued', 'running', 'complete'])->pluck('title') as $existing) {
+        foreach (MovieImport::query()->whereIn('status', ['queued', 'starting', 'running', 'publishing', 'complete'])->pluck('title') as $existing) {
             if ($this->normalize($existing) === $identity) {
                 return true;
             }

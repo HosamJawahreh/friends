@@ -7,7 +7,6 @@ use App\Models\MovieImport;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Bus;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
 
@@ -39,6 +38,37 @@ class MovieImportStatusTest extends TestCase
             ->assertJsonPath('imports.0.downloaded_bytes', 450000000)
             ->assertJsonPath('imports.0.phase', 'Downloading')
             ->assertDontSee('archive.org/details');
+    }
+
+    public function test_status_keeps_all_active_imports_visible_after_more_than_ten_newer_imports(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        $activeImport = MovieImport::query()->create([
+            'user_id' => $admin->id,
+            'title' => 'Older Running Film',
+            'source' => 'Internet Archive',
+            'source_url' => 'https://archive.org/details/older-running-film',
+            'status' => 'running',
+        ]);
+        MovieImport::query()->whereKey($activeImport->id)->update(['created_at' => now()->subDay()]);
+
+        foreach (range(1, 11) as $number) {
+            MovieImport::query()->create([
+                'user_id' => $admin->id,
+                'title' => "Completed Film {$number}",
+                'source' => 'Internet Archive',
+                'source_url' => "https://archive.org/details/completed-film-{$number}",
+                'status' => 'complete',
+            ]);
+        }
+
+        $this->actingAs($admin)
+            ->getJson(route('admin.library.movies.imports.status'))
+            ->assertOk()
+            ->assertJsonFragment([
+                'id' => $activeImport->id,
+                'status' => 'running',
+            ]);
     }
 
     public function test_admin_can_start_a_waiting_import_without_changing_completed_jobs(): void
@@ -183,33 +213,39 @@ class MovieImportStatusTest extends TestCase
         Queue::assertNothingPushed();
     }
 
-    public function test_a_second_direct_download_is_rejected_while_another_is_running(): void
+    public function test_admin_can_start_multiple_downloads_without_affecting_an_active_import(): void
     {
         Queue::fake();
         Bus::fake();
         $admin = User::factory()->create(['is_admin' => true]);
-        $import = MovieImport::query()->create([
+        $activeImport = MovieImport::query()->create([
             'user_id' => $admin->id,
-            'title' => 'Waiting Film',
+            'title' => 'Active Film',
             'source' => 'Internet Archive',
-            'source_url' => 'https://archive.org/details/waiting-film',
-            'status' => 'queued',
+            'source_url' => 'https://archive.org/details/active-film',
+            'status' => 'running',
         ]);
-        $lock = Cache::lock('movie-import-direct-download', 7300);
-        $this->assertTrue($lock->get());
+        $imports = collect(range(1, 3))->map(fn (int $number): MovieImport => MovieImport::query()->create([
+            'user_id' => $admin->id,
+            'title' => "Waiting Film {$number}",
+            'source' => 'Internet Archive',
+            'source_url' => "https://archive.org/details/waiting-film-{$number}",
+            'status' => 'queued',
+        ]));
 
-        try {
+        foreach ($imports as $import) {
             $this->actingAs($admin)
                 ->postJson(route('admin.library.movies.imports.start', $import))
-                ->assertStatus(409)
-                ->assertJsonPath('message', 'Another direct download is in progress. This import can start when it finishes.');
-
-            $this->assertDatabaseHas('movie_imports', ['id' => $import->id, 'status' => 'queued']);
-            Bus::assertNotDispatchedSync(ImportMovie::class);
-            Queue::assertNothingPushed();
-        } finally {
-            $lock->release();
+                ->assertOk()
+                ->assertJsonPath('status', 'starting');
         }
+
+        $this->assertDatabaseHas('movie_imports', ['id' => $activeImport->id, 'status' => 'running']);
+        foreach ($imports as $import) {
+            $this->assertDatabaseHas('movie_imports', ['id' => $import->id, 'status' => 'starting']);
+        }
+        Bus::assertDispatchedSyncTimes(ImportMovie::class, 3);
+        Queue::assertNothingPushed();
     }
 
     public function test_admin_can_cancel_a_queued_import_and_delete_its_record(): void

@@ -3,11 +3,22 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 #[Fillable(['user_id', 'movie_id', 'title', 'source', 'source_url', 'poster_url', 'status', 'error', 'progress_percent', 'downloaded_bytes', 'phase'])]
 class MovieImport extends Model
 {
+    #[Scope]
+    protected function visibleInRecentDownloads(Builder $query): Builder
+    {
+        return $query->where(function (Builder $query): void {
+            $query->whereIn('status', ['queued', 'starting', 'running', 'publishing'])
+                ->orWhereIn('id', self::query()->latest()->limit(10)->select('id'));
+        });
+    }
+
     protected function casts(): array
     {
         return ['progress_percent' => 'integer', 'downloaded_bytes' => 'integer'];

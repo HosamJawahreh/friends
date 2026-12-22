@@ -2533,11 +2533,10 @@ if (sourceImports) {
                 const link = row.querySelector('[data-import-movie-link]');
                 if (item.movie_url) { link.href = item.movie_url; link.hidden = false; }
             }
-            const hasActiveImport = (data.imports || []).some((item) => ['starting', 'running', 'publishing'].includes(item.status));
-            if (!hasActiveImport) {
-                const queuedRow = rows.find((row) => row.dataset.importStatus === 'queued');
+            const queuedRows = rows.filter((row) => row.dataset.importStatus === 'queued');
+            for (const queuedRow of queuedRows) {
                 const queuedForm = queuedRow?.querySelector('[data-import-start-form]');
-                if (queuedForm) startDirectDownload(queuedForm);
+                if (queuedForm) void startDirectDownload(queuedForm);
             }
             if (!rows.some((row) => ['queued', 'starting', 'running', 'publishing'].includes(row.dataset.importStatus))) clearInterval(timer);
         } catch (error) {

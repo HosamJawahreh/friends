@@ -120,6 +120,61 @@ class MovieImportTest extends TestCase
             ->assertSee('Source details could not be checked; the displayed information comes from the search listing.');
     }
 
+    public function test_source_search_keeps_active_download_progress_visible(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        $import = MovieImport::query()->create([
+            'user_id' => $admin->id,
+            'title' => 'The Equalizer 3 (2023)',
+            'source' => 'Internet Archive',
+            'source_url' => 'https://archive.org/details/the-equalizer-3',
+            'status' => 'running',
+            'phase' => 'Downloading',
+            'progress_percent' => 38,
+            'downloaded_bytes' => 250_000_000,
+        ]);
+        $browser = Mockery::mock(MovieSourceBrowser::class);
+        $browser->shouldReceive('run')->once()->with('search', 'Another Movie', 'FaselHD')
+            ->andReturn(['results' => []]);
+        $this->app->instance(MovieSourceBrowser::class, $browser);
+
+        $this->actingAs($admin)
+            ->get(route('admin.library.movies.source-search', ['title' => 'Another Movie']))
+            ->assertOk()
+            ->assertSee('Recent downloads')
+            ->assertSee($import->title)
+            ->assertSee('Downloading')
+            ->assertSee('38%');
+    }
+
+    public function test_source_search_marks_a_starting_import_as_a_duplicate(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        MovieImport::query()->create([
+            'user_id' => $admin->id,
+            'title' => 'The Equalizer 3 (2023)',
+            'source' => 'FaselHD',
+            'source_url' => 'https://web122112x.faselhdx.life/movies/the-equalizer-3',
+            'status' => 'starting',
+        ]);
+        $browser = Mockery::mock(MovieSourceBrowser::class);
+        $browser->shouldReceive('run')->once()->with('search', 'The Equalizer 3', 'FaselHD')
+            ->andReturn(['results' => [[
+                'site' => 'FaselHD',
+                'title' => 'The Equalizer 3 (2023)',
+                'url' => 'https://web122112x.faselhdx.life/movies/the-equalizer-3',
+                'poster' => null,
+                'description' => 'An action film.',
+            ]]]);
+        $this->app->instance(MovieSourceBrowser::class, $browser);
+
+        $this->actingAs($admin)
+            ->get(route('admin.library.movies.source-search', ['title' => 'The Equalizer 3']))
+            ->assertOk()
+            ->assertSee('Already in the library or download queue.')
+            ->assertDontSee('Download to library');
+    }
+
     public function test_partial_search_explains_that_blocked_sources_may_have_more_matches(): void
     {
         config(['movie_imports.providers' => ['FaselHD', 'EgyDead', 'Internet Archive']]);

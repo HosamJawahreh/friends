@@ -14,9 +14,11 @@ use Illuminate\Support\Facades\DB;
 
 class MovieImportStatusController extends Controller
 {
+    private const DIRECT_DOWNLOAD_LOCK_SECONDS = 7300;
+
     public function index(): JsonResponse
     {
-        return response()->json(['imports' => MovieImport::query()->latest()->limit(10)->get()
+        return response()->json(['imports' => MovieImport::query()->visibleInRecentDownloads()->latest()->get()
             ->map(function (MovieImport $import): array {
                 $staleStart = $import->status === 'starting' && $import->updated_at->lt(now()->subMinutes(2));
                 $canStart = in_array($import->status, ['queued', 'failed'], true) || $staleStart;
@@ -38,9 +40,9 @@ class MovieImportStatusController extends Controller
 
     public function start(Request $request, MovieImport $import): JsonResponse|RedirectResponse
     {
-        $lock = Cache::lock('movie-import-direct-download', 7300);
-        if (! $lock->get()) {
-            $message = 'Another direct download is in progress. This import can start when it finishes.';
+        $importLock = Cache::lock('movie-import-start:'.$import->getKey(), self::DIRECT_DOWNLOAD_LOCK_SECONDS);
+        if (! $importLock->get()) {
+            $message = 'This import is already being started.';
 
             return $request->expectsJson()
                 ? response()->json(['message' => $message], 409)
@@ -100,7 +102,7 @@ class MovieImportStatusController extends Controller
                 ])
                 : redirect()->route('admin.library.movies.create')->with('status', $message);
         } finally {
-            $lock->release();
+            $importLock->release();
         }
     }
 

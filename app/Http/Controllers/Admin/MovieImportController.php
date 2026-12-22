@@ -111,6 +111,7 @@ class MovieImportController extends Controller
             'result_count' => count($results),
         ]);
 
+        $imports = MovieImport::query()->visibleInRecentDownloads()->latest()->get();
         $providerDisplayDiagnostics = collect($providerDiagnostics)
             ->map(function (array $provider): array {
                 $presentation = match ($provider['status'] ?? null) {
@@ -139,6 +140,7 @@ class MovieImportController extends Controller
             'providerDisplayDiagnostics',
             'searchIncomplete',
             'technicalError',
+            'imports',
         ));
     }
 
