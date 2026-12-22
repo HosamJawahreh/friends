@@ -131,7 +131,55 @@ class InternetArchiveMovieProvider
             }
         }
 
-        return $results;
+        return $this->deduplicateMovies($results);
+    }
+
+    /** Keep one playable file per film while preserving distinct release years. */
+    private function deduplicateMovies(array $results): array
+    {
+        $groups = [];
+        foreach ($results as $result) {
+            $title = (string) $result['title'];
+            $year = $this->explicitYear($title);
+            $key = $this->normalize($title);
+            $groups[$key][$year ?? 'unknown'][] = $result;
+        }
+
+        $movies = [];
+        foreach ($groups as $years) {
+            // A yearless upload can join a dated film only when that identity is unambiguous.
+            $knownYears = array_keys(array_diff_key($years, ['unknown' => true]));
+            if (count($knownYears) === 1 && isset($years['unknown'])) {
+                $years[$knownYears[0]] = array_merge($years[$knownYears[0]], $years['unknown']);
+                unset($years['unknown']);
+            }
+
+            foreach ($years as $year => $copies) {
+                usort($copies, fn (array $left, array $right): int => $this->candidateScore($right) <=> $this->candidateScore($left));
+                $best = $copies[0];
+                $poster = collect($copies)->first(fn (array $copy): bool => ! empty($copy['poster']))['poster'] ?? null;
+                if ($poster !== null) {
+                    $best['poster'] = $poster;
+                }
+                if ($year !== 'unknown' && $this->explicitYear($best['title']) === null) {
+                    $best['title'] .= ' ('.$year.')';
+                }
+                $movies[] = $best;
+            }
+        }
+
+        usort($movies, fn (array $left, array $right): int => strnatcasecmp($left['title'], $right['title']));
+
+        return $movies;
+    }
+
+    private function candidateScore(array $candidate): int
+    {
+        $score = $this->explicitYear($candidate['title']) !== null ? 100 : 0;
+        $score += ! empty($candidate['poster']) ? 40 : 0;
+        $score += (int) min(25, floor(((float) ($candidate['duration'] ?? 0)) / 600));
+
+        return $score;
     }
 
     /** @return array{site: string, variants: array<int, array{quality: int, url: string, duration: float}>} */

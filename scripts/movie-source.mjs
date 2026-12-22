@@ -70,7 +70,7 @@ function allowed(url, site) {
 }
 
 async function searchSite(site) {
-  const page = await pageFor(`${site.origin}/?s=${encodeURIComponent(rawWanted)}`);
+  const page = await pageFor(`${site.origin}/?s=${encodeURIComponent(rawWanted)}`, 12000);
   try {
     const title = await page.title();
     if (/just a moment|attention required|cloudflare/i.test(title)) throw new Error('ACCESS_BLOCKED: source challenge');
@@ -111,7 +111,7 @@ async function enrichMatches(matches) {
       const index = nextIndex++;
       let detailPage;
       try {
-        detailPage = await pageFor(matches[index].url, 12000);
+        detailPage = await pageFor(matches[index].url, 6000);
         const pageMetadata = await detailPage.evaluate(() => {
           const meta = selector => document.querySelector(selector)?.getAttribute('content')?.trim() || '';
           const absoluteUrl = value => {

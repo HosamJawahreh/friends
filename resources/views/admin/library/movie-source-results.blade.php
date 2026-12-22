@@ -113,6 +113,9 @@
                                 <a class="source-result-view" href="{{ route('admin.library.movies.show', $movie) }}">
                                     View movie <span aria-hidden="true">→</span>
                                 </a>
+                                <a class="source-result-view" href="{{ route('admin.library.movies.edit', $movie) }}">
+                                    Edit poster <span aria-hidden="true">→</span>
+                                </a>
                             </div>
                         </article>
                     @endforeach

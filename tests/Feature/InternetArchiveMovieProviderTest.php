@@ -500,16 +500,13 @@ class InternetArchiveMovieProviderTest extends TestCase
         )->values();
         $separateEqualizer3 = $separateEqualizer3Results[0] ?? [];
 
-        $this->assertCount(5, $results);
+        $this->assertCount(3, $results);
         $this->assertCount(1, $firstItem);
         $this->assertSame('The Equalizer', $firstItem[0]['title']);
         $this->assertSame('The Equalizer.mp4', $firstItem[0]['source_file']);
         $this->assertSame('https://archive.org/services/img/the-equalizer_202310', $firstItem[0]['poster']);
-        $this->assertSame(
-            ['The Equalizer', 'The Equalizer 2', 'The Equalizer 3'],
-            $bundle->pluck('title')->all(),
-        );
-        $this->assertSame([null, null, null], $bundle->pluck('poster')->all());
+        $this->assertSame(['The Equalizer 2'], $bundle->pluck('title')->all());
+        $this->assertSame([null], $bundle->pluck('poster')->all());
         $this->assertCount(1, $separateEqualizer3Results);
         $this->assertSame('The Equalizer 3 (2023)', $separateEqualizer3['title']);
         $this->assertSame('The_Equalizer_3_(2023)_(Fzmovie.co.za).mkv', $separateEqualizer3['source_file']);
@@ -668,7 +665,6 @@ class InternetArchiveMovieProviderTest extends TestCase
                 ];
                 $years = [
                     'equalizer-one' => '2014',
-                    'equalizer-one-copy' => '2014',
                     'equalizer-two' => '2018',
                     'equalizer-three' => '2023',
                     'equalizer-2000' => '1987',
@@ -703,13 +699,12 @@ class InternetArchiveMovieProviderTest extends TestCase
         $results = app(InternetArchiveMovieProvider::class)->search('The Equalizer');
 
         $this->assertSame(
-            ['The Equalizer (2014)', 'The Equalizer (2014)', 'The Equalizer 2 (2018)', 'The Equalizer 3 (2023)'],
+            ['The Equalizer (2014)', 'The Equalizer 2 (2018)', 'The Equalizer 3 (2023)'],
             array_column($results, 'title'),
         );
         $this->assertSame(
             [
                 'https://archive.org/services/img/equalizer-one',
-                'https://archive.org/services/img/equalizer-one-copy',
                 'https://archive.org/services/img/equalizer-two',
                 'https://archive.org/services/img/equalizer-three',
             ],
