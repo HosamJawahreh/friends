@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { enrichMovieResult, isMatchingMovieTitle, movieListingQuery } from './movie-source-metadata.mjs';
 import { resolveFaselPlayer } from './fasel-player.mjs';
+import { allowedMovieUrl, sites } from './movie-source-sites.mjs';
 import {
   BrowserInfrastructureError,
   ProviderTimeoutError,
@@ -13,11 +14,6 @@ import {
   withIsolatedContext,
   withTimeout,
 } from './movie-source-browser-session.mjs';
-
-const sites = [
-  { name: 'FaselHD', origin: 'https://web122112x.faselhdx.life', path: '/movies/' },
-  { name: 'EgyDead', origin: 'https://tv10.egydead.live', path: '/' },
-];
 
 const normalize = value => value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 const rawWanted = (process.argv[3] || '').trim();
@@ -173,17 +169,6 @@ async function pageFor(context, url, navigationTimeoutMs = timeout.navigation) {
   }
 }
 
-function allowed(url, site) {
-  try {
-    const parsed = new URL(url);
-    const hostAllowed = site.name === 'FaselHD' ? /^web\d+x\.faselhdx\.life$/.test(parsed.hostname) : parsed.hostname === 'tv10.egydead.live';
-    const isMovie = site.name === 'FaselHD'
-      ? parsed.pathname.startsWith('/movies/')
-      : /^\/(?:مشاهدة-)?فيلم[-/]/u.test(decodeURIComponent(parsed.pathname));
-    return hostAllowed && isMovie && parsed.protocol === 'https:';
-  } catch { return false; }
-}
-
 async function searchSite(site) {
   const connectedBrowser = assertBrowserConnected();
 
@@ -205,7 +190,7 @@ async function searchSite(site) {
             ?.querySelector('.description, .excerpt, .summary, .synopsis, p')?.textContent?.trim() || '',
         })));
         const matches = entries
-          .filter(item => allowed(item.url, site))
+          .filter(item => allowedMovieUrl(item.url, site))
           .map(item => {
             const title = normalize(item.title);
             const score = isMatchingMovieTitle(item.title, listingQuery)
@@ -416,7 +401,7 @@ async function resolveStreamHg(context, url) {
 }
 
 async function resolve(url, connectedBrowser) {
-  const site = sites.find(item => allowed(url, item));
+  const site = sites.find(item => allowedMovieUrl(url, item));
   if (!site) throw new Error('Unsupported movie URL.');
   return withIsolatedContext(
     connectedBrowser,

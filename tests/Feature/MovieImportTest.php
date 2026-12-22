@@ -843,6 +843,29 @@ class MovieImportTest extends TestCase
             && $job->connection === 'background');
     }
 
+    public function test_admin_can_queue_a_movie_on_faselhd_canonical_host(): void
+    {
+        Queue::fake();
+        $admin = User::factory()->create(['is_admin' => true]);
+        $candidate = [
+            'site' => 'FaselHD',
+            'title' => 'Example Movie 2020',
+            'url' => 'https://www.faselhd.cc/movies/example-movie-2020',
+            'poster' => '',
+        ];
+
+        $this->actingAs($admin)
+            ->post(route('admin.library.movies.import'), ['candidate' => Crypt::encryptString(json_encode($candidate))])
+            ->assertRedirect(route('admin.library.movies.create'));
+
+        $this->assertDatabaseHas('movie_imports', [
+            'title' => 'Example Movie 2020',
+            'source_url' => 'https://www.faselhd.cc/movies/example-movie-2020',
+            'status' => 'queued',
+        ]);
+        Queue::assertPushed(ImportMovie::class);
+    }
+
     public function test_existing_movie_is_not_queued_again(): void
     {
         Queue::fake();
