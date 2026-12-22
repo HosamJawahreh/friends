@@ -104,6 +104,31 @@ class InternetArchiveMovieProviderTest extends TestCase
             && ! str_contains($request->url(), '2019'));
     }
 
+    public function test_search_uses_the_archive_item_thumbnail_when_no_poster_or_cover_is_available(): void
+    {
+        Http::preventStrayRequests();
+        Http::fake([
+            'archive.org/advancedsearch.php*' => Http::response(['response' => ['docs' => [
+                ['identifier' => 'preview-film', 'title' => 'Preview Film', 'mediatype' => 'movies'],
+            ]]]),
+            'archive.org/metadata/preview-film' => Http::response([
+                'metadata' => ['mediatype' => 'movies', 'title' => 'Preview Film'],
+                'files' => [
+                    ['name' => 'Preview Film.mp4', 'size' => '120000000', 'length' => '01:35:00'],
+                    ['name' => '__ia_thumb.jpg', 'size' => '8523'],
+                ],
+            ]),
+            'archive.org/download/*' => Http::response('', 200, ['Content-Type' => 'video/mp4']),
+        ]);
+
+        $results = app(InternetArchiveMovieProvider::class)->search('Preview Film');
+
+        $this->assertSame(
+            'https://archive.org/download/preview-film/__ia_thumb.jpg',
+            $results[0]['poster'],
+        );
+    }
+
     public function test_search_returns_more_than_eight_playable_matches_and_ignores_title_articles(): void
     {
         Http::preventStrayRequests();

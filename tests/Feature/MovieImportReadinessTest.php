@@ -26,6 +26,28 @@ class MovieImportReadinessTest extends TestCase
         $result = $readiness->check();
 
         $this->assertSame('Remote Chromium CDP configured', $result['browser_mode']);
-        $this->assertSame(['FFprobe executable is unavailable to PHP.'], $result['missing']);
+        $this->assertSame([
+            'FFprobe executable is unavailable to PHP. Set FFPROBE_BINARY to its full server path.',
+        ], $result['missing']);
+    }
+
+    public function test_configured_ffmpeg_paths_are_used_even_when_not_found_on_path(): void
+    {
+        config([
+            'movie_imports.cdp_url' => 'http://127.0.0.1:9222',
+            'services.ffmpeg_binary' => PHP_BINARY,
+            'services.ffprobe_binary' => PHP_BINARY,
+        ]);
+        $browser = Mockery::mock(MovieSourceBrowser::class);
+        $browser->shouldReceive('nodeExecutablePath')->once()->andReturn(PHP_BINARY);
+        $browser->shouldReceive('runtimeEnvironment')->once()->andReturn([]);
+        $finder = Mockery::mock(ExecutableFinder::class);
+        $finder->shouldNotReceive('find');
+        Process::fake(fn () => Process::result(exitCode: 0));
+
+        $result = (new MovieImportReadiness($browser, $finder))->check();
+
+        $this->assertFalse(collect($result['missing'])->contains(fn (string $message): bool => str_contains($message, 'FFmpeg')));
+        $this->assertFalse(collect($result['missing'])->contains(fn (string $message): bool => str_contains($message, 'FFprobe')));
     }
 }

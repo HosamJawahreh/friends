@@ -19,6 +19,7 @@ use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use RuntimeException;
+use Symfony\Component\Process\ExecutableFinder;
 use Throwable;
 
 class ImportMovie implements ShouldQueue
@@ -33,8 +34,9 @@ class ImportMovie implements ShouldQueue
 
     public function __construct(public int $importId, public bool $directDownload = false) {}
 
-    public function handle(MovieSourceBrowser $browser, InternetArchiveMovieProvider $archive, MovieImportIdentity $identity, MovieLibraryWriter $writer, PosterArtworkGenerator $posters): void
+    public function handle(MovieSourceBrowser $browser, InternetArchiveMovieProvider $archive, MovieImportIdentity $identity, MovieLibraryWriter $writer, PosterArtworkGenerator $posters, ?ExecutableFinder $executableFinder = null): void
     {
+        $executableFinder ??= new ExecutableFinder;
         $diagnosticId = (string) Str::uuid();
         $claimableStatuses = $this->directDownload ? ['starting'] : ['queued'];
         $claimed = MovieImport::query()->whereKey($this->importId)->whereIn('status', $claimableStatuses)->update([
@@ -87,14 +89,14 @@ class ImportMovie implements ShouldQueue
 
             $temporary = $directory.'/movie.mp4';
             $lastError = $resolutionError
-                ?? $this->download($import, $variants, $import->source_url, $temporary, $disk, $diagnosticId);
+                ?? $this->download($import, $variants, $import->source_url, $temporary, $disk, $diagnosticId, $executableFinder);
 
             if ($lastError !== null && $import->source === 'FaselHD') {
                 try {
                     $fallback = $browser->run('search', $import->title, 'EgyDead')['results'][0] ?? null;
                     if ($fallback !== null) {
                         $fallbackVariants = $browser->run('resolve', $fallback['url'])['variants'] ?? [];
-                        $lastError = $this->download($import, $fallbackVariants, $fallback['url'], $temporary, $disk, $diagnosticId);
+                        $lastError = $this->download($import, $fallbackVariants, $fallback['url'], $temporary, $disk, $diagnosticId, $executableFinder);
                         if ($lastError === null) {
                             $import->update(['source' => 'EgyDead', 'source_url' => $fallback['url'], 'poster_url' => $fallback['poster'] ?? $import->poster_url]);
                         }
@@ -189,7 +191,7 @@ class ImportMovie implements ShouldQueue
     }
 
     /** @param array<int, array<string, mixed>> $variants */
-    private function download(MovieImport $import, array $variants, string $referer, string $temporary, FilesystemAdapter $disk, string $diagnosticId): ?string
+    private function download(MovieImport $import, array $variants, string $referer, string $temporary, FilesystemAdapter $disk, string $diagnosticId, ExecutableFinder $executableFinder): ?string
     {
         $lastError = 'No source produced a complete movie within the 2 GB limit.';
         if ($variants === []) {
@@ -202,6 +204,9 @@ class ImportMovie implements ShouldQueue
 
             return 'No playable video files were found for this source.';
         }
+
+        $ffmpegBinary = $this->mediaBinary('ffmpeg', $executableFinder);
+        $ffprobeBinary = $this->mediaBinary('ffprobe', $executableFinder);
 
         foreach ($variants as $variantIndex => $variant) {
             $this->ensureImportIsRunning();
@@ -227,7 +232,7 @@ class ImportMovie implements ShouldQueue
             $sourceProbeError = '';
             if ($sourceDuration <= 0) {
                 $sourceProbe = Process::timeout(30)->run([
-                    'ffprobe', '-v', 'error', '-headers', "Referer: {$referer}\r\n",
+                    $ffprobeBinary, '-v', 'error', '-headers', "Referer: {$referer}\r\n",
                     '-show_entries', 'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1', $url,
                 ]);
                 $this->ensureImportIsRunning();
@@ -254,7 +259,7 @@ class ImportMovie implements ShouldQueue
                 continue;
             }
 
-            $ffmpegCommand = ['ffmpeg', '-nostdin', '-y', '-loglevel', 'error', '-nostats', '-stats_period', '1', '-progress', 'pipe:1', '-rw_timeout', '30000000', '-referer', $variant['referer'] ?? $referer];
+            $ffmpegCommand = [$ffmpegBinary, '-nostdin', '-y', '-loglevel', 'error', '-nostats', '-stats_period', '1', '-progress', 'pipe:1', '-rw_timeout', '30000000', '-referer', $variant['referer'] ?? $referer];
             if (($variant['format'] ?? null) === 'hls') {
                 array_push($ffmpegCommand, '-allowed_extensions', 'ALL', '-f', 'hls');
             }
@@ -361,7 +366,7 @@ class ImportMovie implements ShouldQueue
             $import->update(['phase' => 'Verifying movie', 'progress_percent' => 96, 'downloaded_bytes' => $bytes]);
 
             $probe = Process::timeout(30)->run([
-                'ffprobe', '-v', 'error', '-show_entries', 'format=duration',
+                $ffprobeBinary, '-v', 'error', '-show_entries', 'format=duration',
                 '-of', 'default=noprint_wrappers=1:nokey=1', $disk->path($temporary),
             ]);
             $this->ensureImportIsRunning();
@@ -397,6 +402,26 @@ class ImportMovie implements ShouldQueue
         }
 
         return $lastError;
+    }
+
+    private function mediaBinary(string $name, ExecutableFinder $executableFinder): string
+    {
+        [$configKey, $environmentName] = match ($name) {
+            'ffmpeg' => ['services.ffmpeg_binary', 'FFMPEG_BINARY'],
+            'ffprobe' => ['services.ffprobe_binary', 'FFPROBE_BINARY'],
+            default => throw new RuntimeException('Unsupported movie media executable.'),
+        };
+        $configuredPath = config($configKey);
+        $path = is_string($configuredPath) && $configuredPath !== ''
+            ? $configuredPath
+            : $executableFinder->find($name);
+
+        if (! is_string($path) || ! is_file($path) || ! is_executable($path)) {
+            $label = $name === 'ffmpeg' ? 'FFmpeg' : 'FFprobe';
+            throw new RuntimeException($label.' is unavailable to PHP. Set '.$environmentName.' to its full server path.');
+        }
+
+        return $path;
     }
 
     private function ensureImportIsRunning(): void

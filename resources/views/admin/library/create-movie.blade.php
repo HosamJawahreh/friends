@@ -34,6 +34,9 @@
                 </div>
                 <p class="movie-source-description">Search by title, confirm the poster, then download the verified file directly into your library.</p>
                 <p class="movie-source-readiness" role="status">Browser: {{ $importReadiness['browser_mode'] }}.</p>
+                @if ($importReadiness['missing'] !== [])
+                    <p class="movie-source-readiness" role="alert">Import setup needs attention: {{ implode(' ', $importReadiness['missing']) }}</p>
+                @endif
                 <form method="GET" action="{{ route('admin.library.movies.source-search') }}" class="movie-source-form">
                     <label for="source-movie-title">Movie title</label>
                     <div class="movie-source-search-control">

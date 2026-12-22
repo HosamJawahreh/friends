@@ -19,6 +19,7 @@ use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Mockery;
+use Symfony\Component\Process\ExecutableFinder;
 use Tests\TestCase;
 
 class MovieImportTest extends TestCase
@@ -28,7 +29,12 @@ class MovieImportTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        config(['movie_imports.providers' => ['FaselHD'], 'cache.default' => 'array']);
+        config([
+            'movie_imports.providers' => ['FaselHD'],
+            'cache.default' => 'array',
+            'services.ffmpeg_binary' => PHP_BINARY,
+            'services.ffprobe_binary' => PHP_BINARY,
+        ]);
     }
 
     public function test_blocked_provider_is_skipped_on_the_next_search_and_archive_still_returns_results(): void
@@ -507,7 +513,7 @@ class MovieImportTest extends TestCase
         $this->assertDatabaseHas('movie_imports', ['id' => $import->getKey(), 'status' => 'failed']);
         $this->assertStringContainsString('Source movie duration could not be verified.', $import->fresh()->error);
         $this->assertStringContainsString('Diagnostic reference:', $import->fresh()->error);
-        Process::assertRan(fn ($process): bool => $process->command[0] === 'ffprobe'
+        Process::assertRan(fn ($process): bool => $process->command[0] === PHP_BINARY
             && in_array($directFileUrl, $process->command, true));
     }
 
@@ -558,7 +564,7 @@ class MovieImportTest extends TestCase
         Process::assertRan(function ($process): bool {
             $sizeLimitIndex = array_search('-fs', $process->command, true);
 
-            return $process->command[0] === 'ffmpeg'
+            return $process->command[0] === PHP_BINARY
                 && $sizeLimitIndex !== false
                 && $process->command[$sizeLimitIndex + 1] === '2147483648';
         });
@@ -595,6 +601,50 @@ class MovieImportTest extends TestCase
         $error = $import->fresh()->error;
         $this->assertStringContainsString('FFmpeg exit code 8; 0 bytes received', $error);
         $this->assertStringContainsString('Diagnostic reference:', $error);
+    }
+
+    public function test_missing_ffmpeg_path_is_reported_with_configuration_guidance(): void
+    {
+        Storage::fake('local');
+        Process::preventStrayProcesses();
+        config(['services.ffmpeg_binary' => null]);
+
+        $admin = User::factory()->create(['is_admin' => true]);
+        $import = MovieImport::query()->create([
+            'user_id' => $admin->getKey(),
+            'title' => 'Unavailable Public Domain Film',
+            'source' => 'Internet Archive',
+            'source_url' => 'https://archive.org/details/unavailable-public-domain-film',
+            'status' => 'queued',
+        ]);
+        $browser = Mockery::mock(MovieSourceBrowser::class);
+        $browser->shouldNotReceive('run');
+        $archive = Mockery::mock(InternetArchiveMovieProvider::class);
+        $archive->shouldReceive('resolve')->once()->with($import->source_url)->andReturn([
+            'site' => 'Internet Archive',
+            'variants' => [[
+                'quality' => 720,
+                'url' => 'https://archive.org/download/unavailable-public-domain-film/film.mp4',
+                'duration' => 5700,
+            ]],
+        ]);
+        $finder = Mockery::mock(ExecutableFinder::class);
+        $finder->shouldReceive('find')->once()->with('ffmpeg')->andReturn(null);
+
+        (new ImportMovie($import->getKey()))->handle(
+            $browser,
+            $archive,
+            app(MovieImportIdentity::class),
+            app(MovieLibraryWriter::class),
+            app(PosterArtworkGenerator::class),
+            $finder,
+        );
+
+        $this->assertDatabaseHas('movie_imports', ['id' => $import->getKey(), 'status' => 'failed']);
+        $this->assertStringContainsString(
+            'FFmpeg is unavailable to PHP. Set FFMPEG_BINARY to its full server path.',
+            $import->fresh()->error,
+        );
     }
 
     public function test_already_running_import_is_not_claimed_or_processed_again(): void

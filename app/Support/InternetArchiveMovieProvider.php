@@ -286,6 +286,21 @@ class InternetArchiveMovieProvider
             return 'https://archive.org/download/'.$id.'/'.$encodedName;
         }
 
+        foreach ($files as $file) {
+            if (! is_array($file) || ! is_string($file['name'] ?? null)
+                || basename($file['name']) !== $file['name']
+                || ! preg_match('/^__ia_thumb\.(?:jpe?g|png|webp)$/i', $file['name'])) {
+                continue;
+            }
+
+            $size = filter_var($file['size'] ?? null, FILTER_VALIDATE_INT);
+            if (! is_int($size) || $size < 1 || $size > 8_000_000) {
+                continue;
+            }
+
+            return 'https://archive.org/download/'.$id.'/'.rawurlencode($file['name']);
+        }
+
         return null;
     }
 

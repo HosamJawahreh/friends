@@ -37,9 +37,12 @@ class MovieImportReadiness
         }
 
         foreach (['ffmpeg' => 'FFmpeg', 'ffprobe' => 'FFprobe'] as $binary => $label) {
-            $path = $this->finder->find($binary);
-            if ($path === null || ! $this->runs($path, '-version')) {
-                $missing[] = $label.' executable is unavailable to PHP.';
+            $configuredPath = config('services.'.$binary.'_binary');
+            $path = is_string($configuredPath) && $configuredPath !== ''
+                ? $configuredPath
+                : $this->finder->find($binary);
+            if ($path === null || ! is_file($path) || ! is_executable($path) || ! $this->runs($path, '-version')) {
+                $missing[] = $label.' executable is unavailable to PHP. Set '.strtoupper($binary).'_BINARY to its full server path.';
             }
         }
 
