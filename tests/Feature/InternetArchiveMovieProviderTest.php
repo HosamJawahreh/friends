@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Support\InternetArchiveMovieProvider;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
@@ -17,7 +18,12 @@ class InternetArchiveMovieProviderTest extends TestCase
                 ['identifier' => 'unrelated', 'title' => 'Another Film'],
             ]]]),
             'archive.org/metadata/example-film' => Http::response([
-                'metadata' => ['mediatype' => 'movies', 'title' => 'Example Film 2', 'year' => '2019'],
+                'metadata' => [
+                    'mediatype' => 'movies',
+                    'title' => 'Example Film 2',
+                    'year' => '2019',
+                    'description' => '<p>A mystery unfolds in a remote town.</p>',
+                ],
                 'files' => [
                     ['name' => 'Example Film 2.mp4', 'size' => '1200000000', 'height' => '720', 'length' => '01:35:00'],
                     ['name' => 'Example Film 2 huge.mp4', 'size' => '2100000000', 'height' => '1080', 'length' => '01:35:00'],
@@ -30,6 +36,7 @@ class InternetArchiveMovieProviderTest extends TestCase
         $results = $provider->search('Example Film');
         $this->assertCount(1, $results);
         $this->assertSame('Internet Archive', $results[0]['site']);
+        $this->assertSame('A mystery unfolds in a remote town.', $results[0]['description']);
         $variants = $provider->resolve($results[0]['url'])['variants'];
         $this->assertCount(1, $variants);
         $this->assertSame('https://archive.org/download/example-film/Example%20Film%202.mp4', $variants[0]['url']);
@@ -42,6 +49,32 @@ class InternetArchiveMovieProviderTest extends TestCase
 
         $this->expectExceptionMessage('ACCESS_BLOCKED');
         app(InternetArchiveMovieProvider::class)->search('Example Film');
+    }
+
+    public function test_search_with_a_year_keeps_related_parts_and_prioritizes_the_matching_release(): void
+    {
+        Http::preventStrayRequests();
+        Http::fake([
+            'archive.org/advancedsearch.php*' => Http::response(['response' => ['docs' => [
+                ['identifier' => 'example-film-2', 'title' => 'Example Film 2', 'mediatype' => 'movies', 'year' => '2021'],
+                ['identifier' => 'example-film', 'title' => 'Example Film', 'mediatype' => 'movies', 'year' => '2019'],
+            ]]]),
+            'archive.org/metadata/example-film-2' => Http::response([
+                'metadata' => ['mediatype' => 'movies', 'title' => 'Example Film 2', 'year' => '2021'],
+                'files' => [['name' => 'Example Film 2.mp4', 'size' => '1200000000', 'height' => '720', 'length' => '01:35:00']],
+            ]),
+            'archive.org/metadata/example-film' => Http::response([
+                'metadata' => ['mediatype' => 'movies', 'title' => 'Example Film', 'year' => '2019'],
+                'files' => [['name' => 'Example Film.mp4', 'size' => '1200000000', 'height' => '720', 'length' => '01:35:00']],
+            ]),
+            'archive.org/download/*' => Http::response('', 200, ['Content-Type' => 'video/mp4']),
+        ]);
+
+        $results = app(InternetArchiveMovieProvider::class)->search('Example Film 2019');
+
+        $this->assertSame(['Example Film', 'Example Film 2'], array_column($results, 'title'));
+        Http::assertSent(fn (Request $request): bool => str_contains($request->url(), 'advancedsearch.php')
+            && ! str_contains($request->url(), '2019'));
     }
 
     public function test_joker_2019_related_archive_items_are_not_offered_as_full_films(): void

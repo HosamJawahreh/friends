@@ -59,6 +59,10 @@ class MovieImportController extends Controller
                     if (! is_array($result) || ! isset($result['title'], $result['url'], $result['site'])) {
                         continue;
                     }
+                    $description = $result['description'] ?? '';
+                    $result['description'] = is_string($description)
+                        ? Str::limit(trim(preg_replace('/\s+/u', ' ', strip_tags($description))), 220)
+                        : '';
                     if ($localMovies->contains(fn (Movie $movie): bool => $identity->normalize($movie->title) === $identity->normalize($result['title']))) {
                         continue;
                     }
@@ -113,7 +117,7 @@ class MovieImportController extends Controller
                 $presentation = match ($provider['status'] ?? null) {
                     'SUCCESS' => ['label' => 'Available', 'message' => 'This source responded successfully.'],
                     'NO_RESULTS' => ['label' => 'No results', 'message' => 'No matching titles were found at this source.'],
-                    'ACCESS_BLOCKED' => ['label' => 'Temporarily blocked', 'message' => 'This source temporarily denied access. Try again later.'],
+                    'ACCESS_BLOCKED' => ['label' => 'Skipped', 'message' => 'Access was denied, so this source was skipped. Search continued with available sources.'],
                     'TIMEOUT' => ['label' => 'Timed out', 'message' => 'This source took too long to respond.'],
                     'PROVIDER_ERROR' => ['label' => 'Unavailable', 'message' => 'This source could not complete the search.'],
                     default => ['label' => 'Status unknown', 'message' => 'The source status could not be confirmed.'],

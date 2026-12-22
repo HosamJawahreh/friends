@@ -49,7 +49,7 @@ class MovieImportTest extends TestCase
 
         for ($attempt = 0; $attempt < 2; $attempt++) {
             $this->actingAs($admin)->get(route('admin.library.movies.source-search', ['title' => 'Example Film']))
-                ->assertOk()->assertSee('Temporarily blocked')->assertSee('Example Film')
+                ->assertOk()->assertSee('Skipped')->assertSee('Example Film')
                 ->assertDontSee('ACCESS_BLOCKED');
         }
     }
@@ -114,10 +114,10 @@ class MovieImportTest extends TestCase
         $this->actingAs($admin)->get(route('admin.library.movies.source-search', ['title' => 'The Matrix']))
             ->assertOk()
             ->assertSee('SOURCE AVAILABILITY')
-            ->assertSee('Temporarily blocked')
+            ->assertSee('Skipped')
             ->assertSee('SEARCH INCOMPLETE')
-            ->assertSee('We could not check every source')
-            ->assertSee('Changing the title may not help')
+            ->assertSee('Blocked sources were skipped')
+            ->assertSee('available sources returned no matches')
             ->assertDontSee('NO MATCHES FOUND')
             ->assertDontSee('ACCESS_BLOCKED: source denied the browser');
     }
@@ -391,6 +391,7 @@ class MovieImportTest extends TestCase
             'title' => 'Example Movie 2019',
             'url' => 'https://web122118x.faselhdx.life/movies/example-movie-2019',
             'poster' => 'https://static.faselhdcdn.com/example.jpg',
+            'description' => 'A short source synopsis for the example movie. <img src=x onerror=alert(1)>',
         ];
         $browser = Mockery::mock(MovieSourceBrowser::class);
         $browser->shouldReceive('run')->once()->with('search', 'Example Movie 2019', 'FaselHD')->andReturn(['results' => [$candidate], 'errors' => []]);
@@ -400,6 +401,9 @@ class MovieImportTest extends TestCase
             ->get(route('admin.library.movies.source-search', ['title' => 'Example Movie 2019']))
             ->assertOk()
             ->assertSee('Example Movie 2019')
+            ->assertSee('A short source synopsis for the example movie.')
+            ->assertDontSee('<img src=x', false)
+            ->assertDontSee('onerror', false)
             ->assertSee('Download to library');
 
         $this->actingAs($admin)

@@ -10,7 +10,8 @@ const sites = [
 ];
 
 const normalize = value => value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-const wanted = normalize(process.argv[3] || '');
+const wanted = normalize(process.argv[3] || '').replace(/\b(?:19|20)\d{2}\b/g, '').trim();
+const wantedTerms = wanted.split(' ').filter(term => term && !['the', 'a', 'an', 'of', 'and'].includes(term));
 const action = process.argv[2];
 let browser;
 let chrome;
@@ -70,10 +71,25 @@ async function searchSite(site) {
       url: link.href,
       title: link.querySelector('img')?.alt || link.getAttribute('title') || link.innerText || '',
       poster: link.querySelector('img')?.getAttribute('data-src') || link.querySelector('img')?.src || '',
+      description: (link.closest('article, li, .post, .item') || link.parentElement?.parentElement)
+        ?.querySelector('.description, .excerpt, .summary, .synopsis, p')?.textContent?.trim() || '',
     })));
-    const terms = wanted.split(' ').filter(Boolean);
-    const matches = entries.filter(item => allowed(item.url, site) && terms.every(term => normalize(item.title).includes(term)));
-    return matches.slice(0, 30).map(item => ({ ...item, site: site.name }));
+    const matches = entries
+      .filter(item => allowed(item.url, site))
+      .map(item => {
+        const title = normalize(item.title);
+        const titleTerms = new Set(title.split(' '));
+        const coverage = wantedTerms.length
+          ? wantedTerms.filter(term => titleTerms.has(term)).length / wantedTerms.length
+          : 0;
+        const score = title === wanted ? 100 : title.startsWith(`${wanted} `) ? 90 : coverage >= 0.75 ? 70 + coverage * 20 : 0;
+        return { ...item, score };
+      })
+      .filter(item => item.score >= 65)
+      .sort((left, right) => right.score - left.score)
+      .slice(0, 30)
+      .map(({ score, ...item }) => ({ ...item, site: site.name }));
+    return matches;
   } finally { await page.close(); }
 }
 

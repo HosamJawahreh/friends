@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 use RuntimeException;
 
 class InternetArchiveMovieProvider
@@ -11,7 +12,7 @@ class InternetArchiveMovieProvider
 
     private const REJECT = '/\b(trailer|teaser|featurette|interview|review|clip|clips|poster|image|promo|promotional|footage|test|behind the scenes|making of|analysis|reaction|scene|opening|logo)\b/i';
 
-    /** @return array<int, array{site: string, title: string, url: string, poster: string}> */
+    /** @return array<int, array{site: string, title: string, url: string, poster: string, description: string}> */
     public function search(string $title): array
     {
         $terms = preg_replace('/[^\p{L}\p{N}\s]+/u', ' ', $title);
@@ -20,8 +21,16 @@ class InternetArchiveMovieProvider
             return [];
         }
 
+        $requestedYear = preg_match('/\b(19|20)\d{2}\b/', $terms, $yearMatch) ? $yearMatch[0] : null;
+        $baseTitle = trim(preg_replace('/\b(19|20)\d{2}\b/', '', $terms));
+        $normalizedSearch = $this->normalize($baseTitle);
+        if ($normalizedSearch === '') {
+            return [];
+        }
+
+        $titleTerms = preg_split('/\s+/u', $baseTitle, -1, PREG_SPLIT_NO_EMPTY);
         $response = Http::connectTimeout(5)->timeout(15)->get('https://archive.org/advancedsearch.php', [
-            'q' => 'mediatype:movies AND title:('.implode(' AND ', array_map(fn (string $term): string => '"'.$term.'"', explode(' ', $terms))).')',
+            'q' => 'mediatype:movies AND title:('.implode(' AND ', array_map(fn (string $term): string => '"'.$term.'"', $titleTerms)).')',
             'fl' => ['identifier', 'title', 'year', 'date', 'mediatype'],
             'rows' => 30,
             'output' => 'json',
@@ -32,18 +41,15 @@ class InternetArchiveMovieProvider
                 : 'Internet Archive API returned HTTP '.$response->status().'.');
         }
 
-        $requestedYear = preg_match('/\b(19|20)\d{2}\b/', $terms, $yearMatch) ? $yearMatch[0] : null;
-        $baseTitle = trim(preg_replace('/\b(19|20)\d{2}\b/', '', $terms));
-        $normalizedSearch = $this->normalize($baseTitle);
-        $candidates = collect($response->json('response.docs', []))->filter(function ($item) use ($normalizedSearch, $requestedYear): bool {
+        $candidates = collect($response->json('response.docs', []))->filter(function ($item) use ($normalizedSearch): bool {
             return is_array($item) && ($item['mediatype'] ?? null) === 'movies'
                 && ! preg_match(self::REJECT, (string) ($item['title'] ?? ''))
-                && $this->titleMatches((string) ($item['title'] ?? ''), $normalizedSearch, $requestedYear !== null);
+                && $this->titleMatchScore((string) ($item['title'] ?? ''), $normalizedSearch) >= 65;
         })->sortByDesc(function ($item) use ($normalizedSearch, $requestedYear): int {
-            $exact = $this->normalize((string) ($item['title'] ?? '')) === $normalizedSearch ? 2 : 0;
-            $year = $requestedYear !== null && $this->itemYear($item) === $requestedYear ? 1 : 0;
+            $titleScore = $this->titleMatchScore((string) ($item['title'] ?? ''), $normalizedSearch);
+            $yearScore = $requestedYear !== null && $this->itemYear($item) === $requestedYear ? 10 : 0;
 
-            return $exact + $year;
+            return $titleScore + $yearScore;
         })->take(8);
 
         $results = [];
@@ -56,9 +62,8 @@ class InternetArchiveMovieProvider
             $metadata = $this->metadata($id);
             $files = $this->playableFiles($metadata['files'] ?? []);
             if (($metadata['metadata']['mediatype'] ?? null) !== 'movies'
-                || ! $this->titleMatches((string) ($metadata['metadata']['title'] ?? ''), $normalizedSearch, $requestedYear !== null)
+                || $this->titleMatchScore((string) ($metadata['metadata']['title'] ?? ''), $normalizedSearch) < 65
                 || preg_match(self::REJECT, (string) ($metadata['metadata']['title'] ?? ''))
-                || ($requestedYear !== null && $this->itemYear($metadata['metadata']) !== $requestedYear)
                 || $files === []
                 || ! $this->isReachable($id, $files[0]['name'])) {
                 continue;
@@ -67,6 +72,7 @@ class InternetArchiveMovieProvider
                 'site' => 'Internet Archive', 'title' => $name,
                 'url' => 'https://archive.org/details/'.$id,
                 'poster' => 'https://archive.org/services/img/'.$id,
+                'description' => $this->shortDescription($metadata['metadata']['description'] ?? null),
             ];
         }
 
@@ -151,6 +157,21 @@ class InternetArchiveMovieProvider
         return 0;
     }
 
+    private function shortDescription(mixed $description): string
+    {
+        if (is_array($description)) {
+            $description = implode(' ', array_filter($description, 'is_string'));
+        }
+        if (! is_string($description)) {
+            return '';
+        }
+
+        $description = html_entity_decode(strip_tags($description), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $description = trim(preg_replace('/\s+/u', ' ', $description));
+
+        return Str::limit($description, 220);
+    }
+
     private function normalize(string $title): string
     {
         $title = preg_replace('/\b(19|20)\d{2}\b/', '', mb_strtolower($title));
@@ -158,11 +179,34 @@ class InternetArchiveMovieProvider
         return trim(preg_replace('/[^\p{L}\p{N}]+/u', ' ', $title));
     }
 
-    private function titleMatches(string $title, string $search, bool $exact): bool
+    private function titleMatchScore(string $title, string $search): int
     {
         $normalized = $this->normalize($title);
+        if ($normalized === '' || $search === '') {
+            return 0;
+        }
+        if ($normalized === $search) {
+            return 100;
+        }
+        if (preg_match('/^'.preg_quote($search, '/').' (?:[2-9]|ii|iii|iv|v)(?: |$)/u', $normalized)) {
+            return 90;
+        }
 
-        return $search !== '' && ($normalized === $search || (! $exact && (bool) preg_match('/^'.preg_quote($search, '/').' (?:[2-9]|ii|iii|iv|v)(?: |$)/u', $normalized)));
+        $searchTokens = array_values(array_filter(
+            explode(' ', $search),
+            fn (string $token): bool => ! in_array($token, ['the', 'a', 'an', 'of', 'and'], true),
+        ));
+        $titleTokens = explode(' ', $normalized);
+        if ($searchTokens !== []) {
+            $coverage = count(array_intersect($searchTokens, $titleTokens)) / count($searchTokens);
+            if ($coverage >= 0.75) {
+                return (int) round(70 + ($coverage * 20));
+            }
+        }
+
+        similar_text($search, $normalized, $similarity);
+
+        return $similarity >= 72 ? (int) round($similarity * 0.75) : 0;
     }
 
     /** @param array<string, mixed> $item */

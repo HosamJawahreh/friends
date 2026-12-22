@@ -67,8 +67,8 @@
 
         @if ($searchIncomplete && ($results !== [] || $localMovies->isNotEmpty()))
             <div class="source-results-notice" role="status">
-                <strong>Some sources could not be checked</strong>
-                <p>These results may be incomplete. Try again later, or add the movie manually from Movie Studio.</p>
+                <strong>Some sources were skipped</strong>
+                <p>Blocked sources are skipped while available sources are searched. Results below include matches from sources that responded.</p>
             </div>
         @endif
 
@@ -105,7 +105,7 @@
                             <div class="source-result-copy">
                                 <span class="source-result-source">YOUR LIBRARY</span>
                                 <h3>{{ $movie->title }}</h3>
-                                <p>Already in your library.</p>
+                                <p class="source-result-description">{{ $movie->description ?: 'Already in your library.' }}</p>
                             </div>
                             <div class="source-result-actions">
                                 <a class="source-result-view" href="{{ route('admin.library.movies.show', $movie) }}">
@@ -134,7 +134,10 @@
                             <div class="source-result-copy">
                                 <span class="source-result-source">{{ $result['site'] }} SOURCE</span>
                                 <h3>{{ $result['title'] }}</h3>
-                                <p>{{ $result['duplicate'] ? 'Already in the library or import queue.' : 'Review the poster and title before adding this movie.' }}</p>
+                                <p class="source-result-description">{{ $result['description'] ?: 'No short description was provided by this source.' }}</p>
+                                @if ($result['duplicate'])
+                                    <small class="source-result-duplicate-note">Already in the library or download queue.</small>
+                                @endif
                             </div>
                             <div class="source-result-actions">
                                 @if ($result['duplicate'])
@@ -165,7 +168,7 @@
                     @if ($searchIncomplete)
                         <div class="eyebrow">SEARCH INCOMPLETE</div>
                         <h2>We could not check every source</h2>
-                        <p>A source returned no matches, but others were temporarily unavailable. Changing the title may not help; try again later or add the movie manually.</p>
+                        <p>Blocked sources were skipped, and the available sources returned no matches. Try again later or add the movie manually.</p>
                         <a href="{{ route('admin.library.movies.create') }}">Return to Movie Studio <span aria-hidden="true">→</span></a>
                     @else
                         <div class="eyebrow">NO MATCHES FOUND</div>
