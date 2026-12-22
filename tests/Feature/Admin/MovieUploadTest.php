@@ -231,11 +231,12 @@ class MovieUploadTest extends TestCase
     {
         Storage::fake('local');
         $admin = User::factory()->create(['is_admin' => true]);
-        $this->mock(ExecutableFinder::class)
-            ->shouldReceive('find')
-            ->once()
-            ->with('ffmpeg')
-            ->andReturn(null);
+        config(['movie_imports.cdp_url' => 'http://127.0.0.1:9222']);
+
+        $finder = $this->mock(ExecutableFinder::class);
+        $finder->shouldReceive('find')->with('ffmpeg')->andReturn(null);
+        $finder->shouldReceive('find')->with('node')->andReturn(null);
+        $finder->shouldReceive('find')->with('ffprobe')->andReturn(null);
 
         $this->actingAs($admin)
             ->post(route('admin.library.movies.store'), [
