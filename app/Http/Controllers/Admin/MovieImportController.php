@@ -208,7 +208,10 @@ class MovieImportController extends Controller
         $host = parse_url($url ?: '', PHP_URL_HOST);
         $allowed = ($site === 'FaselHD' && preg_match('/^web\d+x\.faselhdx\.life$/', $host ?: '') && str_contains(parse_url($url, PHP_URL_PATH) ?: '', '/movies/'))
             || ($site === 'EgyDead' && $host === 'tv10.egydead.live' && preg_match('/^\/(?:مشاهدة-)?فيلم[-\/]/u', urldecode(parse_url($url, PHP_URL_PATH) ?: '')))
-            || ($site === 'Internet Archive' && $host === 'archive.org' && preg_match('~^/details/[A-Za-z0-9._-]+$~', parse_url($url, PHP_URL_PATH) ?: ''));
+            || ($site === 'Internet Archive' && $host === 'archive.org' && (
+                preg_match('~^/details/[A-Za-z0-9._-]+$~', parse_url($url, PHP_URL_PATH) ?: '')
+                || preg_match('~^/download/[A-Za-z0-9._-]+/[^/]+$~', parse_url($url, PHP_URL_PATH) ?: '')
+            ));
 
         if (! $allowed || ! str_starts_with($url, 'https://') || $title === '' || mb_strlen($title) > 255) {
             return back()->withErrors(['candidate' => 'This movie source is invalid. Search again.']);

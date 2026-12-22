@@ -223,9 +223,10 @@ class MovieImportTest extends TestCase
         $archive->shouldReceive('search')->once()->with('Example Film')->andReturn([[
             'site' => 'Internet Archive',
             'title' => 'Example Film (2020)',
-            'url' => 'https://archive.org/details/example-film',
+            'url' => 'https://archive.org/download/example-film/Example%20Film.mp4',
             'poster' => null,
             'description' => 'A story about a small town.',
+            'source_file' => 'Example Film.mp4',
         ]]);
         $this->app->instance(InternetArchiveMovieProvider::class, $archive);
 
@@ -234,7 +235,35 @@ class MovieImportTest extends TestCase
             ->assertOk()
             ->assertSee('Example Film (2020)')
             ->assertSee('Poster unavailable')
+            ->assertSee('Archive file: Example Film.mp4')
             ->assertSee('Download to library');
+    }
+
+    public function test_archive_candidate_without_license_metadata_can_be_queued_for_its_exact_file(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        $candidate = [
+            'site' => 'Internet Archive',
+            'title' => 'Example Film',
+            'url' => 'https://archive.org/download/example-film/Example%20Film.mp4',
+            'poster' => null,
+            'description' => 'A story about a small town.',
+            'source_file' => 'Example Film.mp4',
+        ];
+
+        $this->actingAs($admin)
+            ->post(route('admin.library.movies.import'), [
+                'candidate' => Crypt::encryptString(json_encode($candidate, JSON_THROW_ON_ERROR)),
+            ])
+            ->assertRedirect(route('admin.library.movies.create'));
+
+        $this->assertDatabaseHas('movie_imports', [
+            'user_id' => $admin->id,
+            'title' => 'Example Film',
+            'source' => 'Internet Archive',
+            'source_url' => $candidate['url'],
+            'status' => 'queued',
+        ]);
     }
 
     public function test_source_search_keeps_active_download_progress_visible(): void

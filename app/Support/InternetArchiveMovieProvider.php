@@ -16,13 +16,15 @@ class InternetArchiveMovieProvider
 
     private const REJECT = '/\b(trailer|teaser|featurette|interview|review|clip|clips|poster|image|promo|promotional|footage|test|behind the scenes|making of|analysis|reaction|scene|opening|logo|soundtrack|sound track|original score|film score|movie score|music album|music composer)\b/i';
 
-    private const REJECT_DESCRIPTION = '/\b(trailer|teaser|featurette|interview|review|clips?|promo|promotional|footage|behind the scenes|making of|analysis|reaction|soundtrack|sound track|music album|music video|music by|music composer|composer(?: by|:)|composed by|original score by|film score by|movie score by)\b/i';
+    private const REJECT_DESCRIPTION = '/\b(trailer|teaser|featurette|interview|review|clips?|promo|promotional|footage|behind the scenes|making of|analysis|reaction|opening logos?|soundtrack|sound track|music album|music video|music by|music comp(?:oser|user)|composer(?: by|:)|composed by|original score by|film score by|movie score by)\b/i';
 
-    private const VIDEO_FORMAT = '/\b(?:mpeg[\s-]?4|mp4|avc|h\.?264|hevc|h\.?265|video)\b/i';
+    private const VIDEO_FORMAT = '/\b(?:mpeg[\s-]?[124]|matroska|mkv|avi|quicktime|mov|webm|m4v|mp4|avc|h\.?264|hevc|h\.?265|video)\b/i';
 
     private const AUDIO_FORMAT = '/\b(?:audio|mp3|mp2|flac|vorbis|opus|soundtrack|music)\b/i';
 
-    /** @return array<int, array{site: string, title: string, url: string, poster: ?string, description: string}> */
+    private const VIDEO_EXTENSION = '/\.(?:mp4|m4v|mkv|avi|mov|webm)$/i';
+
+    /** @return array<int, array{site: string, title: string, url: string, poster: ?string, description: string, source_file: string, file_extension: string, file_format: ?string, file_size: int, duration: float}> */
     public function search(string $title): array
     {
         $terms = preg_replace('/[^\p{L}\p{N}\s]+/u', ' ', $title);
@@ -34,11 +36,12 @@ class InternetArchiveMovieProvider
         $requestedYear = preg_match('/\b(19|20)\d{2}\b/', $terms, $yearMatch) ? $yearMatch[0] : null;
         $baseTitle = trim(preg_replace('/\b(19|20)\d{2}\b/', '', $terms));
         $normalizedSearch = $this->normalize($baseTitle);
-        if ($normalizedSearch === '') {
+        $documentSearch = $this->normalize($this->withoutSequelSuffix($baseTitle));
+        if ($normalizedSearch === '' || $documentSearch === '') {
             return [];
         }
 
-        $escapedTitle = addcslashes($baseTitle, '\\"');
+        $escapedTitle = addcslashes($this->withoutSequelSuffix($baseTitle), '\\"');
         $response = Http::connectTimeout(5)->timeout(15)->get('https://archive.org/advancedsearch.php', [
             'q' => 'title:"'.$escapedTitle.'" AND mediatype:movies',
             'fl' => ['identifier', 'title', 'year', 'date', 'description', 'mediatype', 'collection', 'licenseurl', 'format', 'size', 'runtime'],
@@ -51,110 +54,124 @@ class InternetArchiveMovieProvider
                 : 'Internet Archive API returned HTTP '.$response->status().'.');
         }
 
-        $candidates = collect($response->json('response.docs', []))->filter(function ($item) use ($normalizedSearch): bool {
+        $items = collect($response->json('response.docs', []))->filter(function ($item) use ($documentSearch): bool {
             return is_array($item) && ($item['mediatype'] ?? null) === 'movies'
                 && ! preg_match(self::REJECT, (string) ($item['title'] ?? ''))
-                && $this->titleMatchScore((string) ($item['title'] ?? ''), $normalizedSearch) >= 65;
-        })->sortByDesc(function ($item) use ($normalizedSearch, $requestedYear): int {
-            $titleScore = $this->titleMatchScore((string) ($item['title'] ?? ''), $normalizedSearch);
-            $yearScore = $requestedYear !== null && $this->itemYear($item) === $requestedYear ? 10 : 0;
-
-            return $titleScore + $yearScore;
+                && $this->titleMatchScore((string) ($item['title'] ?? ''), $documentSearch) >= 65;
+        })->sortByDesc(function ($item) use ($documentSearch): int {
+            return $this->titleMatchScore((string) ($item['title'] ?? ''), $documentSearch);
         })->take(20);
 
-        $resultsByTitle = [];
-        foreach ($candidates as $item) {
+        $results = [];
+        foreach ($items as $item) {
             $id = $item['identifier'] ?? null;
-            $indexedTitle = $item['title'] ?? null;
-            if (! is_string($id) || ! preg_match('/^[A-Za-z0-9._-]+$/', $id) || ! is_string($indexedTitle)) {
+            if (! is_string($id) || ! preg_match('/^[A-Za-z0-9._-]+$/', $id)) {
                 continue;
             }
             $metadata = $this->metadata($id);
             $movieMetadata = $metadata['metadata'] ?? [];
-            if (! is_array($movieMetadata)) {
+            if (! is_array($movieMetadata) || ($movieMetadata['mediatype'] ?? null) !== 'movies') {
                 continue;
             }
             $movieTitle = $movieMetadata['title'] ?? null;
-            if (! is_string($movieTitle) || trim($movieTitle) === '') {
+            if (! is_string($movieTitle) || trim($movieTitle) === '' || preg_match(self::REJECT, $movieTitle)) {
                 continue;
-            }
-            if (($movieMetadata['mediatype'] ?? null) !== 'movies'
-                || $this->titleMatchScore($movieTitle, $normalizedSearch) < 65
-                || preg_match(self::REJECT, $movieTitle)) {
-                continue;
-            }
-            $metadataYear = $this->itemYear($movieMetadata);
-            if ($requestedYear !== null && $metadataYear !== $requestedYear) {
-                continue;
-            }
-            $indexedYear = $this->itemYear(['title' => $indexedTitle]);
-            if ($metadataYear !== null && $indexedYear !== null && $metadataYear !== $indexedYear) {
-                continue;
-            }
-            $indexedSequel = $this->sequelSuffix($indexedTitle, $normalizedSearch);
-            $metadataSequel = $this->sequelSuffix($movieTitle, $normalizedSearch);
-            if ($indexedSequel !== null && $indexedSequel !== $metadataSequel) {
-                continue;
-            }
-            if ($metadataYear !== null && ! preg_match('/\b(19|20)\d{2}\b/', $movieTitle)) {
-                $movieTitle .= ' ('.$metadataYear.')';
             }
             $description = $movieMetadata['description'] ?? null;
             $descriptionText = is_array($description)
                 ? implode(' ', array_filter($description, 'is_string'))
                 : (is_string($description) ? $description : '');
+            if (preg_match(self::REJECT_DESCRIPTION, $descriptionText)) {
+                continue;
+            }
             $metadataFiles = $metadata['files'] ?? [];
             if (! is_array($metadataFiles)) {
                 continue;
             }
-            $files = $this->playableFiles($metadataFiles);
-            if (preg_match(self::REJECT_DESCRIPTION, $descriptionText)
-                || $files === []
-                || $this->hasMultipleMovieFileTitles($files)
-                || ! collect($files)->contains(fn (array $file): bool => $this->isReachable($id, $file))) {
+            $playableFiles = $this->playableFiles($metadataFiles);
+            if ($playableFiles === []) {
                 continue;
             }
-            $titleKey = implode(' ', $this->titleTokens($movieTitle)).'|'.($metadataYear ?? '');
-            $poster = $this->posterUrl($id);
-            $result = [
-                'site' => 'Internet Archive', 'title' => $movieTitle,
-                'url' => 'https://archive.org/details/'.$id,
-                'poster' => $poster,
-                'description' => $this->shortDescription($description),
-            ];
-            if (isset($resultsByTitle[$titleKey])) {
-                $existing = $resultsByTitle[$titleKey];
-                $existingTitleLength = mb_strlen($existing['title']);
-                $movieTitleLength = mb_strlen($movieTitle);
-                if ($existingTitleLength > $movieTitleLength
-                    || ($existingTitleLength === $movieTitleLength && $existing['poster'] !== null)) {
-                    if ($existing['poster'] === null && $poster !== null) {
-                        $resultsByTitle[$titleKey]['poster'] = $poster;
-                    }
+            $metadataYear = $this->metadataYear($movieMetadata, $movieTitle);
+            $movieCandidates = $this->movieFileCandidates($id, $movieTitle, $metadataYear, $playableFiles);
+            if ($movieCandidates === []) {
+                continue;
+            }
 
+            $poster = count($movieCandidates) === 1
+                && $this->hasSingleMovieFileGroup($movieTitle, $metadataYear, $playableFiles)
+                ? $this->posterUrl($id)
+                : null;
+            foreach ($movieCandidates as $candidate) {
+                if ($this->titleMatchScore($candidate['title'], $normalizedSearch) < 65
+                    || ($requestedYear !== null && $candidate['year'] !== $requestedYear)) {
                     continue;
                 }
-                if ($existing['poster'] !== null && $poster === null) {
-                    $result['poster'] = $existing['poster'];
-                }
+
+                $releaseYear = $candidate['year'];
+                $displayTitle = $this->displayMovieTitle($candidate['title'], $movieTitle)
+                    .($releaseYear === null ? '' : ' ('.$releaseYear.')');
+                $sameItemMovie = $this->sameMovieTitle($candidate['title'], $movieTitle);
+                $candidateDescription = count($movieCandidates) === 1 || $sameItemMovie
+                    ? $this->shortDescription($description)
+                    : '';
+                $file = $candidate['file'];
+                $results[] = [
+                    'site' => 'Internet Archive',
+                    'title' => $displayTitle,
+                    'url' => $this->downloadUrl($id, $file['name']),
+                    'poster' => $poster,
+                    'description' => $candidateDescription,
+                    'source_file' => $file['name'],
+                    'file_extension' => strtolower(pathinfo($file['name'], PATHINFO_EXTENSION)),
+                    'file_format' => is_string($file['format'] ?? null) ? $file['format'] : null,
+                    'file_size' => (int) ($file['size'] ?? 0),
+                    'duration' => $this->duration($file['length'] ?? null),
+                ];
             }
-            $resultsByTitle[$titleKey] = $result;
         }
 
-        return array_values($resultsByTitle);
+        return $results;
     }
 
     /** @return array{site: string, variants: array<int, array{quality: int, url: string, duration: float}>} */
     public function resolve(string $url): array
     {
         $path = parse_url($url, PHP_URL_PATH);
-        if (parse_url($url, PHP_URL_HOST) !== 'archive.org' || ! preg_match('~^/details/([A-Za-z0-9._-]+)$~', $path ?: '', $match)) {
+        if (parse_url($url, PHP_URL_SCHEME) !== 'https'
+            || parse_url($url, PHP_URL_HOST) !== 'archive.org'
+            || parse_url($url, PHP_URL_QUERY) !== null
+            || parse_url($url, PHP_URL_FRAGMENT) !== null) {
             throw new RuntimeException('Invalid Internet Archive movie URL.');
         }
 
-        $metadata = $this->metadata($match[1]);
-        if (($metadata['metadata']['mediatype'] ?? null) !== 'movies'
-            || preg_match(self::REJECT, (string) ($metadata['metadata']['title'] ?? ''))) {
+        $identifier = null;
+        $requestedFile = null;
+        if (is_string($path) && preg_match('~^/details/([A-Za-z0-9._-]+)$~', $path, $match)) {
+            $identifier = $match[1];
+        } elseif (is_string($path) && preg_match('~^/download/([A-Za-z0-9._-]+)/(.+)$~', $path, $match)) {
+            $identifier = $match[1];
+            $requestedFile = rawurldecode($match[2]);
+        } else {
+            throw new RuntimeException('Invalid Internet Archive movie URL.');
+        }
+
+        if (! is_string($identifier)) {
+            throw new RuntimeException('Invalid Internet Archive movie URL.');
+        }
+
+        $metadata = $this->metadata($identifier);
+        $movieMetadata = $metadata['metadata'] ?? [];
+        $movieTitle = is_array($movieMetadata) ? ($movieMetadata['title'] ?? null) : null;
+        $description = is_array($movieMetadata) ? ($movieMetadata['description'] ?? null) : null;
+        $descriptionText = is_array($description)
+            ? implode(' ', array_filter($description, 'is_string'))
+            : (is_string($description) ? $description : '');
+        if (! is_array($movieMetadata)
+            || ($movieMetadata['mediatype'] ?? null) !== 'movies'
+            || ! is_string($movieTitle)
+            || preg_match(self::REJECT, $movieTitle)
+            || preg_match(self::REJECT_DESCRIPTION, $descriptionText)) {
             throw new RuntimeException('The Archive item is not a feature film.');
         }
         $metadataFiles = $metadata['files'] ?? [];
@@ -162,7 +179,21 @@ class InternetArchiveMovieProvider
         if ($playableFiles === []) {
             throw new RuntimeException('The Archive item does not contain a playable feature film.');
         }
-        if ($this->hasMultipleMovieFileTitles($playableFiles)) {
+        if ($requestedFile !== null) {
+            $requestedMovieFile = collect($playableFiles)->first(
+                fn (array $file): bool => $file['name'] === $requestedFile,
+            );
+            $parsedFile = $requestedMovieFile === null
+                ? null
+                : $this->parseMovieFilename($requestedMovieFile['name']);
+            if ($requestedMovieFile === null
+                || $parsedFile === null
+                || ! $this->sameMovieFranchise($parsedFile['title'], $movieTitle)
+                || ! $this->hasConsistentFileYear($parsedFile, $movieTitle, $this->metadataYear($movieMetadata, $movieTitle))) {
+                throw new RuntimeException('The selected Archive file is no longer a verified feature film.');
+            }
+            $playableFiles = [$requestedMovieFile];
+        } elseif ($this->hasMultipleMovieFileTitles($playableFiles)) {
             throw new RuntimeException('This Archive item contains multiple movie titles and cannot be imported as one film.');
         }
         $files = collect($playableFiles)
@@ -173,7 +204,7 @@ class InternetArchiveMovieProvider
             'site' => 'Internet Archive',
             'variants' => $files->map(fn ($file): array => [
                 'quality' => (int) ($file['height'] ?? 0),
-                'url' => 'https://archive.org/download/'.$match[1].'/'.rawurlencode($file['name']),
+                'url' => $this->downloadUrl($identifier, $file['name']),
                 'duration' => $this->duration($file['length'] ?? null),
             ])->all(),
         ];
@@ -199,7 +230,7 @@ class InternetArchiveMovieProvider
     private function isReachable(string $id, array $file): bool
     {
         $response = Http::connectTimeout(3)->timeout(6)
-            ->head('https://archive.org/download/'.$id.'/'.rawurlencode($file['name']));
+            ->head($this->downloadUrl($id, $file['name']));
         if (in_array($response->status(), [403, 429], true)) {
             throw new RuntimeException('ACCESS_BLOCKED: Internet Archive movie file returned HTTP '.$response->status().'.');
         }
@@ -219,14 +250,137 @@ class InternetArchiveMovieProvider
      */
     private function playableFiles(array $files): array
     {
-        return array_values(array_filter($files, fn ($file): bool => is_array($file)
+        return array_values(array_filter($files, fn (mixed $file): bool => is_array($file)
             && is_string($file['name'] ?? null)
-            && preg_match('/\.mp4$/i', $file['name'])
+            && preg_match(self::VIDEO_EXTENSION, $file['name'])
             && ! preg_match(self::REJECT, $file['name'])
             && $this->hasVideoFormat($file['format'] ?? null)
             && (int) ($file['size'] ?? 0) > 10_000_000
             && (int) ($file['size'] ?? 0) <= self::MAX_FILE_BYTES
             && $this->duration($file['length'] ?? null) >= self::MIN_DURATION));
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $files
+     * @return array<int, array{title: string, year: ?string, file: array<string, mixed>}>
+     */
+    private function movieFileCandidates(string $id, string $itemTitle, ?string $itemYear, array $files): array
+    {
+        $groups = [];
+        $seenFiles = [];
+        foreach ($files as $file) {
+            $filename = $file['name'] ?? null;
+            if (! is_string($filename)) {
+                continue;
+            }
+            $parsedTitle = $this->parseMovieFilename($filename);
+            if ($parsedTitle === null || ! $this->sameMovieFranchise($parsedTitle['title'], $itemTitle)) {
+                continue;
+            }
+
+            $sameTitle = $this->sameMovieTitle($parsedTitle['title'], $itemTitle);
+            if (! $this->hasConsistentFileYear($parsedTitle, $itemTitle, $itemYear)) {
+                continue;
+            }
+            $year = $parsedTitle['year'] ?? ($sameTitle ? $itemYear : null);
+            $titleKey = implode(' ', $this->titleTokens($parsedTitle['title'])).'|'.($year ?? '');
+            $fileKey = $this->fileIdentity($id, $file);
+            if (isset($seenFiles[$fileKey])) {
+                continue;
+            }
+            $seenFiles[$fileKey] = true;
+            $groups[$titleKey][] = [
+                'title' => $parsedTitle['title'],
+                'year' => $year,
+                'file' => $file,
+            ];
+        }
+
+        $candidates = [];
+        foreach ($groups as $group) {
+            usort($group, function (array $left, array $right): int {
+                $resolution = (int) ($right['file']['height'] ?? 0) <=> (int) ($left['file']['height'] ?? 0);
+                if ($resolution !== 0) {
+                    return $resolution;
+                }
+                $size = (int) ($right['file']['size'] ?? 0) <=> (int) ($left['file']['size'] ?? 0);
+                if ($size !== 0) {
+                    return $size;
+                }
+
+                return mb_strlen($left['file']['name']) <=> mb_strlen($right['file']['name']);
+            });
+
+            foreach ($group as $candidate) {
+                if (! $this->isReachable($id, $candidate['file'])) {
+                    continue;
+                }
+
+                $candidates[] = $candidate;
+                break;
+            }
+        }
+
+        return $candidates;
+    }
+
+    /**
+     * @param  array{title: string, year: ?string}  $parsedTitle
+     */
+    private function hasConsistentFileYear(array $parsedTitle, string $itemTitle, ?string $itemYear): bool
+    {
+        return ! $this->sameMovieTitle($parsedTitle['title'], $itemTitle)
+            || $parsedTitle['year'] === null
+            || $itemYear === null
+            || $parsedTitle['year'] === $itemYear;
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $files
+     */
+    private function hasSingleMovieFileGroup(string $itemTitle, ?string $itemYear, array $files): bool
+    {
+        $groups = [];
+        foreach ($files as $file) {
+            $filename = $file['name'] ?? null;
+            if (! is_string($filename)) {
+                continue;
+            }
+            $parsedTitle = $this->parseMovieFilename($filename);
+            if ($parsedTitle === null) {
+                continue;
+            }
+            $year = $parsedTitle['year']
+                ?? ($this->sameMovieTitle($parsedTitle['title'], $itemTitle) ? $itemYear : null);
+            $key = implode(' ', $this->titleTokens($parsedTitle['title'])).'|'.($year ?? '');
+            $groups[$key] = true;
+        }
+
+        return count($groups) === 1;
+    }
+
+    /**
+     * @return array{title: string, year: ?string}|null
+     */
+    private function parseMovieFilename(string $filename): ?array
+    {
+        if (! preg_match(self::VIDEO_EXTENSION, $filename)) {
+            return null;
+        }
+
+        $title = pathinfo($filename, PATHINFO_FILENAME);
+        $year = $this->explicitYear($title);
+        $title = preg_replace('/(?<!\d)(?:19|20)\d{2}(?!\d)/u', ' ', $title);
+        $title = preg_replace('/[\[(][^)\]]*[a-z0-9-]+\.(?:com|net|org|co\.[a-z]{2,})[^)\]]*[\])]/iu', ' ', $title);
+        $title = preg_replace('/(?:[._\s-]+)ia$/iu', '', $title);
+        $title = preg_replace('/(?:[._\s-]+)(?:2160p?|1440p?|1080p?|720p?|480p?|360p?|4k|bluray|blu-ray|web[- ]?dl|webrip|x26[45]|h26[45]|hevc|aac|compressed)(?:[._\s-].*)?$/iu', '', $title);
+        $title = str_replace(['_', '.'], ' ', $title);
+        $title = trim(preg_replace('/\s+/u', ' ', preg_replace('/[^\p{L}\p{N}\s-]+/u', ' ', $title)));
+        if ($title === '') {
+            return null;
+        }
+
+        return ['title' => $title, 'year' => $year];
     }
 
     private function duration(mixed $length): float
@@ -330,11 +484,9 @@ class InternetArchiveMovieProvider
             if (! is_string($filename)) {
                 continue;
             }
-
-            $title = pathinfo($filename, PATHINFO_FILENAME);
-            $title = preg_replace('/(?:[._\s-]+)(?:2160p?|1440p?|1080p?|720p?|480p?|360p?|4k|bluray|blu-ray|web[- ]?dl|webrip|x26[45]|h26[45]|hevc|aac|compressed)(?:[._\s-].*)?$/iu', '', $title);
-            $key = implode(' ', $this->titleTokens($title));
-            if ($key !== '') {
+            $parsedTitle = $this->parseMovieFilename($filename);
+            if ($parsedTitle !== null) {
+                $key = implode(' ', $this->titleTokens($parsedTitle['title'])).'|'.($parsedTitle['year'] ?? '');
                 $titles[$key] = true;
             }
         }
@@ -373,16 +525,102 @@ class InternetArchiveMovieProvider
             : null;
     }
 
-    /** @param array<string, mixed> $item */
-    private function itemYear(array $item): ?string
+    private function withoutSequelSuffix(string $title): string
     {
-        foreach (['year', 'date', 'title'] as $field) {
-            $value = $item[$field] ?? null;
-            if (is_scalar($value) && preg_match('/\b(19|20)\d{2}\b/', (string) $value, $match)) {
-                return $match[0];
-            }
+        $base = preg_replace('/\s+(?:[1-9]|[1-9]\d|ii|iii|iv|v)\s*$/iu', '', trim($title));
+
+        return is_string($base) && $base !== '' ? $base : $title;
+    }
+
+    /** @return array<int, string> */
+    private function franchiseTokens(string $title): array
+    {
+        $tokens = $this->titleTokens($title);
+        if ($tokens !== [] && $this->isSequelToken($tokens[array_key_last($tokens)])) {
+            array_pop($tokens);
         }
 
-        return null;
+        return $tokens;
+    }
+
+    private function isSequelToken(string $token): bool
+    {
+        return (ctype_digit($token) && (int) $token > 0 && (int) $token <= 99)
+            || in_array($token, ['ii', 'iii', 'iv', 'v'], true);
+    }
+
+    private function sameMovieFranchise(string $firstTitle, string $secondTitle): bool
+    {
+        $firstTokens = $this->franchiseTokens($firstTitle);
+
+        return $firstTokens !== [] && $firstTokens === $this->franchiseTokens($secondTitle);
+    }
+
+    private function sameMovieTitle(string $firstTitle, string $secondTitle): bool
+    {
+        $firstTokens = $this->titleTokens($firstTitle);
+
+        return $firstTokens !== [] && $firstTokens === $this->titleTokens($secondTitle);
+    }
+
+    private function displayMovieTitle(string $candidateTitle, string $itemTitle): string
+    {
+        $parsedItemTitle = $this->parseMovieFilename($itemTitle.'.mp4');
+        if ($parsedItemTitle === null) {
+            return Str::title(str_replace('-', ' ', $candidateTitle));
+        }
+        if ($this->sameMovieTitle($candidateTitle, $parsedItemTitle['title'])) {
+            return $parsedItemTitle['title'];
+        }
+
+        $itemBaseTitle = $this->withoutSequelSuffix($parsedItemTitle['title']);
+        $candidateTokens = $this->titleTokens($candidateTitle);
+        $itemBaseTokens = $this->titleTokens($itemBaseTitle);
+        if ($this->sameMovieFranchise($candidateTitle, $parsedItemTitle['title'])
+            && count($candidateTokens) === count($itemBaseTokens) + 1
+            && array_slice($candidateTokens, 0, count($itemBaseTokens)) === $itemBaseTokens) {
+            $candidateSuffix = $candidateTokens[array_key_last($candidateTokens)];
+            if (in_array($candidateSuffix, ['ii', 'iii', 'iv', 'v'], true)) {
+                $candidateSuffix = Str::upper($candidateSuffix);
+            }
+
+            return $itemBaseTitle.' '.$candidateSuffix;
+        }
+
+        if ($this->sameMovieFranchise($candidateTitle, $parsedItemTitle['title'])) {
+            return $itemBaseTitle;
+        }
+
+        return Str::title(str_replace('-', ' ', $candidateTitle));
+    }
+
+    /** @param array<string, mixed> $metadata */
+    private function metadataYear(array $metadata, string $title): ?string
+    {
+        return $this->explicitYear($metadata['year'] ?? null) ?? $this->explicitYear($title);
+    }
+
+    private function explicitYear(mixed $value): ?string
+    {
+        return is_scalar($value) && preg_match('/(?<!\d)(19|20)\d{2}(?!\d)/', (string) $value, $match)
+            ? $match[0]
+            : null;
+    }
+
+    /** @param array<string, mixed> $file */
+    private function fileIdentity(string $id, array $file): string
+    {
+        return hash('sha256', implode("\0", [
+            $id,
+            (string) ($file['name'] ?? ''),
+            (string) ($file['size'] ?? ''),
+            (string) $this->duration($file['length'] ?? null),
+            mb_strtolower((string) ($file['format'] ?? '')),
+        ]));
+    }
+
+    private function downloadUrl(string $id, string $filename): string
+    {
+        return 'https://archive.org/download/'.$id.'/'.rawurlencode($filename);
     }
 }

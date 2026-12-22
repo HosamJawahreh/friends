@@ -137,6 +137,23 @@
                                 <span class="source-result-source">{{ $result['site'] }} SOURCE</span>
                                 <h3>{{ $result['title'] }}</h3>
                                 <p class="source-result-description">{{ $result['description'] ?: 'No short description was provided by this source.' }}</p>
+                                @if (! empty($result['source_file']))
+                                    <small class="source-result-file">
+                                        Archive file: {{ $result['source_file'] }}
+                                        @if (! empty($result['file_extension']))
+                                            · {{ strtoupper($result['file_extension']) }}
+                                        @endif
+                                        @if (! empty($result['file_format']))
+                                            · {{ $result['file_format'] }}
+                                        @endif
+                                        @if (! empty($result['file_size']))
+                                            · {{ number_format($result['file_size'] / 1048576, 1) }} MB
+                                        @endif
+                                        @if (! empty($result['duration']))
+                                            · {{ gmdate('H:i:s', (int) $result['duration']) }}
+                                        @endif
+                                    </small>
+                                @endif
                                 @if (! empty($result['metadata_warning']))
                                     <small class="source-result-duplicate-note">{{ $result['metadata_warning'] }}</small>
                                 @endif

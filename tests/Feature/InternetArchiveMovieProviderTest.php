@@ -121,10 +121,10 @@ class InternetArchiveMovieProviderTest extends TestCase
             ]]]),
             'archive.org/metadata/*' => function (Request $request) {
                 $identifier = basename((string) parse_url($request->url(), PHP_URL_PATH));
-                $number = match ($identifier) {
-                    'equalizer-two' => ' 2',
-                    'equalizer-three' => ' 3',
-                    default => '',
+                $movie = match ($identifier) {
+                    'equalizer-two' => ['title' => 'The Equalizer 2', 'file' => 'The Equalizer 2.mp4'],
+                    'equalizer-three' => ['title' => 'The Equalizer 3', 'file' => 'The Equalizer 3.mp4'],
+                    default => ['title' => 'The Equalizer', 'file' => 'The Equalizer.mp4'],
                 };
                 $year = match ($identifier) {
                     'equalizer-two' => '2018',
@@ -135,11 +135,11 @@ class InternetArchiveMovieProviderTest extends TestCase
                 return Http::response([
                     'metadata' => [
                         'mediatype' => 'movies',
-                        'title' => 'The Equalizer'.$number,
+                        'title' => $movie['title'],
                         'year' => $year,
                     ],
                     'files' => [[
-                        'name' => $identifier.'.mp4',
+                        'name' => $movie['file'],
                         'format' => 'MPEG4',
                         'size' => '120000000',
                         'length' => '01:35:00',
@@ -366,7 +366,7 @@ class InternetArchiveMovieProviderTest extends TestCase
         Http::assertNotSent(fn (Request $request): bool => str_contains($request->url(), '/download/'));
     }
 
-    public function test_search_omits_archive_items_that_bundle_multiple_movie_titles(): void
+    public function test_search_returns_each_movie_file_from_a_multi_movie_archive_item(): void
     {
         Http::preventStrayRequests();
         Http::fake([
@@ -381,10 +381,168 @@ class InternetArchiveMovieProviderTest extends TestCase
                     ['name' => 'The Equalizer 3.mp4', 'size' => '120000000', 'length' => '01:35:00'],
                 ],
             ]),
+            'archive.org/download/*' => Http::response('', 200, ['Content-Type' => 'video/mp4']),
         ]);
 
-        $this->assertSame([], app(InternetArchiveMovieProvider::class)->search('The Equalizer'));
-        Http::assertNotSent(fn (Request $request): bool => str_contains($request->url(), '/download/'));
+        $results = app(InternetArchiveMovieProvider::class)->search('The Equalizer');
+
+        $this->assertSame(
+            ['The Equalizer', 'The Equalizer 2', 'The Equalizer 3'],
+            array_column($results, 'title'),
+        );
+        $this->assertSame([
+            'https://archive.org/download/equalizer-bundle/The%20Equalizer.mp4',
+            'https://archive.org/download/equalizer-bundle/The%20Equalizer%202.mp4',
+            'https://archive.org/download/equalizer-bundle/The%20Equalizer%203.mp4',
+        ], array_column($results, 'url'));
+        $this->assertSame([null, null, null], array_column($results, 'poster'));
+        Http::assertNotSent(fn (Request $request): bool => str_contains($request->url(), '/services/img/'));
+    }
+
+    public function test_search_classifies_the_five_reported_archive_items_by_video_file(): void
+    {
+        Http::preventStrayRequests();
+        $documents = [
+            ['identifier' => 'the-equalizer_202310', 'title' => 'The Equalizer', 'mediatype' => 'movies', 'date' => '2023-10-01'],
+            ['identifier' => 'the-equalizer_202407', 'title' => 'The Equalizer', 'mediatype' => 'movies', 'date' => '2024-07-01'],
+            ['identifier' => 'the-equalizer-3_20261108', 'title' => 'The Equalizer 3', 'mediatype' => 'movies', 'date' => '2026-11-08'],
+            ['identifier' => 'the-equalizer-3-2023_202601', 'title' => 'The Equalizer 3', 'mediatype' => 'movies', 'date' => '2026-01-01'],
+            ['identifier' => 'opening-logos-the-equalizer-dvs', 'title' => 'The Equalizer', 'mediatype' => 'movies'],
+        ];
+        $items = [
+            'the-equalizer_202310' => [
+                'metadata' => ['mediatype' => 'movies', 'title' => 'The Equalizer', 'description' => 'this is a file'],
+                'files' => [
+                    ['name' => 'The Equalizer.ia.mp4', 'format' => 'MPEG4', 'size' => '920840705', 'height' => '720', 'length' => '7923'],
+                    ['name' => 'The Equalizer.mp4', 'format' => 'MPEG4', 'size' => '920840705', 'height' => '720', 'length' => '7923'],
+                ],
+            ],
+            'the-equalizer_202407' => [
+                'metadata' => [
+                    'mediatype' => 'movies',
+                    'title' => 'The Equalizer',
+                    'description' => 'Music compuser by Maher Elghamry',
+                ],
+                'files' => [[
+                    'name' => 'The Equalizer.mp4',
+                    'format' => 'MPEG4',
+                    'size' => '920840705',
+                    'length' => '7373',
+                ]],
+            ],
+            'the-equalizer-3_20261108' => [
+                'metadata' => [
+                    'mediatype' => 'movies',
+                    'title' => 'The Equalizer 3',
+                    'description' => 'A collection containing three complete movies.',
+                ],
+                'files' => [
+                    ['name' => 'The equalizer.mp4', 'format' => 'MPEG4', 'size' => '920840705', 'height' => '720', 'length' => '7923'],
+                    ['name' => 'The Equalizer 2.mp4', 'format' => 'MPEG4', 'size' => '920840705', 'height' => '720', 'length' => '7272'],
+                    ['name' => 'The Equalizer 3.mp4', 'format' => 'MPEG4', 'size' => '920840705', 'height' => '720', 'length' => '6537'],
+                ],
+            ],
+            'the-equalizer-3-2023_202601' => [
+                'metadata' => [
+                    'mediatype' => 'movies',
+                    'title' => 'The Equalizer 3',
+                    'description' => 'Robert McCall returns to Italy and protects a local community.',
+                ],
+                'files' => [[
+                    'name' => 'The_Equalizer_3_(2023)_(Fzmovie.co.za).mkv',
+                    'format' => 'Matroska',
+                    'size' => '1200000000',
+                    'height' => '720',
+                    'length' => '6537',
+                ]],
+            ],
+            'opening-logos-the-equalizer-dvs' => [
+                'metadata' => [
+                    'mediatype' => 'movies',
+                    'title' => 'The Equalizer',
+                    'description' => 'Opening logos for The Equalizer DVS.',
+                ],
+                'files' => [[
+                    'name' => 'Opening Logos The Equalizer DVS.mp4',
+                    'format' => 'MPEG4',
+                    'size' => '50000000',
+                    'length' => '64',
+                ]],
+            ],
+        ];
+        Http::fake([
+            'archive.org/advancedsearch.php*' => Http::response(['response' => ['docs' => $documents]]),
+            'archive.org/metadata/*' => function (Request $request) use ($items) {
+                $identifier = basename((string) parse_url($request->url(), PHP_URL_PATH));
+
+                return Http::response($items[$identifier] ?? []);
+            },
+            'archive.org/download/*' => function (Request $request) {
+                $contentType = str_ends_with((string) parse_url($request->url(), PHP_URL_PATH), '.mkv')
+                    ? 'video/x-matroska'
+                    : 'video/mp4';
+
+                return Http::response('', 200, ['Content-Type' => $contentType]);
+            },
+            'archive.org/services/img/*' => Http::response($this->validThumbnail(), 200, ['Content-Type' => 'image/png']),
+        ]);
+
+        $provider = app(InternetArchiveMovieProvider::class);
+        $results = collect($provider->search('The Equalizer'));
+        $firstItem = $results->filter(
+            fn (array $result): bool => str_contains($result['url'], '/download/the-equalizer_202310/'),
+        )->values();
+        $bundle = $results->filter(
+            fn (array $result): bool => str_contains($result['url'], '/download/the-equalizer-3_20261108/'),
+        )->values();
+        $separateEqualizer3Results = $results->filter(
+            fn (array $result): bool => str_contains($result['url'], '/download/the-equalizer-3-2023_202601/'),
+        )->values();
+        $separateEqualizer3 = $separateEqualizer3Results[0] ?? [];
+
+        $this->assertCount(5, $results);
+        $this->assertCount(1, $firstItem);
+        $this->assertSame('The Equalizer', $firstItem[0]['title']);
+        $this->assertSame('The Equalizer.mp4', $firstItem[0]['source_file']);
+        $this->assertSame('https://archive.org/services/img/the-equalizer_202310', $firstItem[0]['poster']);
+        $this->assertSame(
+            ['The Equalizer', 'The Equalizer 2', 'The Equalizer 3'],
+            $bundle->pluck('title')->all(),
+        );
+        $this->assertSame([null, null, null], $bundle->pluck('poster')->all());
+        $this->assertCount(1, $separateEqualizer3Results);
+        $this->assertSame('The Equalizer 3 (2023)', $separateEqualizer3['title']);
+        $this->assertSame('The_Equalizer_3_(2023)_(Fzmovie.co.za).mkv', $separateEqualizer3['source_file']);
+        $this->assertSame(
+            'https://archive.org/download/the-equalizer-3-2023_202601/The_Equalizer_3_%282023%29_%28Fzmovie.co.za%29.mkv',
+            $separateEqualizer3['url'],
+        );
+        $this->assertSame(
+            'https://archive.org/services/img/the-equalizer-3-2023_202601',
+            $separateEqualizer3['poster'],
+        );
+        $this->assertSame('mkv', $separateEqualizer3['file_extension']);
+        $this->assertSame('Matroska', $separateEqualizer3['file_format']);
+        $this->assertSame(1_200_000_000, $separateEqualizer3['file_size']);
+        $this->assertSame(6537.0, $separateEqualizer3['duration']);
+        $this->assertSame([], $results->filter(
+            fn (array $result): bool => str_contains($result['url'], '/download/the-equalizer_202407/')
+                || str_contains($result['url'], '/download/opening-logos-the-equalizer-dvs/'),
+        )->all());
+
+        $equalizerTwo = $bundle->firstWhere('title', 'The Equalizer 2');
+        $variants = $provider->resolve($equalizerTwo['url'])['variants'];
+        $this->assertCount(1, $variants);
+        $this->assertSame($equalizerTwo['url'], $variants[0]['url']);
+        $this->assertSame(7272.0, $variants[0]['duration']);
+        Http::assertNotSent(fn (Request $request): bool => str_contains(
+            $request->url(),
+            '/services/img/the-equalizer-3_20261108',
+        ));
+        Http::assertNotSent(fn (Request $request): bool => str_contains(
+            $request->url(),
+            '/download/the-equalizer_202407/',
+        ) || str_contains($request->url(), '/download/opening-logos-the-equalizer-dvs/'));
     }
 
     public function test_resolve_rejects_archive_items_that_bundle_multiple_movie_titles(): void
@@ -498,6 +656,16 @@ class InternetArchiveMovieProviderTest extends TestCase
                     'equalizer-trailer' => 'The Equalizer 2 Trailer',
                     'equalizer-music' => 'The Equalizer',
                 ];
+                $filenames = [
+                    'equalizer-one' => 'The Equalizer.mp4',
+                    'equalizer-one-copy' => 'The Equalizer.mp4',
+                    'equalizer-two' => 'The Equalizer 2.mp4',
+                    'equalizer-three' => 'The Equalizer 3.mp4',
+                    'equalizer-2000' => 'The Equalizer 2000.mp4',
+                    'equalizer-vfx' => 'The Equalizer VFX Breakdown.mp4',
+                    'equalizer-trailer' => 'The Equalizer 2 Trailer.mp4',
+                    'equalizer-music' => 'The Equalizer.mp4',
+                ];
                 $years = [
                     'equalizer-one' => '2014',
                     'equalizer-one-copy' => '2014',
@@ -516,7 +684,7 @@ class InternetArchiveMovieProviderTest extends TestCase
                         'year' => $years[$identifier] ?? null,
                     ],
                     'files' => [[
-                        'name' => $identifier.'.mp4',
+                        'name' => $filenames[$identifier],
                         'size' => '120000000',
                         'height' => '720',
                         'length' => '01:35:00',
@@ -535,12 +703,13 @@ class InternetArchiveMovieProviderTest extends TestCase
         $results = app(InternetArchiveMovieProvider::class)->search('The Equalizer');
 
         $this->assertSame(
-            ['The Equalizer (2014)', 'The Equalizer 2 (2018)', 'The Equalizer 3 (2023)'],
+            ['The Equalizer (2014)', 'The Equalizer (2014)', 'The Equalizer 2 (2018)', 'The Equalizer 3 (2023)'],
             array_column($results, 'title'),
         );
         $this->assertSame(
             [
                 'https://archive.org/services/img/equalizer-one',
+                'https://archive.org/services/img/equalizer-one-copy',
                 'https://archive.org/services/img/equalizer-two',
                 'https://archive.org/services/img/equalizer-three',
             ],

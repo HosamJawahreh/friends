@@ -688,6 +688,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .source-result-copy h3 { margin: 10px 0 7px; overflow-wrap: anywhere; color: #f2ece4; font-family: Georgia, serif; font-size: clamp(19px, 2.3vw, 25px); font-weight: 400; letter-spacing: -.025em; line-height: 1.18; }
 .source-result-copy p { margin: 0; color: #999188; font-size: 10px; line-height: 1.6; }
 .source-result-description { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+.source-result-file { display: block; margin-top: 6px; color: #8d857d; font-size: 8px; line-height: 1.5; overflow-wrap: anywhere; }
 .source-result-duplicate-note { display: inline-block; margin-top: 7px; color: #a9d8bd; font-size: 8px; }
 .source-result-actions { display: flex; align-items: center; justify-content: flex-end; }
 .source-result-actions form { margin: 0; }
