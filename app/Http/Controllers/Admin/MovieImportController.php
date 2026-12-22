@@ -35,6 +35,18 @@ class MovieImportController extends Controller
             ->filter(fn (Movie $movie): bool => $identity->matchesSearch($movie->title, $query))
             ->each(fn (Movie $movie) => $movie->setAttribute('search_display_title', $identity->displayTitle($movie->title, $movie->filename)));
 
+        $metadataNotice = null;
+        $catalogMovies = [];
+        if (config('movie_imports.catalog_enabled', true)) {
+            try {
+                $catalogMovies = $catalog->search($query);
+            } catch (Throwable $exception) {
+                $metadataNotice = 'Film details could not be checked right now.';
+                Log::warning('Movie metadata lookup failed.', ['title' => $query, 'error' => $exception->getMessage()]);
+            }
+        }
+        $sourceSearchQuery = count($catalogMovies) === 1 ? $catalogMovies[0]['title'] : $query;
+
         $providers = config('movie_imports.providers', []);
         $pausedProviders = [];
         $browserProviders = [];
@@ -55,7 +67,7 @@ class MovieImportController extends Controller
                 ? $browserProviders[0]
                 : implode(',', $browserProviders);
             try {
-                $browserResponse = $browser->run('search', $query, $browserProviderArgument);
+                $browserResponse = $browser->run('search', $sourceSearchQuery, $browserProviderArgument);
             } catch (Throwable $exception) {
                 $browserException = $exception;
             }
@@ -76,7 +88,7 @@ class MovieImportController extends Controller
 
             try {
                 if ($provider === 'Internet Archive') {
-                    $response = ['results' => $archive->search($query)];
+                    $response = ['results' => $archive->search($sourceSearchQuery)];
                 } else {
                     if ($browserException !== null) {
                         throw $browserException;
@@ -142,17 +154,6 @@ class MovieImportController extends Controller
                     $runtimeDiagnostic = $exception->runtimeDiagnostic;
                     $technicalError = $exception->getMessage();
                 }
-            }
-        }
-
-        $metadataNotice = null;
-        $catalogMovies = [];
-        if (config('movie_imports.catalog_enabled', true)) {
-            try {
-                $catalogMovies = $catalog->search($query);
-            } catch (Throwable $exception) {
-                $metadataNotice = 'Film details could not be checked right now.';
-                Log::warning('Movie metadata lookup failed.', ['title' => $query, 'error' => $exception->getMessage()]);
             }
         }
 

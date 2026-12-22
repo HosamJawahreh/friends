@@ -88,6 +88,40 @@ class MovieImportTest extends TestCase
         $this->assertSame(2, substr_count($response->getContent(), 'No verified download source'));
     }
 
+    public function test_search_uses_the_canonical_release_title_to_find_a_download_source(): void
+    {
+        config([
+            'movie_imports.catalog_enabled' => true,
+            'movie_imports.providers' => ['FaselHD', 'Internet Archive'],
+        ]);
+        $admin = User::factory()->create(['is_admin' => true]);
+        $browser = Mockery::mock(MovieSourceBrowser::class);
+        $browser->shouldReceive('run')->once()->with('search', 'Joker (2019)', 'FaselHD')
+            ->andReturn(['results' => [], 'providers' => [['name' => 'FaselHD', 'status' => 'TIMEOUT']]]);
+        $this->app->instance(MovieSourceBrowser::class, $browser);
+        $archive = Mockery::mock(InternetArchiveMovieProvider::class);
+        $archive->shouldReceive('search')->once()->with('Joker (2019)')
+            ->andThrow(new \RuntimeException('Connection timed out'));
+        $this->app->instance(InternetArchiveMovieProvider::class, $archive);
+        $catalog = Mockery::mock(WikipediaMovieCatalog::class);
+        $catalog->shouldReceive('search')->once()->with('Joker')->andReturn([[
+            'title' => 'Joker (2019)',
+            'year' => '2019',
+            'description' => 'A verified description for Joker.',
+            'poster' => 'https://upload.wikimedia.org/joker-2019.jpg',
+            'details_url' => 'https://en.wikipedia.org/wiki/Joker_(2019_film)',
+        ]]);
+        $this->app->instance(WikipediaMovieCatalog::class, $catalog);
+
+        $this->actingAs($admin)
+            ->get(route('admin.library.movies.source-search', ['title' => 'Joker']))
+            ->assertOk()
+            ->assertSee('Joker (2019)')
+            ->assertSee('A verified description for Joker.')
+            ->assertSee('No verified download source')
+            ->assertDontSee('Download to library');
+    }
+
     public function test_recent_timeout_is_paused_while_archive_search_continues(): void
     {
         config(['movie_imports.providers' => ['FaselHD', 'Internet Archive']]);
