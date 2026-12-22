@@ -237,7 +237,7 @@ class MovieImportTest extends TestCase
             ->assertSee('data-diagnostic-id=', false)
             ->assertSee('Diagnostic reference:');
         $this->assertMatchesRegularExpression('/data-diagnostic-id="[a-f0-9-]{36}"/', $response->getContent());
-        Log::shouldHaveReceived('warning')->once()->withArgs(
+        Log::shouldHaveReceived('warning')->withArgs(
             fn (string $message, array $context): bool => $message === 'Movie source search failed.'
                 && $context['title'] === 'The Equalizer'
                 && $context['error'] === $error
@@ -504,11 +504,9 @@ class MovieImportTest extends TestCase
 
         (new ImportMovie($import->getKey()))->handle($browser, $archive, app(MovieImportIdentity::class), app(MovieLibraryWriter::class), app(PosterArtworkGenerator::class));
 
-        $this->assertDatabaseHas('movie_imports', [
-            'id' => $import->getKey(),
-            'status' => 'failed',
-            'error' => 'Source movie duration could not be verified.',
-        ]);
+        $this->assertDatabaseHas('movie_imports', ['id' => $import->getKey(), 'status' => 'failed']);
+        $this->assertStringContainsString('Source movie duration could not be verified.', $import->fresh()->error);
+        $this->assertStringContainsString('Diagnostic reference:', $import->fresh()->error);
         Process::assertRan(fn ($process): bool => $process->command[0] === 'ffprobe'
             && in_array($directFileUrl, $process->command, true));
     }
@@ -517,7 +515,11 @@ class MovieImportTest extends TestCase
     {
         Storage::fake('local');
         Process::preventStrayProcesses();
-        Process::fake(fn () => Process::result(errorOutput: 'Source unavailable.', exitCode: 1));
+        Process::fake(fn () => Process::result(
+            errorOutput: 'Source unavailable at https://archive.org/download/private?token=example.',
+            exitCode: 1,
+        ));
+        Log::spy();
         $admin = User::factory()->create(['is_admin' => true]);
         $import = MovieImport::query()->create([
             'user_id' => $admin->getKey(),
@@ -541,6 +543,18 @@ class MovieImportTest extends TestCase
         (new ImportMovie($import->getKey()))->handle($browser, $archive, app(MovieImportIdentity::class), app(MovieLibraryWriter::class), app(PosterArtworkGenerator::class));
 
         $this->assertDatabaseHas('movie_imports', ['id' => $import->getKey(), 'status' => 'failed']);
+        $this->assertStringContainsString('Diagnostic reference:', $import->fresh()->error);
+        $this->assertStringContainsString('Source unavailable at [URL]', $import->fresh()->error);
+        $this->assertStringNotContainsString('token=', $import->fresh()->error);
+        Log::shouldHaveReceived('warning')->withArgs(
+            fn (string $message, array $context): bool => $message === 'Movie import source attempt failed.'
+                && $context['import_id'] === $import->getKey()
+                && $context['source_host'] === 'archive.org'
+                && $context['process_exit_code'] === 1
+                && $context['stderr'] === 'Source unavailable at [URL]'
+                && ! str_contains($context['stderr'], 'token=')
+                && preg_match('/^[a-f0-9-]{36}$/', $context['diagnostic_id']) === 1,
+        );
         Process::assertRan(function ($process): bool {
             $sizeLimitIndex = array_search('-fs', $process->command, true);
 

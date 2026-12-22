@@ -18,7 +18,7 @@ class InternetArchiveMovieProvider
 
     private const REJECT_DESCRIPTION = '/\b(soundtrack|sound track|music composer by|music composed by|original score by|movie score by)\b/i';
 
-    /** @return array<int, array{site: string, title: string, url: string, poster: string, description: string}> */
+    /** @return array<int, array{site: string, title: string, url: string, poster: ?string, description: string}> */
     public function search(string $title): array
     {
         $terms = preg_replace('/[^\p{L}\p{N}\s]+/u', ' ', $title);
@@ -34,15 +34,9 @@ class InternetArchiveMovieProvider
             return [];
         }
 
-        $titleTerms = array_values(array_filter(
-            preg_split('/\s+/u', $baseTitle, -1, PREG_SPLIT_NO_EMPTY),
-            fn (string $term): bool => ! in_array(mb_strtolower($term), self::STOP_WORDS, true),
-        ));
-        if ($titleTerms === []) {
-            $titleTerms = preg_split('/\s+/u', $baseTitle, -1, PREG_SPLIT_NO_EMPTY);
-        }
+        $escapedTitle = addcslashes($baseTitle, '\\"');
         $response = Http::connectTimeout(5)->timeout(15)->get('https://archive.org/advancedsearch.php', [
-            'q' => 'mediatype:movies AND title:('.implode(' OR ', array_map(fn (string $term): string => '"'.$term.'"', $titleTerms)).')',
+            'q' => 'mediatype:movies AND title:"'.$escapedTitle.'"',
             'fl' => ['identifier', 'title', 'year', 'date', 'mediatype'],
             'rows' => 100,
             'output' => 'json',
@@ -64,7 +58,7 @@ class InternetArchiveMovieProvider
             return $titleScore + $yearScore;
         })->take(20);
 
-        $results = [];
+        $resultsByTitle = [];
         foreach ($candidates as $item) {
             $id = $item['identifier'] ?? null;
             $indexedTitle = $item['title'] ?? null;
@@ -80,11 +74,22 @@ class InternetArchiveMovieProvider
             if (! is_string($movieTitle)) {
                 continue;
             }
+            if ($this->hasSequelSuffix($indexedTitle, $normalizedSearch)
+                && ! $this->hasSequelSuffix($movieTitle, $normalizedSearch)) {
+                $movieTitle = $indexedTitle;
+            }
+            $metadataYear = $movieMetadata['year'] ?? null;
+            if (is_scalar($metadataYear)
+                && preg_match('/\b(19|20)\d{2}\b/', (string) $metadataYear, $yearMatch)
+                && ! preg_match('/\b(19|20)\d{2}\b/', $movieTitle)) {
+                $movieTitle .= ' ('.$yearMatch[0].')';
+            }
             $description = $movieMetadata['description'] ?? null;
             $descriptionText = is_array($description)
                 ? implode(' ', array_filter($description, 'is_string'))
                 : (is_string($description) ? $description : '');
-            $files = $this->playableFiles($metadata['files'] ?? []);
+            $metadataFiles = $metadata['files'] ?? [];
+            $files = $this->playableFiles($metadataFiles);
             if (($movieMetadata['mediatype'] ?? null) !== 'movies'
                 || $this->titleMatchScore($movieTitle, $normalizedSearch) < 65
                 || preg_match(self::REJECT, $movieTitle)
@@ -93,15 +98,34 @@ class InternetArchiveMovieProvider
                 || ! $this->isReachable($id, $files[0]['name'])) {
                 continue;
             }
-            $results[] = [
+            $titleKey = implode(' ', $this->titleTokens($movieTitle));
+            $poster = $this->posterUrl($id, $metadataFiles);
+            $result = [
                 'site' => 'Internet Archive', 'title' => $movieTitle,
                 'url' => 'https://archive.org/details/'.$id,
-                'poster' => 'https://archive.org/services/img/'.$id,
+                'poster' => $poster,
                 'description' => $this->shortDescription($description),
             ];
+            if (isset($resultsByTitle[$titleKey])) {
+                $existing = $resultsByTitle[$titleKey];
+                $existingTitleLength = mb_strlen($existing['title']);
+                $movieTitleLength = mb_strlen($movieTitle);
+                if ($existingTitleLength > $movieTitleLength
+                    || ($existingTitleLength === $movieTitleLength && $existing['poster'] !== null)) {
+                    if ($existing['poster'] === null && $poster !== null) {
+                        $resultsByTitle[$titleKey]['poster'] = $poster;
+                    }
+
+                    continue;
+                }
+                if ($existing['poster'] !== null && $poster === null) {
+                    $result['poster'] = $existing['poster'];
+                }
+            }
+            $resultsByTitle[$titleKey] = $result;
         }
 
-        return $results;
+        return array_values($resultsByTitle);
     }
 
     /** @return array{site: string, variants: array<int, array{quality: int, url: string, duration: float}>} */
@@ -135,8 +159,11 @@ class InternetArchiveMovieProvider
     private function metadata(string $id): array
     {
         $response = Http::connectTimeout(3)->timeout(7)->get('https://archive.org/metadata/'.$id);
-        if (! $response->successful() || ! is_array($response->json())) {
-            throw new RuntimeException('Internet Archive metadata is unavailable.');
+        if (! $response->successful()) {
+            throw new RuntimeException('Internet Archive metadata request returned HTTP '.$response->status().'.');
+        }
+        if (! is_array($response->json())) {
+            throw new RuntimeException('Internet Archive metadata response was invalid.');
         }
 
         return $response->json();
@@ -206,32 +233,76 @@ class InternetArchiveMovieProvider
 
     private function titleMatchScore(string $title, string $search): int
     {
-        $normalized = $this->normalize($title);
-        if ($normalized === '' || $search === '') {
+        $titleTokens = $this->titleTokens($title);
+        $searchTokens = $this->titleTokens($search);
+        if ($titleTokens === [] || $searchTokens === []) {
             return 0;
         }
-        if ($normalized === $search) {
+        if ($titleTokens === $searchTokens) {
             return 100;
         }
-        if (preg_match('/^'.preg_quote($search, '/').' (?:[2-9]|ii|iii|iv|v)(?: |$)/u', $normalized)) {
+        if ($this->hasSequelSuffix($title, $search)) {
             return 90;
         }
 
-        $searchTokens = array_values(array_filter(
-            explode(' ', $search),
-            fn (string $token): bool => ! in_array($token, ['the', 'a', 'an', 'of', 'and'], true),
-        ));
-        $titleTokens = explode(' ', $normalized);
-        if ($searchTokens !== []) {
-            $coverage = count(array_intersect($searchTokens, $titleTokens)) / count($searchTokens);
-            if ($coverage >= 0.75) {
-                return (int) round(70 + ($coverage * 20));
-            }
+        return 0;
+    }
+
+    private function posterUrl(string $id, mixed $files): ?string
+    {
+        if (! is_array($files)) {
+            return null;
         }
 
-        similar_text($search, $normalized, $similarity);
+        foreach ($files as $file) {
+            if (! is_array($file) || ! is_string($file['name'] ?? null)) {
+                continue;
+            }
 
-        return $similarity >= 72 ? (int) round($similarity * 0.75) : 0;
+            $name = $file['name'];
+            $size = filter_var($file['size'] ?? null, FILTER_VALIDATE_INT);
+            if (! preg_match('/\.(?:jpe?g|png|webp)$/i', $name)
+                || ! preg_match('/(?:^|[._\s-])(?:poster|cover)(?:[._\s-]|$)/i', basename($name))
+                || ! is_int($size) || $size < 1 || $size > 8_000_000) {
+                continue;
+            }
+
+            $width = (int) ($file['width'] ?? 0);
+            $height = (int) ($file['height'] ?? 0);
+            if ($width > 0 && $height > 0 && $height < $width) {
+                continue;
+            }
+
+            $encodedName = implode('/', array_map('rawurlencode', explode('/', $name)));
+
+            return 'https://archive.org/download/'.$id.'/'.$encodedName;
+        }
+
+        return null;
+    }
+
+    /** @return array<int, string> */
+    private function titleTokens(string $title): array
+    {
+        return array_values(array_filter(
+            explode(' ', $this->normalize($title)),
+            fn (string $token): bool => ! in_array($token, self::STOP_WORDS, true),
+        ));
+    }
+
+    private function hasSequelSuffix(string $title, string $search): bool
+    {
+        $titleTokens = $this->titleTokens($title);
+        $searchTokens = $this->titleTokens($search);
+        if (count($titleTokens) !== count($searchTokens) + 1
+            || array_slice($titleTokens, 0, count($searchTokens)) !== $searchTokens) {
+            return false;
+        }
+
+        $suffix = $titleTokens[count($searchTokens)];
+
+        return (ctype_digit($suffix) && (int) $suffix > 0)
+            || in_array($suffix, ['ii', 'iii', 'iv', 'v'], true);
     }
 
     /** @param array<string, mixed> $item */

@@ -14,8 +14,10 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use RuntimeException;
 use Throwable;
 
@@ -33,6 +35,7 @@ class ImportMovie implements ShouldQueue
 
     public function handle(MovieSourceBrowser $browser, InternetArchiveMovieProvider $archive, MovieImportIdentity $identity, MovieLibraryWriter $writer, PosterArtworkGenerator $posters): void
     {
+        $diagnosticId = (string) Str::uuid();
         $claimableStatuses = $this->directDownload ? ['starting'] : ['queued'];
         $claimed = MovieImport::query()->whereKey($this->importId)->whereIn('status', $claimableStatuses)->update([
             'status' => 'running', 'phase' => 'Finding source', 'progress_percent' => 0,
@@ -46,35 +49,66 @@ class ImportMovie implements ShouldQueue
         $directory = 'movies/.imports/'.$import->getKey();
         $posterPath = null;
         $disk = Storage::disk('local');
-        $disk->makeDirectory($directory);
 
         try {
+            Log::info('Movie import started.', [
+                'diagnostic_id' => $diagnosticId,
+                'import_id' => $this->importId,
+                'source' => $import->source,
+                'source_host' => parse_url($import->source_url, PHP_URL_HOST),
+            ]);
+            $disk->makeDirectory($directory);
             $this->ensureImportIsRunning();
 
             if ($identity->existsInMovies($import->title)) {
                 throw new RuntimeException('This movie is already in the library.');
             }
 
-            $variants = $import->source === 'Internet Archive'
-                ? ($archive->resolve($import->source_url)['variants'] ?? [])
-                : $this->resolveBrowserVariants($browser, $import->source_url);
+            $resolutionError = null;
+            if ($import->source === 'Internet Archive') {
+                $variants = $archive->resolve($import->source_url)['variants'] ?? [];
+            } else {
+                try {
+                    $variants = $this->resolveBrowserVariants($browser, $import->source_url);
+                } catch (Throwable $exception) {
+                    $resolutionError = $this->sanitizeDiagnosticText($exception->getMessage());
+                    $variants = [];
+                    Log::warning('Movie import source resolution failed.', [
+                        'diagnostic_id' => $diagnosticId,
+                        'import_id' => $this->importId,
+                        'source' => $import->source,
+                        'source_host' => parse_url($import->source_url, PHP_URL_HOST),
+                        'exception' => $exception::class,
+                        'error' => $resolutionError,
+                    ]);
+                }
+            }
             $this->ensureImportIsRunning();
 
             $temporary = $directory.'/movie.mp4';
-            $lastError = $this->download($import, $variants, $import->source_url, $temporary, $disk);
+            $lastError = $resolutionError
+                ?? $this->download($import, $variants, $import->source_url, $temporary, $disk, $diagnosticId);
 
             if ($lastError !== null && $import->source === 'FaselHD') {
                 try {
                     $fallback = $browser->run('search', $import->title, 'EgyDead')['results'][0] ?? null;
                     if ($fallback !== null) {
                         $fallbackVariants = $browser->run('resolve', $fallback['url'])['variants'] ?? [];
-                        $lastError = $this->download($import, $fallbackVariants, $fallback['url'], $temporary, $disk);
+                        $lastError = $this->download($import, $fallbackVariants, $fallback['url'], $temporary, $disk, $diagnosticId);
                         if ($lastError === null) {
                             $import->update(['source' => 'EgyDead', 'source_url' => $fallback['url'], 'poster_url' => $fallback['poster'] ?? $import->poster_url]);
                         }
                     }
                 } catch (Throwable $exception) {
-                    $lastError = $exception->getMessage();
+                    $lastError = $this->sanitizeDiagnosticText($exception->getMessage());
+                    Log::warning('Movie import fallback source resolution failed.', [
+                        'diagnostic_id' => $diagnosticId,
+                        'import_id' => $this->importId,
+                        'source' => 'EgyDead',
+                        'source_host' => parse_url($fallback['url'] ?? '', PHP_URL_HOST),
+                        'exception' => $exception::class,
+                        'error' => $lastError,
+                    ]);
                 }
                 $this->ensureImportIsRunning();
             }
@@ -117,6 +151,13 @@ class ImportMovie implements ShouldQueue
             try {
                 $movie = $writer->store($destination, $name, $disk->size($destination), $import->title, '', $posterPath)['movie'];
                 $import->update(['status' => 'complete', 'phase' => 'Complete', 'progress_percent' => 100, 'movie_id' => $movie->getKey()]);
+                Log::info('Movie import completed.', [
+                    'diagnostic_id' => $diagnosticId,
+                    'import_id' => $this->importId,
+                    'source' => $import->source,
+                    'source_host' => parse_url($import->source_url, PHP_URL_HOST),
+                    'downloaded_bytes' => $disk->size($destination),
+                ]);
             } catch (Throwable $exception) {
                 $disk->delete([$destination, $posterPath]);
                 throw $exception;
@@ -124,10 +165,20 @@ class ImportMovie implements ShouldQueue
         } catch (MovieImportCancelledException) {
             return;
         } catch (Throwable $exception) {
+            $safeError = $this->sanitizeDiagnosticText($exception->getMessage());
+            Log::warning('Movie import failed.', [
+                'diagnostic_id' => $diagnosticId,
+                'import_id' => $this->importId,
+                'source' => $import->source,
+                'source_host' => parse_url($import->source_url, PHP_URL_HOST),
+                'phase' => $import->phase,
+                'exception' => $exception::class,
+                'error' => $safeError,
+            ]);
             MovieImport::query()->whereKey($this->importId)->whereIn('status', ['running', 'publishing'])->update([
                 'status' => 'failed',
                 'phase' => 'Failed',
-                'error' => mb_substr($exception->getMessage(), 0, 1000),
+                'error' => mb_substr($safeError, 0, 800).' (Diagnostic reference: '.$diagnosticId.')',
             ]);
         } finally {
             if ($posterPath !== null && ! MovieImport::query()->whereKey($this->importId)->where('status', 'complete')->exists()) {
@@ -138,20 +189,42 @@ class ImportMovie implements ShouldQueue
     }
 
     /** @param array<int, array<string, mixed>> $variants */
-    private function download(MovieImport $import, array $variants, string $referer, string $temporary, FilesystemAdapter $disk): ?string
+    private function download(MovieImport $import, array $variants, string $referer, string $temporary, FilesystemAdapter $disk, string $diagnosticId): ?string
     {
         $lastError = 'No source produced a complete movie within the 2 GB limit.';
+        if ($variants === []) {
+            Log::warning('Movie import source returned no playable video variants.', [
+                'diagnostic_id' => $diagnosticId,
+                'import_id' => $this->importId,
+                'source' => $import->source,
+                'source_host' => parse_url($referer, PHP_URL_HOST),
+            ]);
 
-        foreach ($variants as $variant) {
+            return 'No playable video files were found for this source.';
+        }
+
+        foreach ($variants as $variantIndex => $variant) {
             $this->ensureImportIsRunning();
             $disk->delete($temporary);
             $import->update(['phase' => 'Checking stream', 'progress_percent' => 0, 'downloaded_bytes' => 0]);
             $url = $variant['url'] ?? '';
             if (! is_string($url) || ! str_starts_with($url, 'https://')) {
+                Log::warning('Movie import skipped an invalid source variant.', [
+                    'diagnostic_id' => $diagnosticId,
+                    'import_id' => $this->importId,
+                    'source' => $import->source,
+                    'source_host' => is_string($url) ? parse_url($url, PHP_URL_HOST) : null,
+                    'variant' => $variantIndex + 1,
+                    'reason' => 'The stream URL must use HTTPS.',
+                ]);
+
                 continue;
             }
 
             $sourceDuration = (float) ($variant['duration'] ?? 0);
+            $sourceProbeExitCode = null;
+            $sourceProbeOutput = '';
+            $sourceProbeError = '';
             if ($sourceDuration <= 0) {
                 $sourceProbe = Process::timeout(30)->run([
                     'ffprobe', '-v', 'error', '-headers', "Referer: {$referer}\r\n",
@@ -159,9 +232,23 @@ class ImportMovie implements ShouldQueue
                 ]);
                 $this->ensureImportIsRunning();
                 $sourceDuration = $sourceProbe->successful() ? (float) trim($sourceProbe->output()) : 0;
+                $sourceProbeExitCode = $sourceProbe->exitCode();
+                $sourceProbeOutput = trim($sourceProbe->output());
+                $sourceProbeError = trim($sourceProbe->errorOutput());
             }
 
             if ($sourceDuration < 1200) {
+                Log::warning('Movie import source duration could not be verified.', [
+                    'diagnostic_id' => $diagnosticId,
+                    'import_id' => $this->importId,
+                    'source' => $import->source,
+                    'source_host' => parse_url($url, PHP_URL_HOST),
+                    'variant' => $variantIndex + 1,
+                    'duration_seconds' => $sourceDuration,
+                    'probe_exit_code' => $sourceProbeExitCode,
+                    'probe_output' => $this->sanitizeDiagnosticText($sourceProbeOutput),
+                    'probe_error' => $this->sanitizeDiagnosticText($sourceProbeError),
+                ]);
                 $lastError = 'Source movie duration could not be verified.';
 
                 continue;
@@ -229,13 +316,32 @@ class ImportMovie implements ShouldQueue
             $bytes = $disk->exists($temporary) ? $disk->size($temporary) : 0;
 
             if ($bytes > self::MAX_BYTES) {
+                Log::warning('Movie import source exceeded the file size limit.', [
+                    'diagnostic_id' => $diagnosticId,
+                    'import_id' => $this->importId,
+                    'source' => $import->source,
+                    'source_host' => parse_url($url, PHP_URL_HOST),
+                    'variant' => $variantIndex + 1,
+                    'downloaded_bytes' => $bytes,
+                ]);
                 $lastError = 'The source version exceeded the 2 GB file limit.';
 
                 continue;
             }
 
             if ($result->failed() || $bytes < 10_000_000) {
-                $lastError = trim($result->errorOutput()) ?: 'The source stream was unavailable or returned too little data.';
+                $errorOutput = $this->sanitizeDiagnosticText(trim($result->errorOutput()));
+                Log::warning('Movie import source attempt failed.', [
+                    'diagnostic_id' => $diagnosticId,
+                    'import_id' => $this->importId,
+                    'source' => $import->source,
+                    'source_host' => parse_url($url, PHP_URL_HOST),
+                    'variant' => $variantIndex + 1,
+                    'process_exit_code' => $result->exitCode(),
+                    'downloaded_bytes' => $bytes,
+                    'stderr' => $errorOutput,
+                ]);
+                $lastError = $errorOutput ?: 'The source stream was unavailable or returned too little data.';
 
                 continue;
             }
@@ -249,10 +355,31 @@ class ImportMovie implements ShouldQueue
             $this->ensureImportIsRunning();
             $duration = (float) trim($probe->output());
             if ($probe->failed() || $duration < $sourceDuration * 0.98) {
+                Log::warning('Movie import download failed duration verification.', [
+                    'diagnostic_id' => $diagnosticId,
+                    'import_id' => $this->importId,
+                    'source' => $import->source,
+                    'source_host' => parse_url($url, PHP_URL_HOST),
+                    'variant' => $variantIndex + 1,
+                    'expected_duration_seconds' => $sourceDuration,
+                    'downloaded_duration_seconds' => $duration,
+                    'probe_exit_code' => $probe->exitCode(),
+                    'probe_error' => $this->sanitizeDiagnosticText(trim($probe->errorOutput())),
+                ]);
                 $lastError = 'Downloaded file ended before the source movie finished.';
 
                 continue;
             }
+
+            Log::info('Movie import source verified.', [
+                'diagnostic_id' => $diagnosticId,
+                'import_id' => $this->importId,
+                'source' => $import->source,
+                'source_host' => parse_url($url, PHP_URL_HOST),
+                'variant' => $variantIndex + 1,
+                'downloaded_bytes' => $bytes,
+                'duration_seconds' => $duration,
+            ]);
 
             return null;
         }
@@ -270,15 +397,24 @@ class ImportMovie implements ShouldQueue
     /** @return array<int, array<string, mixed>> */
     private function resolveBrowserVariants(MovieSourceBrowser $browser, string $sourceUrl): array
     {
-        try {
-            return $browser->run('resolve', $sourceUrl)['variants'] ?? [];
-        } catch (Throwable) {
-            return [];
+        $response = $browser->run('resolve', $sourceUrl);
+        $variants = $response['variants'] ?? null;
+        if (! is_array($variants)) {
+            throw new RuntimeException('Movie source returned an invalid stream variant list.');
         }
+
+        return array_values(array_filter($variants, 'is_array'));
     }
 
     private function isImportRunning(): bool
     {
         return MovieImport::query()->whereKey($this->importId)->where('status', 'running')->exists();
+    }
+
+    private function sanitizeDiagnosticText(string $message): string
+    {
+        $message = preg_replace('~https?://[^\s<>"\']+~i', '[URL]', $message) ?? $message;
+
+        return mb_substr(trim($message), 0, 1000);
     }
 }
