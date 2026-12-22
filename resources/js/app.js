@@ -2430,6 +2430,9 @@ if (sourceImports) {
                 bar.style.width = `${item.progress_percent}%`;
                 bar.parentElement.setAttribute('aria-valuenow', String(item.progress_percent));
                 row.querySelector('[data-import-error]').textContent = item.error || '';
+                row.querySelector('[data-import-worker-warning]').textContent = item.worker_warning || '';
+                const startForm = row.querySelector('[data-import-start-form]');
+                if (startForm) startForm.hidden = item.status !== 'queued';
                 const link = row.querySelector('[data-import-movie-link]');
                 if (item.movie_url) { link.href = item.movie_url; link.hidden = false; }
             }

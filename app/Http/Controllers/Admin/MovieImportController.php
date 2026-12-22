@@ -141,6 +141,7 @@ class MovieImportController extends Controller
         ]);
 
         ImportMovie::dispatch($import->getKey())->onConnection('movie_imports')->onQueue('movie-imports');
+        ImportMovie::dispatch($import->getKey())->onConnection('background');
 
         return redirect()->route('admin.library.movies.create')->with('status', 'Movie import queued. Its status appears below.');
     }

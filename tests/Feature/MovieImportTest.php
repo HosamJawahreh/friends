@@ -321,7 +321,7 @@ class MovieImportTest extends TestCase
             ->assertRedirect(route('admin.library.movies.create'));
 
         $this->assertDatabaseHas('movie_imports', ['title' => 'Example Movie 2019', 'status' => 'queued']);
-        Queue::assertPushed(ImportMovie::class, 1);
+        Queue::assertPushed(ImportMovie::class, 2);
     }
 
     public function test_existing_movie_is_not_queued_again(): void

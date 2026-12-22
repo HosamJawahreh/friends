@@ -30,13 +30,15 @@ class ImportMovie implements ShouldQueue
 
     public function handle(MovieSourceBrowser $browser, MovieImportIdentity $identity, MovieLibraryWriter $writer, PosterArtworkGenerator $posters): void
     {
-        $import = MovieImport::query()->findOrFail($this->importId);
-
-        if ($import->status === 'complete') {
+        $claimed = MovieImport::query()->whereKey($this->importId)->where('status', 'queued')->update([
+            'status' => 'running', 'phase' => 'Finding source', 'progress_percent' => 0,
+            'downloaded_bytes' => 0, 'error' => null,
+        ]);
+        if ($claimed === 0) {
             return;
         }
 
-        $import->update(['status' => 'running', 'phase' => 'Finding source', 'progress_percent' => 0, 'downloaded_bytes' => 0, 'error' => null]);
+        $import = MovieImport::query()->findOrFail($this->importId);
         $directory = 'movies/.imports/'.$import->getKey();
         $disk = Storage::disk('local');
         $disk->makeDirectory($directory);

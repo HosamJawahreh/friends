@@ -64,7 +64,14 @@
                                         <span class="upload-progress-track" role="progressbar" aria-label="Import progress for {{ $import->title }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ $import->progress_percent ?? 0 }}"><span style="width:{{ $import->progress_percent ?? 0 }}%" data-import-bar></span></span>
                                     </span>
                                     <small data-import-error>{{ $import->error }}</small>
+                                    <small data-import-worker-warning>@if ($import->status === 'queued' && $import->created_at->lt(now()->subMinutes(2))) Import worker has not started. Start it below or check the server scheduler. @endif</small>
                                 </span>
+                                @if ($import->status === 'queued')
+                                    <form method="POST" action="{{ route('admin.library.movies.imports.start', $import) }}" data-import-start-form>
+                                        @csrf
+                                        <button class="text-button" type="submit">Start import →</button>
+                                    </form>
+                                @endif
                                 <a class="text-button" data-import-movie-link href="{{ $import->movie_id ? route('admin.library.movies.show', $import->movie_id) : '#' }}" @if (! $import->movie_id) hidden @endif>View →</a>
                             </li>
                         @endforeach

@@ -35,6 +35,10 @@ return [
             'driver' => 'sync',
         ],
 
+        'background' => [
+            'driver' => 'background',
+        ],
+
         'database' => [
             'driver' => 'database',
             'connection' => env('DB_QUEUE_CONNECTION'),

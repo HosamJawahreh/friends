@@ -62,6 +62,7 @@ Route::middleware(['auth', EnsureUserDeviceSession::class])->group(function (): 
         Route::get('/movies/source-search', [MovieImportController::class, 'search'])->middleware('throttle:10,1')->name('movies.source-search');
         Route::post('/movies/import', [MovieImportController::class, 'store'])->middleware('throttle:10,1')->name('movies.import');
         Route::get('/movies/imports/status', [MovieImportStatusController::class, 'index'])->middleware('throttle:60,1')->name('movies.imports.status');
+        Route::post('/movies/imports/{import}/start', [MovieImportStatusController::class, 'start'])->middleware('throttle:5,1')->name('movies.imports.start');
         // Temporary LSAPI/Undici/Chromium diagnostic; remove after the live probe is complete.
         Route::get('/diagnostics/node-undici', fn (MovieSourceBrowser $browser) => response()
             ->json([

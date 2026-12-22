@@ -2,9 +2,11 @@
 
 namespace Tests\Feature\Admin;
 
+use App\Jobs\ImportMovie;
 use App\Models\MovieImport;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
 
 class MovieImportStatusTest extends TestCase
@@ -35,5 +37,26 @@ class MovieImportStatusTest extends TestCase
             ->assertJsonPath('imports.0.downloaded_bytes', 450000000)
             ->assertJsonPath('imports.0.phase', 'Downloading')
             ->assertDontSee('archive.org/details');
+    }
+
+    public function test_admin_can_start_a_waiting_import_without_changing_completed_jobs(): void
+    {
+        Queue::fake();
+        $admin = User::factory()->create(['is_admin' => true]);
+        $import = MovieImport::query()->create([
+            'user_id' => $admin->id, 'title' => 'Waiting Film', 'source' => 'Internet Archive',
+            'source_url' => 'https://archive.org/details/waiting-film', 'status' => 'queued',
+        ]);
+        $import->forceFill(['created_at' => now()->subMinutes(10)])->save();
+
+        $this->actingAs($admin)->getJson(route('admin.library.movies.imports.status'))
+            ->assertOk()->assertJsonPath('imports.0.worker_warning', 'Import worker has not started. Start it below or check the server scheduler.');
+
+        $this->actingAs($admin)->post(route('admin.library.movies.imports.start', $import))->assertRedirect();
+        Queue::assertPushed(ImportMovie::class, 1);
+
+        $import->update(['status' => 'complete']);
+        $this->actingAs($admin)->post(route('admin.library.movies.imports.start', $import))->assertRedirect();
+        Queue::assertPushed(ImportMovie::class, 1);
     }
 }
