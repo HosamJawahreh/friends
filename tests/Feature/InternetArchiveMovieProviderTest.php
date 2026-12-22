@@ -12,13 +12,17 @@ class InternetArchiveMovieProviderTest extends TestCase
     {
         Http::fake([
             'archive.org/advancedsearch.php*' => Http::response(['response' => ['docs' => [
-                ['identifier' => 'example-film', 'title' => 'Example Film 2'],
+                ['identifier' => 'example-film', 'title' => 'Example Film 2', 'mediatype' => 'movies', 'year' => '2019'],
                 ['identifier' => 'unrelated', 'title' => 'Another Film'],
             ]]]),
-            'archive.org/metadata/example-film' => Http::response(['files' => [
-                ['name' => 'Example Film 2.mp4', 'size' => '1200000000', 'height' => '720'],
-                ['name' => 'Example Film 2 huge.mp4', 'size' => '2100000000', 'height' => '1080'],
-            ]]),
+            'archive.org/metadata/example-film' => Http::response([
+                'metadata' => ['mediatype' => 'movies', 'title' => 'Example Film 2', 'year' => '2019'],
+                'files' => [
+                    ['name' => 'Example Film 2.mp4', 'size' => '1200000000', 'height' => '720', 'length' => '01:35:00'],
+                    ['name' => 'Example Film 2 huge.mp4', 'size' => '2100000000', 'height' => '1080', 'length' => '01:35:00'],
+                ],
+            ]),
+            'archive.org/download/example-film/*' => Http::response('', 200, ['Content-Type' => 'video/mp4']),
         ]);
 
         $provider = app(InternetArchiveMovieProvider::class);
@@ -36,5 +40,27 @@ class InternetArchiveMovieProviderTest extends TestCase
 
         $this->expectExceptionMessage('ACCESS_BLOCKED');
         app(InternetArchiveMovieProvider::class)->search('Example Film');
+    }
+
+    public function test_joker_2019_related_archive_items_are_not_offered_as_full_films(): void
+    {
+        Http::fake([
+            'archive.org/advancedsearch.php*' => Http::response(['response' => ['docs' => [
+                ['identifier' => 'joker-featurette', 'title' => 'Joker (2019) Featurette', 'mediatype' => 'movies', 'year' => '2019'],
+                ['identifier' => 'joker-footage', 'title' => 'Joker 2019 Entrance Test Footage', 'mediatype' => 'movies', 'year' => '2019'],
+                ['identifier' => 'joker-image', 'title' => 'Joker (2019)', 'mediatype' => 'image', 'year' => '2019'],
+                ['identifier' => 'joker-short', 'title' => 'Joker (2019)', 'mediatype' => 'movies', 'year' => '2019'],
+            ]]]),
+            'archive.org/metadata/joker-short' => Http::response([
+                'metadata' => ['mediatype' => 'movies', 'title' => 'Joker (2019)', 'year' => '2019'],
+                'files' => [
+                    ['name' => 'Joker 2019.mp4', 'size' => '150000000', 'length' => '00:04:20'],
+                    ['name' => 'Joker 2019.jpg', 'size' => '120000'],
+                ],
+            ]),
+        ]);
+
+        $this->assertSame([], app(InternetArchiveMovieProvider::class)->search('Joker 2019'));
+        Http::assertSentCount(2);
     }
 }

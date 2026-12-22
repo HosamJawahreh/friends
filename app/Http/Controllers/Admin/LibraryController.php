@@ -7,11 +7,10 @@ use App\Models\Episode;
 use App\Models\Movie;
 use App\Models\MovieImport;
 use App\Models\Series;
-use App\Support\MovieSourceBrowser;
+use App\Support\MovieImportReadiness;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
-use Symfony\Component\Process\ExecutableFinder;
 
 class LibraryController extends Controller
 {
@@ -24,7 +23,7 @@ class LibraryController extends Controller
         ]);
     }
 
-    public function createMovie(Request $request, MovieSourceBrowser $movieSourceBrowser, ExecutableFinder $finder): View
+    public function createMovie(Request $request, MovieImportReadiness $readiness): View
     {
         $filters = $request->validate([
             'q' => ['nullable', 'string', 'max:100'],
@@ -45,12 +44,7 @@ class LibraryController extends Controller
                 ->withQueryString(),
             'search' => $search,
             'imports' => MovieImport::query()->latest()->limit(10)->get(),
-            'importToolsReady' => $movieSourceBrowser->nodeExecutablePath() !== null
-                && $finder->find('ffmpeg') !== null
-                && $finder->find('ffprobe') !== null
-                && is_file(base_path('node_modules/playwright-core/package.json'))
-                && (config('movie_imports.cdp_url') || is_executable((string) config('movie_imports.chrome')) || $finder->find('google-chrome') || $finder->find('chromium') || $finder->find('chromium-browser')),
-            'importBrowserHeaded' => (bool) (config('movie_imports.cdp_url') || getenv('DISPLAY')),
+            'importReadiness' => $readiness->check(),
         ]);
     }
 

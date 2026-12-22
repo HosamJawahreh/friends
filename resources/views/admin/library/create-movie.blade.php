@@ -32,11 +32,12 @@
                     </ul>
                 </div>
                 <p class="movie-source-description">Search by title; adding the release year can help find the right version. Review the poster before starting an import.</p>
-                @unless ($importToolsReady)
-                    <p class="movie-source-readiness" role="alert">Import search needs Node.js, a local browser or remote Chromium CDP connection, FFmpeg and FFprobe.</p>
-                @endunless
-                @if ($importToolsReady && ! $importBrowserHeaded)
-                    <p class="movie-source-readiness" role="status">The local browser will run headlessly. You can configure a remote Chromium connection with MOVIE_SOURCE_CDP_URL.</p>
+                <p class="movie-source-readiness" role="status">Browser: {{ $importReadiness['browser_mode'] }}.</p>
+                @if ($importReadiness['missing'] !== [])
+                    <div class="movie-source-readiness" role="alert">
+                        <strong>Import requirements missing:</strong>
+                        <ul>@foreach ($importReadiness['missing'] as $requirement)<li>{{ $requirement }}</li>@endforeach</ul>
+                    </div>
                 @endif
                 <form method="GET" action="{{ route('admin.library.movies.source-search') }}" class="movie-source-form">
                     <label for="source-movie-title">Movie title</label>

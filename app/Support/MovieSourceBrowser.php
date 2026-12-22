@@ -15,6 +15,12 @@ class MovieSourceBrowser
 {
     public function __construct(private ExecutableFinder $executableFinder, private InternetArchiveMovieProvider $archive) {}
 
+    /** @return array<string, string> */
+    public function runtimeEnvironment(): array
+    {
+        return $this->processSettings()['environment'];
+    }
+
     public function nodeExecutablePath(): ?string
     {
         $node = (string) config('movie_imports.node');
