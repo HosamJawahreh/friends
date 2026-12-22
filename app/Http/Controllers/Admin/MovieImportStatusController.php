@@ -5,33 +5,75 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Jobs\ImportMovie;
 use App\Models\MovieImport;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\DB;
 
 class MovieImportStatusController extends Controller
 {
     public function index(): JsonResponse
     {
         return response()->json(['imports' => MovieImport::query()->latest()->limit(10)->get()
-            ->map(fn (MovieImport $import): array => [
-                'id' => $import->getKey(),
-                'status' => $import->status,
-                'phase' => $import->phase,
-                'progress_percent' => $import->progress_percent,
-                'downloaded_bytes' => $import->downloaded_bytes,
-                'error' => $import->error,
-                'movie_url' => $import->movie_id ? route('admin.library.movies.show', $import->movie_id) : null,
-                'worker_warning' => $import->status === 'queued' && $import->created_at->lt(now()->subMinutes(2))
-                    ? 'Import worker has not started. Start it below or check the server scheduler.' : null,
-            ])]);
+            ->map(function (MovieImport $import): array {
+                $staleStart = $import->status === 'starting' && $import->updated_at->lt(now()->subMinutes(2));
+
+                return [
+                    'id' => $import->getKey(),
+                    'status' => $import->status,
+                    'phase' => $import->phase,
+                    'progress_percent' => $import->progress_percent,
+                    'downloaded_bytes' => $import->downloaded_bytes,
+                    'error' => $import->error,
+                    'movie_url' => $import->movie_id ? route('admin.library.movies.show', $import->movie_id) : null,
+                    'can_start' => $import->status === 'queued' || $staleStart,
+                    'worker_warning' => ($import->status === 'queued' && $import->created_at->lt(now()->subMinutes(2))) || $staleStart
+                        ? 'Import worker has not started. Start it below or check the server scheduler.' : null,
+                ];
+            })]);
     }
 
     public function start(MovieImport $import): RedirectResponse
     {
-        if ($import->status === 'queued') {
-            ImportMovie::dispatch($import->getKey())->onConnection('background');
+        $started = MovieImport::query()
+            ->whereKey($import->getKey())
+            ->where(function (Builder $query): void {
+                $query->where('status', 'queued')
+                    ->orWhere(function (Builder $query): void {
+                        $query->where('status', 'starting')
+                            ->where('updated_at', '<=', now()->subMinutes(2));
+                    });
+            })
+            ->update(['status' => 'starting', 'phase' => 'Starting worker']);
+
+        if ($started === 0) {
+            return redirect()->route('admin.library.movies.create')
+                ->with('status', 'This import is already starting or can no longer be started.');
         }
 
+        ImportMovie::dispatch($import->getKey())->onConnection('background');
+
         return redirect()->route('admin.library.movies.create')->with('status', 'Import worker start requested.');
+    }
+
+    public function destroy(MovieImport $import): RedirectResponse
+    {
+        $cancelled = DB::transaction(function () use ($import): bool {
+            $currentImport = MovieImport::query()->lockForUpdate()->find($import->getKey());
+            if ($currentImport === null || ! in_array($currentImport->status, ['queued', 'starting', 'running'], true)) {
+                return false;
+            }
+
+            $currentImport->delete();
+
+            return true;
+        });
+
+        if (! $cancelled) {
+            return redirect()->route('admin.library.movies.create')
+                ->withErrors(['import' => 'Only queued or running imports can be cancelled.']);
+        }
+
+        return redirect()->route('admin.library.movies.create')->with('status', 'Import cancelled and removed.');
     }
 }

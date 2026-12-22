@@ -59,10 +59,11 @@ Route::middleware(['auth', EnsureUserDeviceSession::class])->group(function (): 
     Route::middleware('can:manage-users')->prefix('manage/library')->name('admin.library.')->group(function (): void {
         Route::get('/', [LibraryController::class, 'index'])->name('index');
         Route::get('/movies/create', [LibraryController::class, 'createMovie'])->name('movies.create');
-        Route::get('/movies/source-search', [MovieImportController::class, 'search'])->middleware('throttle:10,1')->name('movies.source-search');
+        Route::get('/movies/source-search', [MovieImportController::class, 'search'])->middleware('throttle:30,1')->name('movies.source-search');
         Route::post('/movies/import', [MovieImportController::class, 'store'])->middleware('throttle:10,1')->name('movies.import');
         Route::get('/movies/imports/status', [MovieImportStatusController::class, 'index'])->middleware('throttle:60,1')->name('movies.imports.status');
-        Route::post('/movies/imports/{import}/start', [MovieImportStatusController::class, 'start'])->middleware('throttle:5,1')->name('movies.imports.start');
+        Route::post('/movies/imports/{import}/start', [MovieImportStatusController::class, 'start'])->middleware('throttle:30,1')->name('movies.imports.start');
+        Route::delete('/movies/imports/{import}', [MovieImportStatusController::class, 'destroy'])->middleware('throttle:10,1')->name('movies.imports.destroy');
         // Temporary LSAPI/Undici/Chromium diagnostic; remove after the live probe is complete.
         Route::get('/diagnostics/node-undici', fn (MovieSourceBrowser $browser) => response()
             ->json([

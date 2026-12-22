@@ -2,11 +2,13 @@
 
 namespace App\Jobs;
 
+use App\Exceptions\MovieImportCancelledException;
 use App\Models\MovieImport;
 use App\Support\MovieImportIdentity;
 use App\Support\MovieLibraryWriter;
 use App\Support\MovieSourceBrowser;
 use App\Support\PosterArtworkGenerator;
+use Illuminate\Contracts\Process\InvokedProcess;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Foundation\Queue\Queueable;
@@ -30,7 +32,7 @@ class ImportMovie implements ShouldQueue
 
     public function handle(MovieSourceBrowser $browser, MovieImportIdentity $identity, MovieLibraryWriter $writer, PosterArtworkGenerator $posters): void
     {
-        $claimed = MovieImport::query()->whereKey($this->importId)->where('status', 'queued')->update([
+        $claimed = MovieImport::query()->whereKey($this->importId)->whereIn('status', ['queued', 'starting'])->update([
             'status' => 'running', 'phase' => 'Finding source', 'progress_percent' => 0,
             'downloaded_bytes' => 0, 'error' => null,
         ]);
@@ -40,10 +42,13 @@ class ImportMovie implements ShouldQueue
 
         $import = MovieImport::query()->findOrFail($this->importId);
         $directory = 'movies/.imports/'.$import->getKey();
+        $posterPath = null;
         $disk = Storage::disk('local');
         $disk->makeDirectory($directory);
 
         try {
+            $this->ensureImportIsRunning();
+
             if ($identity->existsInMovies($import->title)) {
                 throw new RuntimeException('This movie is already in the library.');
             }
@@ -53,6 +58,7 @@ class ImportMovie implements ShouldQueue
             } catch (Throwable) {
                 $variants = [];
             }
+            $this->ensureImportIsRunning();
 
             $temporary = $directory.'/movie.mp4';
             $lastError = $this->download($import, $variants, $import->source_url, $temporary, $disk);
@@ -70,6 +76,7 @@ class ImportMovie implements ShouldQueue
                 } catch (Throwable $exception) {
                     $lastError = $exception->getMessage();
                 }
+                $this->ensureImportIsRunning();
             }
 
             if ($lastError !== null) {
@@ -94,6 +101,15 @@ class ImportMovie implements ShouldQueue
                 }
             }
 
+            $publishing = MovieImport::query()->whereKey($this->importId)->where('status', 'running')->update([
+                'status' => 'publishing',
+                'phase' => 'Saving movie',
+                'progress_percent' => 97,
+            ]);
+            if ($publishing === 0) {
+                throw new MovieImportCancelledException;
+            }
+
             if (! $disk->move($temporary, $destination)) {
                 throw new RuntimeException('Unable to store the verified movie.');
             }
@@ -105,9 +121,18 @@ class ImportMovie implements ShouldQueue
                 $disk->delete([$destination, $posterPath]);
                 throw $exception;
             }
+        } catch (MovieImportCancelledException) {
+            return;
         } catch (Throwable $exception) {
-            $import->update(['status' => 'failed', 'phase' => 'Failed', 'error' => mb_substr($exception->getMessage(), 0, 1000)]);
+            MovieImport::query()->whereKey($this->importId)->whereIn('status', ['running', 'publishing'])->update([
+                'status' => 'failed',
+                'phase' => 'Failed',
+                'error' => mb_substr($exception->getMessage(), 0, 1000),
+            ]);
         } finally {
+            if ($posterPath !== null && ! MovieImport::query()->whereKey($this->importId)->where('status', 'complete')->exists()) {
+                $disk->delete($posterPath);
+            }
             $disk->deleteDirectory($directory);
         }
     }
@@ -118,6 +143,7 @@ class ImportMovie implements ShouldQueue
         $lastError = 'No source produced a complete movie under 2 GB.';
 
         foreach ($variants as $variant) {
+            $this->ensureImportIsRunning();
             $disk->delete($temporary);
             $import->update(['phase' => 'Checking stream', 'progress_percent' => 0, 'downloaded_bytes' => 0]);
             $url = $variant['url'] ?? '';
@@ -131,6 +157,7 @@ class ImportMovie implements ShouldQueue
                     'ffprobe', '-v', 'error', '-headers', "Referer: {$referer}\r\n",
                     '-show_entries', 'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1', $url,
                 ]);
+                $this->ensureImportIsRunning();
                 $sourceDuration = $sourceProbe->successful() ? (float) trim($sourceProbe->output()) : 0;
             }
 
@@ -154,7 +181,19 @@ class ImportMovie implements ShouldQueue
             $outTimeMicroseconds = 0;
             $downloadedBytes = 0;
             $lastSavedAt = 0.0;
-            $result = Process::timeout(6800)->run($ffmpegCommand, function (string $type, string $output) use ($import, $sourceDuration, &$buffer, &$outTimeMicroseconds, &$downloadedBytes, &$lastSavedAt): void {
+            $process = null;
+            $cancelled = false;
+            $terminationSignal = defined('SIGTERM') ? (int) constant('SIGTERM') : 15;
+            $process = Process::timeout(6800)->start($ffmpegCommand, function (string $type, string $output) use ($import, $sourceDuration, &$buffer, &$outTimeMicroseconds, &$downloadedBytes, &$lastSavedAt, &$process, &$cancelled, $terminationSignal): void {
+                if (! $this->isImportRunning()) {
+                    $cancelled = true;
+                    if ($process instanceof InvokedProcess && $process->running()) {
+                        $process->signal($terminationSignal);
+                    }
+
+                    return;
+                }
+
                 if ($type !== 'out') {
                     return;
                 }
@@ -177,6 +216,16 @@ class ImportMovie implements ShouldQueue
                     }
                 }
             });
+            if (! $this->isImportRunning()) {
+                $cancelled = true;
+                if ($process->running()) {
+                    $process->signal($terminationSignal);
+                }
+            }
+            $result = $process->wait();
+            if ($cancelled || ! $this->isImportRunning()) {
+                throw new MovieImportCancelledException;
+            }
             $bytes = $disk->exists($temporary) ? $disk->size($temporary) : 0;
 
             if ($result->failed() || $bytes < 10_000_000 || $bytes >= self::MAX_BYTES) {
@@ -191,6 +240,7 @@ class ImportMovie implements ShouldQueue
                 'ffprobe', '-v', 'error', '-show_entries', 'format=duration',
                 '-of', 'default=noprint_wrappers=1:nokey=1', $disk->path($temporary),
             ]);
+            $this->ensureImportIsRunning();
             $duration = (float) trim($probe->output());
             if ($probe->failed() || $duration < $sourceDuration * 0.98) {
                 $lastError = 'Downloaded file ended before the source movie finished.';
@@ -202,5 +252,17 @@ class ImportMovie implements ShouldQueue
         }
 
         return $lastError;
+    }
+
+    private function ensureImportIsRunning(): void
+    {
+        if (! $this->isImportRunning()) {
+            throw new MovieImportCancelledException;
+        }
+    }
+
+    private function isImportRunning(): bool
+    {
+        return MovieImport::query()->whereKey($this->importId)->where('status', 'running')->exists();
     }
 }

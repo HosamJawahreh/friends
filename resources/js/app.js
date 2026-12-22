@@ -2408,10 +2408,30 @@ if (
         submitChangedUserSearch();
     });
 }
+const movieSourceForm = document.querySelector('.movie-source-form');
+movieSourceForm?.addEventListener('submit', () => {
+    const submitButton = movieSourceForm.querySelector('button[type="submit"]');
+    const submitLabel = submitButton?.querySelector('span');
+    if (submitButton && submitLabel) {
+        submitButton.disabled = true;
+        submitLabel.textContent = 'Searching...';
+    }
+});
+
 const sourceImports = document.querySelector('[data-source-imports]');
 if (sourceImports) {
     const rows = [...sourceImports.querySelectorAll('[data-source-import-id]')];
     let timer;
+    for (const form of sourceImports.querySelectorAll('[data-import-start-form], [data-import-cancel-form]')) {
+        form.addEventListener('submit', (event) => {
+            if (event.defaultPrevented) return;
+            const button = form.querySelector('button[type="submit"]');
+            if (button) {
+                button.disabled = true;
+                button.textContent = form.hasAttribute('data-import-start-form') ? 'Starting...' : 'Canceling...';
+            }
+        });
+    }
     const refreshImports = async () => {
         try {
             const response = await fetch(sourceImports.dataset.statusUrl, { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
@@ -2425,21 +2445,23 @@ if (sourceImports) {
                 row.querySelector('[data-import-percent]').textContent = `${item.progress_percent}%`;
                 row.querySelector('[data-import-bytes]').textContent = item.downloaded_bytes > 0
                     ? `${(item.downloaded_bytes / 1048576).toFixed(1)} MB downloaded`
-                    : (item.status === 'queued' ? 'Waiting to start' : 'Preparing download');
+                    : (item.status === 'starting' ? 'Starting import...' : (item.status === 'queued' ? 'Waiting to start' : 'Preparing download'));
                 const bar = row.querySelector('[data-import-bar]');
                 bar.style.width = `${item.progress_percent}%`;
                 bar.parentElement.setAttribute('aria-valuenow', String(item.progress_percent));
                 row.querySelector('[data-import-error]').textContent = item.error || '';
                 row.querySelector('[data-import-worker-warning]').textContent = item.worker_warning || '';
                 const startForm = row.querySelector('[data-import-start-form]');
-                if (startForm) startForm.hidden = item.status !== 'queued';
+                if (startForm) startForm.hidden = !item.can_start;
+                const cancelForm = row.querySelector('[data-import-cancel-form]');
+                if (cancelForm) cancelForm.hidden = !['queued', 'starting', 'running'].includes(item.status);
                 const link = row.querySelector('[data-import-movie-link]');
                 if (item.movie_url) { link.href = item.movie_url; link.hidden = false; }
             }
-            if (!rows.some((row) => ['queued', 'running'].includes(row.dataset.importStatus))) clearInterval(timer);
+            if (!rows.some((row) => ['queued', 'starting', 'running', 'publishing'].includes(row.dataset.importStatus))) clearInterval(timer);
         } catch { /* A later poll can recover from a temporary connection failure. */ }
     };
-    if (rows.some((row) => ['queued', 'running'].includes(row.dataset.importStatus))) {
+    if (rows.some((row) => ['queued', 'starting', 'running', 'publishing'].includes(row.dataset.importStatus))) {
         timer = setInterval(refreshImports, 2500);
         refreshImports();
     }

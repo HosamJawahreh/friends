@@ -53,6 +53,21 @@ class MovieImportTest extends TestCase
         }
     }
 
+    public function test_movie_search_allows_more_than_ten_requests_per_minute(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        $browser = Mockery::mock(MovieSourceBrowser::class);
+        $browser->shouldReceive('run')->times(11)->with('search', 'The Matrix', 'FaselHD')
+            ->andReturn(['results' => [], 'errors' => []]);
+        $this->app->instance(MovieSourceBrowser::class, $browser);
+
+        for ($attempt = 0; $attempt < 11; $attempt++) {
+            $this->actingAs($admin)
+                ->get(route('admin.library.movies.source-search', ['title' => 'The Matrix']))
+                ->assertOk();
+        }
+    }
+
     public function test_search_reports_no_results_timeout_and_provider_error_separately(): void
     {
         config(['movie_imports.providers' => ['FaselHD', 'EgyDead', 'Internet Archive']]);
@@ -386,5 +401,47 @@ class MovieImportTest extends TestCase
             'phase' => 'Downloading',
             'progress_percent' => 42,
         ]);
+    }
+
+    public function test_starting_import_can_be_claimed_by_the_worker(): void
+    {
+        Storage::fake('local');
+        $admin = User::factory()->create(['is_admin' => true]);
+        $import = MovieImport::query()->create([
+            'user_id' => $admin->getKey(), 'title' => 'Starting Film 2019',
+            'source' => 'FaselHD', 'source_url' => 'https://web122118x.faselhdx.life/movies/starting-film-2019',
+            'status' => 'starting',
+        ]);
+        $browser = Mockery::mock(MovieSourceBrowser::class);
+        $browser->shouldReceive('run')->once()->with('resolve', $import->source_url)->andReturn(['variants' => []]);
+        $browser->shouldReceive('run')->once()->with('search', $import->title, 'EgyDead')->andReturn(['results' => []]);
+
+        (new ImportMovie($import->getKey()))->handle($browser, app(MovieImportIdentity::class), app(MovieLibraryWriter::class), app(PosterArtworkGenerator::class));
+
+        $this->assertDatabaseHas('movie_imports', ['id' => $import->getKey(), 'status' => 'failed']);
+    }
+
+    public function test_import_job_stops_before_continuing_when_cancelled_during_source_resolution(): void
+    {
+        Storage::fake('local');
+        $admin = User::factory()->create(['is_admin' => true]);
+        $import = MovieImport::query()->create([
+            'user_id' => $admin->getKey(), 'title' => 'Cancelled Film 2019',
+            'source' => 'FaselHD', 'source_url' => 'https://web122118x.faselhdx.life/movies/cancelled-film-2019',
+            'status' => 'queued',
+        ]);
+        $browser = Mockery::mock(MovieSourceBrowser::class);
+        $browser->shouldReceive('run')->once()->with('resolve', $import->source_url)
+            ->andReturnUsing(function () use ($import): array {
+                $import->delete();
+
+                return ['variants' => []];
+            });
+
+        (new ImportMovie($import->getKey()))->handle($browser, app(MovieImportIdentity::class), app(MovieLibraryWriter::class), app(PosterArtworkGenerator::class));
+
+        $this->assertDatabaseMissing('movie_imports', ['id' => $import->getKey()]);
+        $this->assertDatabaseCount('movies', 0);
+        Storage::disk('local')->assertEmpty();
     }
 }

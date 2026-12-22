@@ -703,9 +703,14 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .admin-count { display: grid; width: 22px; height: 22px; place-items: center; border: 1px solid var(--line); border-radius: 50%; color: #aaa39b; font-family: Inter, ui-sans-serif, sans-serif; font-size: 9px; }
 .library-managed-list { margin: 0; padding: 0; border-top: 1px solid var(--line); list-style: none; }
 .library-managed-row { display: grid; grid-template-columns: 72px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
-.library-managed-row[data-source-import-id] { grid-template-columns: minmax(0, 1fr) auto auto; }
+.library-managed-row[data-source-import-id] { grid-template-columns: minmax(0, 1fr) auto; }
 .library-managed-row[data-source-import-id] .upload-overall { width: min(100%, 420px); }
 .library-managed-row[data-source-import-id] [data-import-worker-warning], .library-managed-row[data-source-import-id] [data-import-error] { white-space: normal; }
+.movie-import-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; }
+.movie-import-actions form { margin: 0; }
+.movie-import-actions .text-button { min-height: 28px; }
+.movie-import-cancel { color: #d78a7e; }
+.movie-import-cancel:hover { color: #ffaaa0; }
 .library-managed-art { position: relative; display: block; aspect-ratio: 16 / 9; overflow: hidden; border: 1px solid rgba(255,255,255,.08); background: #141313; }
 .library-managed-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .library-managed-copy { display: flex; min-width: 0; flex-direction: column; gap: 5px; }
@@ -925,6 +930,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
     .library-studio-heading { margin: 8px 0 22px; }
     .library-studio-heading h1 { font-size: 39px; }
     .library-managed-row { grid-template-columns: 60px minmax(0, 1fr) auto; gap: 9px; }
+    .library-managed-row[data-source-import-id] { grid-template-columns: minmax(0, 1fr) auto; }
+    .movie-import-actions { align-items: flex-end; }
     .upload-file-status { grid-column: 1; grid-row: 2; }
     .upload-file-progress { grid-column: 2; grid-row: 2; }
     .uploaded-episodes-heading { align-items: flex-start; flex-direction: column; gap: 4px; }
