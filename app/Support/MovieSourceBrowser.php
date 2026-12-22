@@ -34,8 +34,11 @@ class MovieSourceBrowser
             : $this->executableFinder->find($node);
     }
 
-    /** @return array<string, mixed> */
-    public function run(string $action, string $value, ?string $site = null): array
+    /**
+     * @param  list<string>|null  $verificationTitles
+     * @return array<string, mixed>
+     */
+    public function run(string $action, string $value, ?string $site = null, ?array $verificationTitles = null): array
     {
         if ($action === 'resolve' && parse_url($value, PHP_URL_HOST) === 'archive.org') {
             return $this->archive->resolve($value);
@@ -59,6 +62,10 @@ class MovieSourceBrowser
 
         if ($site !== null) {
             $command[] = $site;
+        }
+
+        if ($verificationTitles !== null) {
+            $command[] = json_encode($verificationTitles, JSON_THROW_ON_ERROR);
         }
 
         $sensitiveValues = array_merge(

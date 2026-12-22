@@ -53,7 +53,11 @@ class MovieImportTest extends TestCase
             'file_size_bytes' => 1_000_000_000, 'is_available' => true,
         ]);
         $browser = Mockery::mock(MovieSourceBrowser::class);
-        $browser->shouldReceive('run')->once()->with('search', 'The Equalizer', 'FaselHD,EgyDead')
+        $browser->shouldReceive('run')->once()->with('search', 'The Equalizer', 'FaselHD,EgyDead', [
+            'The Equalizer (2014)',
+            'The Equalizer 2 (2018)',
+            'The Equalizer 3 (2023)',
+        ])
             ->andReturn(['results' => [], 'providers' => [
                 ['name' => 'FaselHD', 'status' => 'TIMEOUT'],
                 ['name' => 'EgyDead', 'status' => 'TIMEOUT'],
@@ -96,7 +100,7 @@ class MovieImportTest extends TestCase
         ]);
         $admin = User::factory()->create(['is_admin' => true]);
         $browser = Mockery::mock(MovieSourceBrowser::class);
-        $browser->shouldReceive('run')->once()->with('search', 'Joker (2019)', 'FaselHD')
+        $browser->shouldReceive('run')->once()->with('search', 'Joker', 'FaselHD', ['Joker (2019)'])
             ->andReturn(['results' => [], 'providers' => [['name' => 'FaselHD', 'status' => 'TIMEOUT']]]);
         $this->app->instance(MovieSourceBrowser::class, $browser);
         $archive = Mockery::mock(InternetArchiveMovieProvider::class);

@@ -41,6 +41,31 @@ class MovieSourceBrowserTest extends TestCase
         ]);
     }
 
+    public function test_search_passes_listing_query_and_catalog_identities_separately(): void
+    {
+        $nodePath = '/opt/alt/alt-nodejs22/root/usr/bin/node';
+        config([
+            'movie_imports.node' => $nodePath,
+            'movie_imports.cdp_url' => 'http://127.0.0.1:9222',
+        ]);
+        Process::preventStrayProcesses();
+        Process::fake([
+            '*' => Process::result(output: '{"results":[]}'),
+        ]);
+
+        app(MovieSourceBrowser::class)->run('search', 'Joker', 'FaselHD', ['Joker (2019)']);
+
+        Process::assertRan([
+            $nodePath,
+            '--disable-wasm-trap-handler',
+            base_path('scripts/movie-source.mjs'),
+            'search',
+            'Joker',
+            'FaselHD',
+            '["Joker (2019)"]',
+        ]);
+    }
+
     public function test_configured_headless_shell_and_library_path_reach_node_without_changing_arguments(): void
     {
         $nodePath = '/opt/alt/alt-nodejs22/root/usr/bin/node';

@@ -47,6 +47,10 @@ class MovieImportController extends Controller
             }
         }
         $sourceSearchQuery = count($catalogMovies) === 1 ? $catalogMovies[0]['title'] : $query;
+        $verificationTitles = array_values(array_map(
+            static fn (array $movie): string => $movie['title'],
+            $catalogMovies,
+        ));
 
         $providers = config('movie_imports.providers', []);
         $pausedProviders = [];
@@ -72,7 +76,9 @@ class MovieImportController extends Controller
                 ? $browserProviders[0]
                 : implode(',', $browserProviders);
             try {
-                $browserResponse = $browser->run('search', $sourceSearchQuery, $browserProviderArgument);
+                $browserResponse = $verificationTitles === []
+                    ? $browser->run('search', $query, $browserProviderArgument)
+                    : $browser->run('search', $query, $browserProviderArgument, $verificationTitles);
             } catch (Throwable $exception) {
                 $browserException = $exception;
             }

@@ -21,9 +21,29 @@ function titleKey(value) {
   return title.replace(/^\s*(?:the|a|an)\s+/u, '').trim();
 }
 
+function titleYear(value) {
+  const title = cleanTitle(value).trim();
+  const parenthesizedYear = title.match(/\(((?:19|20)\d{2})\)$/u)?.[1];
+  if (parenthesizedYear) {
+    return parenthesizedYear;
+  }
+
+  const withoutClosingParenthesis = title.replace(/\)$/u, '').trim();
+  const trailingYear = withoutClosingParenthesis.match(/(?:^|\s)((?:19|20)\d{2})$/u)?.[1];
+  if (!trailingYear || trailingYear === withoutClosingParenthesis) {
+    return '';
+  }
+
+  return Number(trailingYear) <= new Date().getFullYear() + 1 ? trailingYear : '';
+}
+
+function metadataYear(value) {
+  return String(value ?? '').match(/\b(?:19|20)\d{2}\b/)?.[0] || '';
+}
+
 function titleMatchScore(candidate, requested, pageYear = '') {
-  const candidateYear = cleanTitle(candidate).match(/\b(?:19|20)\d{2}\b/)?.[0] || String(pageYear).match(/\b(?:19|20)\d{2}\b/)?.[0];
-  const requestedYear = cleanTitle(requested).match(/\b(?:19|20)\d{2}\b/)?.[0];
+  const candidateYear = titleYear(candidate) || metadataYear(pageYear);
+  const requestedYear = titleYear(requested);
   if (requestedYear && candidateYear && candidateYear !== requestedYear) {
     return 0;
   }
@@ -45,6 +65,9 @@ function titleMatchScore(candidate, requested, pageYear = '') {
   if (candidateKey === requestedKey) {
     return 100;
   }
+  if (requestedYear) {
+    return 0;
+  }
 
   const remainder = candidateKey.startsWith(`${requestedKey} `)
     ? candidateKey.slice(requestedKey.length + 1)
@@ -61,6 +84,14 @@ function titleMatchScore(candidate, requested, pageYear = '') {
   );
 
   return matchStartsAt > 0 && matchStartsAt + requestedWords.length === candidateWords.length ? 70 : 0;
+}
+
+export function movieListingQuery(query) {
+  const withoutYear = titleYear(query)
+    ? cleanTitle(query).replace(/\s*\(?\b(?:19|20)\d{2}\b\)?\s*$/u, '').trim()
+    : '';
+
+  return withoutYear || query.trim();
 }
 
 function cleanDescription(value) {
@@ -95,13 +126,17 @@ function safePoster(candidate) {
 }
 
 export function enrichMovieResult(result, pageMetadata, requestedTitle) {
+  const requestedTitles = (Array.isArray(requestedTitle) ? requestedTitle : [requestedTitle])
+    .filter(title => typeof title === 'string' && title.trim() !== '');
+  const year = metadataYear(pageMetadata.year) || titleYear(result.title);
   const title = (pageMetadata.titles ?? [])
-    .map(candidate => ({ title: cleanTitle(candidate.value), source: candidate.source }))
-    .map(candidate => ({ ...candidate, score: titleMatchScore(candidate.title, requestedTitle, pageMetadata.year) }))
+    .flatMap(candidate => requestedTitles.map(requested => ({
+      title: cleanTitle(candidate.value),
+      score: titleMatchScore(candidate.value, requested, year),
+    })))
     .filter(candidate => candidate.score > 0)
     .sort((left, right) => right.score - left.score)
     .find(candidate => candidate.title)?.title;
-  const year = String(pageMetadata.year ?? '').match(/\b(?:19|20)\d{2}\b/)?.[0];
   const selectedTitle = title && year && !/\b(?:19|20)\d{2}\b/u.test(title)
     ? `${title} (${year})`
     : title;

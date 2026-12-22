@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { enrichMovieResult, isMatchingMovieTitle } from './movie-source-metadata.mjs';
+import { enrichMovieResult, isMatchingMovieTitle, movieListingQuery } from './movie-source-metadata.mjs';
 
 const sites = [
   { name: 'FaselHD', origin: 'https://web122112x.faselhdx.life', path: '/movies/' },
@@ -12,8 +12,28 @@ const sites = [
 
 const normalize = value => value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 const rawWanted = (process.argv[3] || '').trim();
-const wanted = normalize(rawWanted);
+const listingQuery = movieListingQuery(rawWanted);
+const listingWanted = normalize(listingQuery);
 const requestedSites = new Set((process.argv[4] || '').split(',').map(name => name.trim()).filter(Boolean));
+const verificationTitles = (() => {
+  const argument = process.argv[5] || '';
+  try {
+    const titles = JSON.parse(argument);
+    if (Array.isArray(titles)) {
+      const validTitles = titles.filter(title => typeof title === 'string' && title.trim() !== '');
+      if (validTitles.length > 0) {
+        return validTitles;
+      }
+    }
+  } catch {
+    if (argument.trim() !== '') {
+      return [argument.trim()];
+    }
+  }
+
+  return [rawWanted];
+})();
+const hasRequestedMovieTitle = title => verificationTitles.some(requestedTitle => isMatchingMovieTitle(title, requestedTitle));
 const action = process.argv[2];
 let browser;
 let chrome;
@@ -93,8 +113,8 @@ async function searchSite(site) {
       .filter(item => allowed(item.url, site))
       .map(item => {
         const title = normalize(item.title);
-        const score = isMatchingMovieTitle(item.title, rawWanted)
-          ? (title === wanted ? 100 : 90)
+        const score = isMatchingMovieTitle(item.title, listingQuery)
+          ? (title === listingWanted ? 100 : 90)
           : 0;
         return { ...item, score };
       })
@@ -210,14 +230,16 @@ async function enrichMatches(matches) {
             year: movieSchema.datePublished || movieSchema.dateCreated || '',
           };
         });
-        const enriched = enrichMovieResult(matches[index], pageMetadata, rawWanted);
+        const enriched = enrichMovieResult(matches[index], pageMetadata, verificationTitles);
         const { source_title_verified: titleVerified, ...result } = enriched;
         results[index] = titleVerified ? result : null;
       } catch {
-        results[index] = {
-          ...matches[index],
-          metadata_warning: 'Source details could not be checked; the displayed information comes from the search listing.',
-        };
+        results[index] = hasRequestedMovieTitle(matches[index].title)
+          ? {
+            ...matches[index],
+            metadata_warning: 'Source details could not be checked; the displayed information comes from the search listing.',
+          }
+          : null;
       } finally {
         await detailPage?.close().catch(() => {});
       }
@@ -225,10 +247,12 @@ async function enrichMatches(matches) {
   }));
 
   for (let index = metadataLimit; index < matches.length; index++) {
-    results[index] = {
-      ...matches[index],
-      metadata_warning: 'Source details were not checked for this lower-ranked match.',
-    };
+    results[index] = hasRequestedMovieTitle(matches[index].title)
+      ? {
+        ...matches[index],
+        metadata_warning: 'Source details were not checked for this lower-ranked match.',
+      }
+      : null;
   }
 
   return results.filter(Boolean);
@@ -336,7 +360,7 @@ async function resolve(url) {
 try {
   await openBrowser();
   if (action === 'search') {
-    if (!wanted) throw new Error('Movie title is required.');
+    if (!rawWanted) throw new Error('Movie title is required.');
     const results = [];
     const errors = [];
     const providers = [];
