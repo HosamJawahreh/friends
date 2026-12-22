@@ -321,7 +321,8 @@ class MovieImportTest extends TestCase
             ->assertRedirect(route('admin.library.movies.create'));
 
         $this->assertDatabaseHas('movie_imports', ['title' => 'Example Movie 2019', 'status' => 'queued']);
-        Queue::assertPushed(ImportMovie::class, 2);
+        Queue::assertPushed(ImportMovie::class, fn (ImportMovie $job): bool => $job->connection === 'movie_imports' && $job->queue === 'movie-imports');
+        Queue::assertPushed(ImportMovie::class, fn (ImportMovie $job): bool => $job->connection === 'background');
     }
 
     public function test_existing_movie_is_not_queued_again(): void
@@ -364,5 +365,26 @@ class MovieImportTest extends TestCase
         $this->assertDatabaseHas('movie_imports', ['id' => $import->getKey(), 'status' => 'failed']);
         $this->assertDatabaseCount('movies', 0);
         Storage::disk('local')->assertEmpty();
+    }
+
+    public function test_already_running_import_is_not_claimed_or_processed_again(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        $import = MovieImport::query()->create([
+            'user_id' => $admin->getKey(), 'title' => 'Running Film 2019',
+            'source' => 'FaselHD', 'source_url' => 'https://web122118x.faselhdx.life/movies/running-film-2019',
+            'status' => 'running', 'phase' => 'Downloading', 'progress_percent' => 42,
+        ]);
+        $browser = Mockery::mock(MovieSourceBrowser::class);
+        $browser->shouldNotReceive('run');
+
+        (new ImportMovie($import->getKey()))->handle($browser, app(MovieImportIdentity::class), app(MovieLibraryWriter::class), app(PosterArtworkGenerator::class));
+
+        $this->assertDatabaseHas('movie_imports', [
+            'id' => $import->getKey(),
+            'status' => 'running',
+            'phase' => 'Downloading',
+            'progress_percent' => 42,
+        ]);
     }
 }
