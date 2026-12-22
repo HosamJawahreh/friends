@@ -179,6 +179,24 @@ class MovieImportTest extends TestCase
         $this->assertFalse(Cache::has('movie-source-blocked:'.md5('FaselHD')));
     }
 
+    public function test_retry_clears_legacy_boolean_access_denial_cache(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        $cacheKey = 'movie-source-blocked:'.md5('FaselHD');
+        Cache::put($cacheKey, true, now()->addMinutes(30));
+        $browser = Mockery::mock(MovieSourceBrowser::class);
+        $browser->shouldReceive('run')->once()->with('search', 'Joker', 'FaselHD')
+            ->andReturn(['results' => [], 'providers' => [['name' => 'FaselHD', 'status' => 'NO_RESULTS']]]);
+        $this->app->instance(MovieSourceBrowser::class, $browser);
+
+        $this->actingAs($admin)
+            ->get(route('admin.library.movies.source-search', ['title' => 'Joker', 'retry_blocked' => 1]))
+            ->assertOk()
+            ->assertSee('No results');
+
+        $this->assertFalse(Cache::has($cacheKey));
+    }
+
     public function test_browser_infrastructure_timeout_is_not_saved_as_provider_timeout_or_access_blocked(): void
     {
         $admin = User::factory()->create(['is_admin' => true]);

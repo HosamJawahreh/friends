@@ -63,7 +63,7 @@ class MovieImportController extends Controller
                 Cache::forget($cacheKey);
                 $pausedStatus = null;
             }
-            if ($retryBlockedProviders && $pausedStatus === 'ACCESS_BLOCKED') {
+            if ($retryBlockedProviders && ($pausedStatus === 'ACCESS_BLOCKED' || $pausedStatus === true)) {
                 Cache::forget($cacheKey);
                 $pausedStatus = null;
             }
@@ -96,6 +96,7 @@ class MovieImportController extends Controller
                 $providerDiagnostics[] = [
                     'name' => $provider,
                     'status' => $status,
+                    'paused' => true,
                     'message' => $status === 'TIMEOUT' ? 'Timed out recently; paused for 5 minutes.' : 'Access denied recently; paused for 30 minutes.',
                 ];
 
@@ -245,7 +246,12 @@ class MovieImportController extends Controller
                 $presentation = match ($provider['status'] ?? null) {
                     'SUCCESS' => ['label' => 'Available', 'message' => 'This source responded successfully.'],
                     'NO_RESULTS' => ['label' => 'No results', 'message' => 'No matching titles were found at this source.'],
-                    'ACCESS_BLOCKED' => ['label' => 'Access denied', 'message' => 'This source denied access and is paused for 30 minutes. Other sources were checked.'],
+                    'ACCESS_BLOCKED' => [
+                        'label' => 'Access denied',
+                        'message' => ($provider['paused'] ?? false)
+                            ? 'This source is paused after an earlier access denial. Retry it to check again now.'
+                            : 'This source denied access on this search. It is paused for 30 minutes; other sources were checked.',
+                    ],
                     'TIMEOUT' => ['label' => 'Timed out', 'message' => str_contains((string) ($provider['message'] ?? ''), 'paused')
                         ? 'This source timed out recently and is paused for 5 minutes.'
                         : 'This source took too long to respond. Other sources were checked.'],
