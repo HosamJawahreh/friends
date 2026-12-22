@@ -73,7 +73,7 @@ class InternetArchiveMovieProvider
         return $results;
     }
 
-    /** @return array{site: string, variants: array<int, array{quality: int, url: string}>} */
+    /** @return array{site: string, variants: array<int, array{quality: int, url: string, duration: float}>} */
     public function resolve(string $url): array
     {
         $path = parse_url($url, PHP_URL_PATH);
@@ -95,6 +95,7 @@ class InternetArchiveMovieProvider
             'variants' => $files->map(fn ($file): array => [
                 'quality' => (int) ($file['height'] ?? 0),
                 'url' => 'https://archive.org/download/'.$match[1].'/'.rawurlencode($file['name']),
+                'duration' => $this->duration($file['length'] ?? null),
             ])->all(),
         ];
     }

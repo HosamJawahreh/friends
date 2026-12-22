@@ -10,6 +10,7 @@ class InternetArchiveMovieProviderTest extends TestCase
 {
     public function test_official_api_returns_movie_candidates_and_mp4_variants_under_limit(): void
     {
+        Http::preventStrayRequests();
         Http::fake([
             'archive.org/advancedsearch.php*' => Http::response(['response' => ['docs' => [
                 ['identifier' => 'example-film', 'title' => 'Example Film 2', 'mediatype' => 'movies', 'year' => '2019'],
@@ -32,6 +33,7 @@ class InternetArchiveMovieProviderTest extends TestCase
         $variants = $provider->resolve($results[0]['url'])['variants'];
         $this->assertCount(1, $variants);
         $this->assertSame('https://archive.org/download/example-film/Example%20Film%202.mp4', $variants[0]['url']);
+        $this->assertSame(5700.0, $variants[0]['duration']);
     }
 
     public function test_api_access_denial_is_reported_as_blocked(): void

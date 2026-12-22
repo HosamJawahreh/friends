@@ -17,6 +17,7 @@ class MovieImportStatusController extends Controller
         return response()->json(['imports' => MovieImport::query()->latest()->limit(10)->get()
             ->map(function (MovieImport $import): array {
                 $staleStart = $import->status === 'starting' && $import->updated_at->lt(now()->subMinutes(2));
+                $canStart = in_array($import->status, ['queued', 'failed'], true) || $staleStart;
 
                 return [
                     'id' => $import->getKey(),
@@ -26,7 +27,7 @@ class MovieImportStatusController extends Controller
                     'downloaded_bytes' => $import->downloaded_bytes,
                     'error' => $import->error,
                     'movie_url' => $import->movie_id ? route('admin.library.movies.show', $import->movie_id) : null,
-                    'can_start' => $import->status === 'queued' || $staleStart,
+                    'can_start' => $canStart,
                     'worker_warning' => ($import->status === 'queued' && $import->created_at->lt(now()->subMinutes(2))) || $staleStart
                         ? 'No worker has claimed this import. Check that the scheduled movie-import queue worker is running, then try again.' : null,
                 ];
@@ -38,13 +39,19 @@ class MovieImportStatusController extends Controller
         $started = MovieImport::query()
             ->whereKey($import->getKey())
             ->where(function (Builder $query): void {
-                $query->where('status', 'queued')
+                $query->whereIn('status', ['queued', 'failed'])
                     ->orWhere(function (Builder $query): void {
                         $query->where('status', 'starting')
                             ->where('updated_at', '<=', now()->subMinutes(2));
                     });
             })
-            ->update(['status' => 'starting', 'phase' => 'Waiting for worker']);
+            ->update([
+                'status' => 'starting',
+                'phase' => 'Waiting for worker',
+                'progress_percent' => 0,
+                'downloaded_bytes' => 0,
+                'error' => null,
+            ]);
 
         if ($started === 0) {
             return redirect()->route('admin.library.movies.create')

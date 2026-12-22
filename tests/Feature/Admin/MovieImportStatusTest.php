@@ -98,6 +98,43 @@ class MovieImportStatusTest extends TestCase
         $this->assertDatabaseHas('movie_imports', ['id' => $import->id, 'status' => 'starting']);
     }
 
+    public function test_failed_download_can_be_retried_and_clears_previous_error(): void
+    {
+        Queue::fake();
+        $admin = User::factory()->create(['is_admin' => true]);
+        $import = MovieImport::query()->create([
+            'user_id' => $admin->id,
+            'title' => 'Failed Film',
+            'source' => 'Internet Archive',
+            'source_url' => 'https://archive.org/details/failed-film',
+            'status' => 'failed',
+            'phase' => 'Failed',
+            'error' => 'Source movie duration could not be verified.',
+        ]);
+
+        $this->actingAs($admin)->get(route('admin.library.movies.create'))
+            ->assertOk()
+            ->assertSee('Download failed')
+            ->assertSee('Retry download');
+        $this->actingAs($admin)->getJson(route('admin.library.movies.imports.status'))
+            ->assertOk()
+            ->assertJsonPath('imports.0.can_start', true);
+        $this->actingAs($admin)->post(route('admin.library.movies.imports.start', $import))
+            ->assertRedirect(route('admin.library.movies.create'));
+
+        $this->assertDatabaseHas('movie_imports', [
+            'id' => $import->id,
+            'status' => 'starting',
+            'phase' => 'Waiting for worker',
+            'progress_percent' => 0,
+            'downloaded_bytes' => 0,
+            'error' => null,
+        ]);
+        Queue::assertPushed(ImportMovie::class, fn (ImportMovie $job): bool => $job->connection === 'movie_imports' && $job->queue === 'movie-imports');
+        Queue::assertPushed(ImportMovie::class, fn (ImportMovie $job): bool => $job->connection === 'background');
+        Queue::assertPushedTimes(ImportMovie::class, 2);
+    }
+
     public function test_stale_start_button_is_already_rendered_for_status_polling_to_reveal(): void
     {
         $admin = User::factory()->create(['is_admin' => true]);

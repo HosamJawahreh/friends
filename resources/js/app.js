@@ -2455,9 +2455,17 @@ if (sourceImports) {
                 row.dataset.importStatus = item.status;
                 row.querySelector('[data-import-phase]').textContent = item.phase || item.status;
                 row.querySelector('[data-import-percent]').textContent = `${item.progress_percent}%`;
+                const statusMessages = {
+                    queued: 'Waiting to start',
+                    starting: 'Waiting for worker...',
+                    running: 'Preparing download',
+                    publishing: 'Saving to library',
+                    failed: 'Download failed',
+                    complete: 'Download complete',
+                };
                 row.querySelector('[data-import-bytes]').textContent = item.downloaded_bytes > 0
                     ? `${(item.downloaded_bytes / 1048576).toFixed(1)} MB downloaded`
-                    : (item.status === 'starting' ? 'Waiting for worker...' : (item.status === 'queued' ? 'Waiting to start' : 'Preparing download'));
+                    : (statusMessages[item.status] || 'Preparing download');
                 const bar = row.querySelector('[data-import-bar]');
                 bar.style.width = `${item.progress_percent}%`;
                 bar.parentElement.setAttribute('aria-valuenow', String(item.progress_percent));
