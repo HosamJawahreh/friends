@@ -10,6 +10,7 @@ use App\Models\MovieImport;
 use App\Support\InternetArchiveMovieProvider;
 use App\Support\MovieImportIdentity;
 use App\Support\MovieSourceBrowser;
+use App\Support\WikipediaMovieCatalog;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -21,7 +22,7 @@ use Throwable;
 
 class MovieImportController extends Controller
 {
-    public function search(Request $request, MovieSourceBrowser $browser, MovieImportIdentity $identity, InternetArchiveMovieProvider $archive): View
+    public function search(Request $request, MovieSourceBrowser $browser, MovieImportIdentity $identity, InternetArchiveMovieProvider $archive, WikipediaMovieCatalog $catalog): View
     {
         $query = trim($request->validate(['title' => ['required', 'string', 'min:3', 'max:100']])['title']);
         $results = [];
@@ -144,6 +145,52 @@ class MovieImportController extends Controller
             }
         }
 
+        $metadataNotice = null;
+        $catalogMovies = [];
+        if (config('movie_imports.catalog_enabled', true)) {
+            try {
+                $catalogMovies = $catalog->search($query);
+            } catch (Throwable $exception) {
+                $metadataNotice = 'Film details could not be checked right now.';
+                Log::warning('Movie metadata lookup failed.', ['title' => $query, 'error' => $exception->getMessage()]);
+            }
+        }
+
+        foreach ($localMovies as $movie) {
+            $match = $this->catalogMatch($catalogMovies, $movie->search_display_title, $identity);
+            if ($match !== null) {
+                $movie->setAttribute('search_display_title', $match['title']);
+                $movie->setAttribute('search_description', $movie->description ?: $match['description']);
+                $movie->setAttribute('search_poster', $match['poster']);
+                $movie->setAttribute('search_details_url', $match['details_url']);
+            }
+        }
+
+        foreach ($results as &$result) {
+            $match = $this->catalogMatch($catalogMovies, $result['title'], $identity);
+            if ($match !== null) {
+                $result['title'] = $match['title'];
+                $result['description'] = $match['description'];
+                $result['poster'] = $match['poster'];
+                $result['details_url'] = $match['details_url'];
+                $result['token'] = Crypt::encryptString(json_encode($result, JSON_THROW_ON_ERROR));
+            }
+        }
+        unset($result);
+
+        foreach ($catalogMovies as $movieDetails) {
+            $listed = $localMovies->contains(fn (Movie $movie): bool => $this->sameFilm($movie->search_display_title, $movieDetails['title'], $identity))
+                || collect($results)->contains(fn (array $result): bool => $this->sameFilm($result['title'], $movieDetails['title'], $identity));
+            if (! $listed) {
+                $results[] = [
+                    'site' => 'Wikipedia', 'title' => $movieDetails['title'],
+                    'description' => $movieDetails['description'], 'poster' => $movieDetails['poster'],
+                    'details_url' => $movieDetails['details_url'], 'available' => false,
+                    'duplicate' => $identity->exists($movieDetails['title']),
+                ];
+            }
+        }
+
         $providerStatuses = collect($providerDiagnostics)->pluck('status');
         $completedSearches = $providerStatuses->filter(fn (string $status): bool => in_array($status, ['SUCCESS', 'NO_RESULTS'], true))->count();
         $searchIncomplete = $providerStatuses->contains(fn (string $status): bool => in_array($status, ['ACCESS_BLOCKED', 'TIMEOUT', 'PROVIDER_ERROR'], true));
@@ -203,7 +250,34 @@ class MovieImportController extends Controller
             'searchIncomplete',
             'technicalError',
             'imports',
+            'metadataNotice',
         ));
+    }
+
+    /** @param array<int, array<string, mixed>> $catalogMovies
+     * @return array<string, mixed>|null
+     */
+    private function catalogMatch(array $catalogMovies, string $title, MovieImportIdentity $identity): ?array
+    {
+        $matches = array_values(array_filter($catalogMovies,
+            fn (array $movie): bool => $identity->normalize($movie['title']) === $identity->normalize($title)));
+        $year = preg_match('/\b((?:19|20)\d{2})\b/u', $title, $parts) ? $parts[1] : null;
+        if ($year !== null) {
+            $matches = array_values(array_filter($matches, fn (array $movie): bool => $movie['year'] === $year));
+        }
+
+        return count($matches) === 1 ? $matches[0] : null;
+    }
+
+    private function sameFilm(string $left, string $right, MovieImportIdentity $identity): bool
+    {
+        if ($identity->normalize($left) !== $identity->normalize($right)) {
+            return false;
+        }
+        $leftYear = preg_match('/\b((?:19|20)\d{2})\b/u', $left, $leftParts) ? $leftParts[1] : null;
+        $rightYear = preg_match('/\b((?:19|20)\d{2})\b/u', $right, $rightParts) ? $rightParts[1] : null;
+
+        return $leftYear === null || $rightYear === null || $leftYear === $rightYear;
     }
 
     public function store(Request $request, MovieImportIdentity $identity): RedirectResponse

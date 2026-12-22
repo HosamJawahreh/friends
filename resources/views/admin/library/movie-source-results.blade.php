@@ -40,6 +40,10 @@
 
         @include('admin.library.partials.movie-imports')
 
+        @if ($metadataNotice)
+            <div class="source-results-notice" role="status"><p>{{ $metadataNotice }}</p></div>
+        @endif
+
         <section class="admin-panel source-provider-panel" aria-label="Source status">
             <div class="source-provider-heading">
                 <div>
@@ -101,13 +105,16 @@
                     @foreach ($localMovies as $movie)
                         <article class="source-result-card source-result-card--local">
                             <div class="source-result-art">
-                                <img src="{{ route('movies.poster', $movie) }}" alt="Poster for {{ $movie->title }}" loading="lazy">
+                                <img src="{{ $movie->search_poster ?: route('movies.poster', $movie) }}" alt="Poster for {{ $movie->search_display_title }}" loading="lazy" referrerpolicy="no-referrer">
                                 <span class="source-result-art-label">IN LIBRARY</span>
                             </div>
                             <div class="source-result-copy">
                                 <span class="source-result-source">YOUR LIBRARY</span>
                                 <h3>{{ $movie->search_display_title }}</h3>
-                                <p class="source-result-description">{{ $movie->description ?: 'Already in your library.' }}</p>
+                                <p class="source-result-description">{{ $movie->search_description ?: ($movie->description ?: 'Already in your library.') }}</p>
+                                @if ($movie->search_details_url)
+                                    <a class="source-result-file" href="{{ $movie->search_details_url }}" target="_blank" rel="noopener noreferrer">Film details: Wikipedia</a>
+                                @endif
                             </div>
                             <div class="source-result-actions">
                                 <a class="source-result-view" href="{{ route('admin.library.movies.show', $movie) }}">
@@ -137,7 +144,7 @@
                                 <span class="source-result-art-label">{{ $result['site'] }}</span>
                             </div>
                             <div class="source-result-copy">
-                                <span class="source-result-source">{{ $result['site'] }} SOURCE</span>
+                                <span class="source-result-source">{{ $result['site'] === 'Wikipedia' ? 'FILM DETAILS' : $result['site'].' SOURCE' }}</span>
                                 <h3>{{ $result['title'] }}</h3>
                                 <p class="source-result-description">{{ $result['description'] ?: 'No short description was provided by this source.' }}</p>
                                 @if (! empty($result['source_file']))
@@ -160,14 +167,19 @@
                                 @if (! empty($result['metadata_warning']))
                                     <small class="source-result-duplicate-note">{{ $result['metadata_warning'] }}</small>
                                 @endif
-                                @if ($result['duplicate'])
+                                @if (! empty($result['details_url']))
+                                    <a class="source-result-file" href="{{ $result['details_url'] }}" target="_blank" rel="noopener noreferrer">Film details: Wikipedia</a>
+                                @endif
+                                @if (($result['available'] ?? true) !== false && ($result['duplicate'] ?? false))
                                     <small class="source-result-duplicate-note">Already in the library or download queue.</small>
                                 @endif
                             </div>
                             <div class="source-result-actions">
-                                @if ($result['duplicate'])
+                                @if (($result['available'] ?? true) === false)
+                                    <span class="source-result-duplicate">No verified download source</span>
+                                @elseif ($result['duplicate'] ?? false)
                                     <span class="source-result-duplicate">Already added</span>
-                                @else
+                                @elseif (! empty($result['token']))
                                     <form method="POST" action="{{ route('admin.library.movies.import') }}">
                                         @csrf
                                         <input type="hidden" name="candidate" value="{{ $result['token'] }}">
@@ -175,6 +187,8 @@
                                             Download to library <span aria-hidden="true">↓</span>
                                         </button>
                                     </form>
+                                @else
+                                    <span class="source-result-duplicate">Download unavailable</span>
                                 @endif
                             </div>
                         </article>

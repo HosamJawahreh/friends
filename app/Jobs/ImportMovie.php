@@ -125,7 +125,7 @@ class ImportMovie implements ShouldQueue
             $destination = 'movies/'.$name;
             $posterPath = 'movies/Movie.Import.'.$import->getKey().'.poster.webp';
 
-            if ($import->poster_url && in_array(parse_url($import->poster_url, PHP_URL_HOST), ['static.faselhdcdn.com', 'tv10.egydead.live', 'archive.org'], true)) {
+            if ($import->poster_url && in_array(parse_url($import->poster_url, PHP_URL_HOST), ['static.faselhdcdn.com', 'tv10.egydead.live', 'archive.org', 'upload.wikimedia.org'], true)) {
                 try {
                     $response = Http::timeout(30)->get($import->poster_url);
                     if ($response->successful() && strlen($response->body()) <= 8_000_000) {

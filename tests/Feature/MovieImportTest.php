@@ -12,6 +12,7 @@ use App\Support\MovieImportIdentity;
 use App\Support\MovieLibraryWriter;
 use App\Support\MovieSourceBrowser;
 use App\Support\PosterArtworkGenerator;
+use App\Support\WikipediaMovieCatalog;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Http;
@@ -35,7 +36,56 @@ class MovieImportTest extends TestCase
             'cache.default' => 'array',
             'services.ffmpeg_binary' => PHP_BINARY,
             'services.ffprobe_binary' => PHP_BINARY,
+            'movie_imports.catalog_enabled' => false,
         ]);
+    }
+
+    public function test_search_shows_verified_film_details_when_all_video_sources_time_out(): void
+    {
+        config([
+            'movie_imports.catalog_enabled' => true,
+            'movie_imports.providers' => ['FaselHD', 'EgyDead', 'Internet Archive'],
+        ]);
+        $admin = User::factory()->create(['is_admin' => true]);
+        Movie::query()->create([
+            'title' => 'The Equalizer 3 (2023)', 'description' => '',
+            'filename' => 'The.Equalizer.3.2023.mp4', 'disk_path' => 'movies/equalizer-3.mp4',
+            'file_size_bytes' => 1_000_000_000, 'is_available' => true,
+        ]);
+        $browser = Mockery::mock(MovieSourceBrowser::class);
+        $browser->shouldReceive('run')->once()->with('search', 'The Equalizer', 'FaselHD,EgyDead')
+            ->andReturn(['results' => [], 'providers' => [
+                ['name' => 'FaselHD', 'status' => 'TIMEOUT'],
+                ['name' => 'EgyDead', 'status' => 'TIMEOUT'],
+            ]]);
+        $this->app->instance(MovieSourceBrowser::class, $browser);
+        $archive = Mockery::mock(InternetArchiveMovieProvider::class);
+        $archive->shouldReceive('search')->once()->andThrow(new \RuntimeException('Connection timed out'));
+        $this->app->instance(InternetArchiveMovieProvider::class, $archive);
+        $catalog = Mockery::mock(WikipediaMovieCatalog::class);
+        $catalog->shouldReceive('search')->once()->with('The Equalizer')->andReturn(collect([2014, 2018, 2023])
+            ->map(fn (int $year, int $index): array => [
+                'title' => 'The Equalizer'.($index === 0 ? '' : ' '.($index + 1)).' ('.$year.')',
+                'year' => (string) $year,
+                'description' => 'Verified film description for '.$year.'.',
+                'poster' => 'https://upload.wikimedia.org/poster-'.$year.'.jpg',
+                'details_url' => 'https://en.wikipedia.org/wiki/Equalizer_'.$year,
+            ])->all());
+        $this->app->instance(WikipediaMovieCatalog::class, $catalog);
+
+        $response = $this->actingAs($admin)->get(route('admin.library.movies.source-search', ['title' => 'The Equalizer']));
+
+        $response->assertOk()
+            ->assertSee('The Equalizer (2014)')
+            ->assertSee('The Equalizer 2 (2018)')
+            ->assertSee('The Equalizer 3 (2023)')
+            ->assertSee('Verified film description for 2014.')
+            ->assertSee('https://upload.wikimedia.org/poster-2023.jpg', false)
+            ->assertSee('https://en.wikipedia.org/wiki/Equalizer_2023', false)
+            ->assertSee('No verified download source')
+            ->assertDontSee('Download to library')
+            ->assertDontSee('name="candidate"', false);
+        $this->assertSame(2, substr_count($response->getContent(), 'No verified download source'));
     }
 
     public function test_recent_timeout_is_paused_while_archive_search_continues(): void
