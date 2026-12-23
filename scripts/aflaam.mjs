@@ -10,6 +10,24 @@ function titleWithYear(title, year) {
   return year && !yearFrom(cleaned) ? `${cleaned} (${year})` : cleaned;
 }
 
+async function navigateWithBoundedRetry(page, url, waitUntil) {
+  const timeout = Math.max(1000, Number(process.env.ORACLE_PAGE_NAVIGATION_TIMEOUT_MS || 30000));
+  let lastError;
+
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
+    try {
+      return await page.goto(url, { waitUntil, timeout });
+    } catch (error) {
+      lastError = error;
+      if (attempt < 2) {
+        await new Promise(resolve => setTimeout(resolve, 500));
+      }
+    }
+  }
+
+  throw lastError;
+}
+
 function languageCode(value) {
   const normalized = String(value ?? '').trim().toLowerCase();
   const knownLanguages = new Map([
@@ -195,10 +213,7 @@ export async function searchAflaam(query, page, origin = defaultOrigin) {
   for (const searchQuery of queries) {
     const searchUrl = new URL('/search', origin);
     searchUrl.searchParams.set('q', searchQuery);
-    const response = await page.goto(searchUrl.href, {
-      waitUntil: 'domcontentloaded',
-      timeout: Number(process.env.ORACLE_PAGE_NAVIGATION_TIMEOUT_MS || 12000),
-    });
+    const response = await navigateWithBoundedRetry(page, searchUrl.href, 'domcontentloaded');
     const actualUrl = new URL(page.url());
     if (!response?.ok() || !aflaamHosts.includes(actualUrl.hostname) || actualUrl.pathname !== '/search') {
       throw new Error('Aflaam search is unavailable or redirected.');
@@ -211,10 +226,7 @@ export async function searchAflaam(query, page, origin = defaultOrigin) {
 
     const results = [];
     for (const card of [...cards.values()].slice(0, 20)) {
-      const detailResponse = await page.goto(card.url, {
-        waitUntil: 'commit',
-        timeout: Number(process.env.ORACLE_PAGE_NAVIGATION_TIMEOUT_MS || 12000),
-      });
+      const detailResponse = await navigateWithBoundedRetry(page, card.url, 'commit');
       const detailUrl = new URL(page.url());
       if (!detailResponse?.ok() || !aflaamHosts.includes(detailUrl.hostname)
         || !/^\/(?:movie|series)\//u.test(detailUrl.pathname)) {

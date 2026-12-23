@@ -1,0 +1,83 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  heartbeatRetryDelay,
+  searchResultJson,
+  shouldAcknowledgeTaskFailure,
+} from './oracle-aflaam-worker.mjs';
+
+test('Aflaam search completion payload matches the Laravel task contract', () => {
+  const payload = searchResultJson({
+    task_id: 'a31dbe42-b432-4d0b-9a5e-4b8200149fc2',
+    attempt: 2,
+    request: { query: 'joker 2019' },
+  }, {
+    status: 'MATCH_FOUND',
+    raw_count: 1,
+    results: [{
+      external_id: '920',
+      title: 'Joker (2019)',
+      original_title: 'Joker',
+      year: '2019',
+      description: 'Synopsis',
+      poster: 'https://images.aflaam.com/joker.jpg',
+      genres: ['Crime'],
+      url: 'https://aflaam.com/movie/920/joker',
+      quality_options: [{
+        quality: '720p',
+        displayed_size: '784 MB',
+        download_page_url: 'https://aflaam.com/download/6120/920/joker',
+      }],
+    }],
+  });
+
+  assert.deepEqual(payload, {
+    task_id: 'a31dbe42-b432-4d0b-9a5e-4b8200149fc2',
+    attempt: 2,
+    provider: 'Aflaam',
+    query: 'joker 2019',
+    search_status: 'MATCH_FOUND',
+    raw_count: 1,
+    results: [{
+      external_id: '920',
+      title: 'Joker (2019)',
+      original_title: 'Joker',
+      year: 2019,
+      type: 'movie',
+      description: 'Synopsis',
+      poster_url: 'https://images.aflaam.com/joker.jpg',
+      genres: ['Crime'],
+      director: [],
+      writers: [],
+      cast: [],
+      imdb_rating: null,
+      original_language: null,
+      subtitle_languages: [],
+      source_url: 'https://aflaam.com/movie/920/joker',
+      quality_options: [{
+        quality: '720p',
+        displayed_size: '784 MB',
+        download_page_url: 'https://aflaam.com/download/6120/920/joker',
+      }],
+    }],
+  });
+});
+
+test('heartbeat retries use bounded exponential delays', () => {
+  assert.deepEqual([1, 2, 3, 4, 5, 9].map(heartbeatRetryDelay), [1000, 2000, 4000, 8000, 8000, 8000]);
+});
+
+test('a completion is not followed by a duplicate failure acknowledgement unless Laravel explicitly rejected validation', () => {
+  assert.equal(shouldAcknowledgeTaskFailure(new Error('navigation failed')), true);
+  assert.equal(shouldAcknowledgeTaskFailure(Object.assign(new Error('validation failed'), {
+    completionAttempted: true,
+    httpStatus: 422,
+  })), true);
+  assert.equal(shouldAcknowledgeTaskFailure(Object.assign(new Error('response lost'), {
+    completionAttempted: true,
+  })), false);
+  assert.equal(shouldAcknowledgeTaskFailure(Object.assign(new Error('server error'), {
+    completionAttempted: true,
+    httpStatus: 500,
+  })), false);
+});

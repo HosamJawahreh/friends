@@ -68,7 +68,10 @@ test('Oracle API sender uses authenticated HTTPS JSON and rejects insecure endpo
   let request;
   const response = await postOracleJson('https://friends.example/api/import', 'x'.repeat(40), { ok: true }, async (url, options) => {
     request = { url, options };
-    return { status: 202, ok: true, json: async () => ({ accepted: true }) };
+    return new Response(JSON.stringify({ accepted: true }), {
+      status: 202,
+      headers: { 'content-type': 'application/json' },
+    });
   });
 
   assert.equal(response.accepted, true);
@@ -77,4 +80,52 @@ test('Oracle API sender uses authenticated HTTPS JSON and rejects insecure endpo
   assert.equal(request.options.headers.Authorization, `Bearer ${'x'.repeat(40)}`);
   assert.deepEqual(JSON.parse(request.options.body), { ok: true });
   await assert.rejects(postOracleJson('http://friends.example/api/import', 'x'.repeat(40), {}), /endpoint or bearer token is invalid/);
+});
+
+test('Oracle API diagnostics retain Laravel status, field names and validation errors without sensitive values', async () => {
+  const error = await postOracleJson('https://friends.example/api/tasks/example/complete', 'x'.repeat(40), {}, async () => new Response(JSON.stringify({
+    message: 'The given data was invalid.',
+    errors: {
+      'results.0.year': ['The results.0.year field must be an integer.'],
+      source_url: ['The URL https://aflaam.com/private-token is not approved. Cookie: private-cookie-value'],
+    },
+  }), {
+    status: 422,
+    headers: { 'content-type': 'application/json; charset=utf-8' },
+  })).catch(caught => caught);
+
+  assert.equal(error.httpStatus, 422);
+  assert.equal(error.contentType, 'application/json');
+  assert.equal(error.responseKind, 'JSON');
+  assert.match(error.message, /Laravel API HTTP 422/);
+  assert.match(error.message, /results\.0\.year=/);
+  assert.match(error.message, /source_url=/);
+  assert.doesNotMatch(error.message, /private-token|private-cookie-value|x{40}/u);
+});
+
+test('Oracle API diagnostics distinguish HTML errors and malformed JSON responses', async () => {
+  const htmlError = await postOracleJson('https://friends.example/api/tasks/claim', 'x'.repeat(40), undefined, async () => new Response(
+    '<!doctype html><title>Gateway Error</title>',
+    { status: 502, headers: { 'content-type': 'text/html; charset=UTF-8' } },
+  )).catch(caught => caught);
+  assert.equal(htmlError.httpStatus, 502);
+  assert.equal(htmlError.responseKind, 'HTML');
+  assert.match(htmlError.message, /HTTP 502 \(text\/html; response=HTML\)/u);
+  assert.doesNotMatch(htmlError.message, /Gateway Error/u);
+
+  const malformed = await postOracleJson('https://friends.example/api/tasks/heartbeat', 'x'.repeat(40), {}, async () => new Response(
+    '{not valid json',
+    { status: 200, headers: { 'content-type': 'application/json' } },
+  )).catch(caught => caught);
+  assert.equal(malformed.httpStatus, 200);
+  assert.equal(malformed.responseKind, 'malformed JSON');
+});
+
+test('Oracle API transport errors identify the absent HTTP response without printing the URL', async () => {
+  const error = await postOracleJson('https://friends.example/private-token', 'x'.repeat(40), {}, async () => {
+    throw Object.assign(new Error('fetch failed'), { cause: { code: 'ECONNRESET' } });
+  }).catch(caught => caught);
+
+  assert.match(error.message, /no HTTP response over HTTPS \(ECONNRESET\)/u);
+  assert.doesNotMatch(error.message, /friends\.example|private-token|x{40}/u);
 });

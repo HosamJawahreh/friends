@@ -91,6 +91,25 @@ class OracleMovieTaskEndpointTest extends TestCase
         $this->assertSame('completed', $task->status);
     }
 
+    public function test_invalid_search_completion_returns_json_validation_details_and_leaves_the_task_running(): void
+    {
+        $task = $this->runningSearchTask();
+
+        $this->withToken($this->token)->postJson($this->endpoint('/'.$task->task_id.'/complete'), [
+            'task_id' => $task->task_id,
+            'attempt' => 1,
+            'provider' => 'Aflaam',
+            'query' => 'joker 2019',
+            'search_status' => 'SEARCHED',
+            'raw_count' => 0,
+            'results' => [],
+        ])->assertUnprocessable()
+            ->assertHeader('content-type', 'application/json')
+            ->assertJsonValidationErrors(['search_status']);
+
+        $this->assertSame('running', $task->fresh()->status);
+    }
+
     public function test_search_json_rejects_media_urls_and_stale_worker_attempts(): void
     {
         $task = $this->runningSearchTask();

@@ -98,22 +98,83 @@ export async function postOracleJson(endpoint, token, payload, fetchImplementati
       },
       body: payload === undefined ? undefined : JSON.stringify(payload),
     });
-  } catch {
-    throw new Error('The Laravel API could not be reached over HTTPS.');
+  } catch (error) {
+    const cause = String(error?.cause?.code || error?.code || error?.name || 'network error')
+      .replace(/[^A-Za-z0-9_. -]/gu, '')
+      .slice(0, 80);
+    throw new Error(`Laravel API transport failure: no HTTP response over HTTPS (${cause}).`, { cause: error });
   }
 
   if (response.status === 204) {
     return null;
   }
-  let data;
+
+  const contentType = response.headers?.get?.('content-type')?.split(';', 1)[0]?.trim().toLowerCase() || 'unknown';
+  let responseText;
   try {
-    data = await response.json();
-  } catch {
-    throw new Error('The Laravel API returned invalid JSON.');
+    responseText = await response.text();
+  } catch (error) {
+    throw new Error(`Laravel API HTTP ${response.status} (${contentType}; unreadable response body).`, { cause: error });
   }
+
+  let data;
+  let responseKind = 'non-JSON';
+  if (responseText.trim() === '') {
+    responseKind = 'empty';
+  } else {
+    try {
+      data = JSON.parse(responseText);
+      responseKind = 'JSON';
+    } catch {
+      responseKind = /^\s*(?:<!doctype\s+html|<html\b)/iu.test(responseText) || contentType === 'text/html'
+        ? 'HTML'
+        : 'malformed JSON';
+    }
+  }
+
   if (!response.ok) {
-    throw new Error('The Laravel API rejected the Oracle task response.');
+    const message = typeof data?.message === 'string' ? sanitizeApiDiagnostic(data.message) : '';
+    const validation = formatValidationErrors(data?.errors);
+    const details = [message, validation].filter(Boolean).join('; ');
+    throw Object.assign(new Error([
+      `Laravel API HTTP ${response.status} (${contentType}; response=${responseKind})`,
+      details || (responseKind === 'HTML' ? 'Laravel returned an HTML error page.' : 'request was rejected.'),
+    ].join(': ')), { httpStatus: response.status, contentType, responseKind });
+  }
+
+  if (responseKind !== 'JSON') {
+    throw Object.assign(
+      new Error(`Laravel API HTTP ${response.status} (${contentType}; response=${responseKind}).`),
+      { httpStatus: response.status, contentType, responseKind },
+    );
   }
 
   return data;
+}
+
+function sanitizeApiDiagnostic(value) {
+  return String(value)
+    .replace(/https?:\/\/[^\s"']+/giu, '[redacted URL]')
+    .replace(/(?:bearer\s+)[A-Za-z0-9._~+/-]+=*/giu, 'Bearer [redacted]')
+    .replace(/((?:cookie|authorization)\s*:\s*)[^\r\n]+/giu, '$1[redacted]')
+    .replace(/\b[a-f0-9]{32,}\b/giu, '[redacted token]')
+    .slice(0, 240);
+}
+
+function formatValidationErrors(errors) {
+  if (!errors || typeof errors !== 'object' || Array.isArray(errors)) {
+    return '';
+  }
+
+  const entries = Object.entries(errors).slice(0, 12).map(([field, messages]) => {
+    const safeField = String(field).replace(/[^A-Za-z0-9_.-]/gu, '').slice(0, 100) || 'unknown';
+    const safeMessages = (Array.isArray(messages) ? messages : [messages])
+      .slice(0, 3)
+      .map(sanitizeApiDiagnostic)
+      .filter(Boolean);
+
+    return safeMessages.length ? `${safeField}=${safeMessages.join(', ')}` : safeField;
+  });
+
+  return entries.length ? `validation: ${entries.join(' | ')}` : '';
 }

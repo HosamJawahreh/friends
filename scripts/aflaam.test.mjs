@@ -98,6 +98,36 @@ test('Aflaam searches the full query, retries without the year, and filters the 
   assert.equal(outcome.results[0].title, 'Joker (2019)');
 });
 
+test('Aflaam navigation uses a 30-second timeout and retries one transient failure', async () => {
+  const calls = [];
+  const page = {
+    currentUrl: '',
+    async goto(url, options) {
+      calls.push({ url, options });
+      if (calls.length === 1) {
+        throw new Error('net::ERR_CONNECTION_RESET');
+      }
+      this.currentUrl = url;
+      return { ok: () => true };
+    },
+    url() {
+      return this.currentUrl;
+    },
+    locator(selector) {
+      if (selector === 'a.box[href]') {
+        return { evaluateAll: async () => [] };
+      }
+      return { waitFor: async () => {} };
+    },
+  };
+
+  const outcome = await searchAflaam('ride along', page);
+
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls.map(call => call.options.timeout), [30000, 30000]);
+  assert.equal(outcome.status, 'NO_RESULTS_RETURNED');
+});
+
 test('Aflaam search JSON quality options read quality from the parent group and omit media URLs', () => {
   const options = extractAflaamQualityOptions([
     { url: 'https://aflaam.com/download/6119/920/joker', quality_group: '1.4 GB 1080p' },

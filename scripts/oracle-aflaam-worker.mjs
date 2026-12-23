@@ -1,4 +1,5 @@
 import { chromium } from 'playwright-core';
+import { pathToFileURL } from 'node:url';
 import { searchAflaam } from './aflaam.mjs';
 import { installMoviePageAdBlocking } from './movie-source-adblock.mjs';
 import { resolveAflaamDownloads } from './aflaam-downloads.mjs';
@@ -21,16 +22,11 @@ let stopping = false;
 let activeTask = null;
 let currentPhase = 'idle';
 
-for (const signal of ['SIGINT', 'SIGTERM']) {
-  process.on(signal, () => {
-    stopping = true;
-  });
-}
-
 function safeMessage(error) {
   return String(error?.message || 'Oracle Aflaam task failed.')
     .replace(/https?:\/\/[^\s"']+/giu, '[redacted URL]')
     .replace(/((?:cookie|authorization)\s*:\s*)[^\r\n]+/giu, '$1[redacted]')
+    .replace(/(?:bearer\s+)[A-Za-z0-9._~+/-]+=*/giu, 'Bearer [redacted]')
     .slice(0, 450);
 }
 
@@ -50,7 +46,12 @@ async function sendHeartbeat() {
 }
 
 async function completeTask(task, payload) {
-  return postOracleJson(taskEndpoint(task.task_id, 'complete'), taskToken, payload);
+  try {
+    return await postOracleJson(taskEndpoint(task.task_id, 'complete'), taskToken, payload);
+  } catch (error) {
+    error.completionAttempted = true;
+    throw error;
+  }
 }
 
 async function failTask(task, errorCode, error) {
@@ -62,7 +63,7 @@ async function failTask(task, errorCode, error) {
   });
 }
 
-function searchResultJson(task, outcome) {
+export function searchResultJson(task, outcome) {
   const results = Array.isArray(outcome?.results) ? outcome.results.map(result => ({
     external_id: String(result.external_id || ''),
     title: result.title,
@@ -91,6 +92,15 @@ function searchResultJson(task, outcome) {
     raw_count: Number(outcome?.raw_count || 0),
     results,
   };
+}
+
+export function heartbeatRetryDelay(failureCount) {
+  const failures = Math.max(1, Math.floor(Number(failureCount) || 1));
+  return Math.min(1000 * (2 ** Math.min(failures - 1, 3)), 8000);
+}
+
+export function shouldAcknowledgeTaskFailure(error) {
+  return !error?.completionAttempted || error.httpStatus === 422;
 }
 
 async function processSearchTask(browser, task) {
@@ -170,15 +180,19 @@ async function processTask(browser, task) {
     throw new Error('The Oracle task operation is not supported.');
   } catch (error) {
     if (error?.importAccepted) {
-      process.stderr.write(`task=${task.task_id} status=callback_pending\n`);
+      process.stderr.write(`task=${task.task_id} status=callback_pending reason=${safeMessage(error)}\n`);
+      return;
+    }
+    if (!shouldAcknowledgeTaskFailure(error)) {
+      process.stderr.write(`task=${task.task_id} operation=${task.operation} status=acknowledgement_pending reason=${safeMessage(error)}\n`);
       return;
     }
     const code = task.operation === 'search' ? 'SEARCH_FAILED' : 'RESOLUTION_FAILED';
     process.stderr.write(`task=${task.task_id} operation=${task.operation} status=failed reason=${safeMessage(error)}\n`);
     try {
       await failTask(task, code, error);
-    } catch {
-      process.stderr.write(`task=${task.task_id} status=callback_pending\n`);
+    } catch (acknowledgementError) {
+      process.stderr.write(`task=${task.task_id} status=callback_pending reason=${safeMessage(acknowledgementError)}\n`);
     }
   } finally {
     activeTask = null;
@@ -186,25 +200,43 @@ async function processTask(browser, task) {
   }
 }
 
-async function runWorker() {
+async function runHeartbeatLoop() {
+  let failures = 0;
+  while (!stopping) {
+    try {
+      await sendHeartbeat();
+      failures = 0;
+      await new Promise(resolve => setTimeout(resolve, 5000));
+    } catch (error) {
+      failures += 1;
+      const retryMs = heartbeatRetryDelay(failures);
+      process.stderr.write(`status=heartbeat_retry failures=${failures} retry_ms=${retryMs} reason=${safeMessage(error)}\n`);
+      await new Promise(resolve => setTimeout(resolve, retryMs));
+    }
+  }
+}
+
+export async function runWorker() {
   if (!taskApiBase.startsWith('https://') || taskToken.length < 32
     || !importEndpoint.startsWith('https://') || importToken.length < 32) {
     throw new Error('Oracle task or import HTTPS endpoint credentials are not configured.');
   }
+  stopping = false;
+  for (const signal of ['SIGINT', 'SIGTERM']) {
+    process.once(signal, () => {
+      stopping = true;
+    });
+  }
+
   const browser = await connectOverCdpWithRetry(
     (endpoint, options) => chromium.connectOverCDP(endpoint, options),
     cdpEndpoint,
     Number(process.env.ORACLE_CDP_CONNECT_TIMEOUT_MS || 10000),
   );
   process.stdout.write('status=worker_connected cdp=localhost\n');
-  const heartbeatTimer = setInterval(() => {
-    void sendHeartbeat().catch(error => {
-      process.stderr.write(`status=heartbeat_retry reason=${safeMessage(error)}\n`);
-    });
-  }, 5000);
+  const heartbeatLoop = runHeartbeatLoop();
 
   try {
-    await sendHeartbeat();
     while (!stopping) {
       currentPhase = activeTask ? currentPhase : 'claiming';
       try {
@@ -212,7 +244,6 @@ async function runWorker() {
         if (task?.task_id) {
           activeTask = task;
           currentPhase = 'claiming';
-          await sendHeartbeat().catch(() => {});
           await processTask(browser, task);
           continue;
         }
@@ -223,12 +254,15 @@ async function runWorker() {
       await new Promise(resolve => setTimeout(resolve, pollIntervalMs));
     }
   } finally {
-    clearInterval(heartbeatTimer);
+    stopping = true;
+    await heartbeatLoop;
     disconnectFromCdp(browser);
   }
 }
 
-runWorker().catch(error => {
-  process.stderr.write(`status=worker_exit reason=${safeMessage(error)}\n`);
-  process.exitCode = 1;
-});
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  runWorker().catch(error => {
+    process.stderr.write(`status=worker_exit reason=${safeMessage(error)}\n`);
+    process.exitCode = 1;
+  });
+}
