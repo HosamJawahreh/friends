@@ -86,7 +86,22 @@ class MediaResponseUrlValidator
                 }
 
                 if (! in_array($response->status(), [200, 206], true)) {
-                    throw new RuntimeException('The media endpoint returned an unavailable response.');
+                    $responseContentType = strtolower(trim(explode(';', (string) $response->header('Content-Type'), 2)[0]));
+                    Log::notice('QFilm media endpoint returned an error response.', [
+                        'import_id' => $importId,
+                        'quality' => $variant['quality'] ?? null,
+                        'media_host' => $host,
+                        'http_status' => $response->status(),
+                        'content_type' => $responseContentType,
+                    ]);
+
+                    $message = match ($response->status()) {
+                        419 => 'The QFilm download link expired. Search again and retry this quality.',
+                        429 => 'QFilm is temporarily rate limiting this download. Wait a moment or choose another quality.',
+                        default => 'The QFilm media endpoint returned HTTP '.$response->status().'. Try another quality or retry later.',
+                    };
+
+                    throw new RuntimeException($message);
                 }
 
                 $contentType = strtolower(trim(explode(';', (string) $response->header('Content-Type'), 2)[0]));

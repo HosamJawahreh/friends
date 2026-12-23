@@ -2494,9 +2494,20 @@ movieSourceForm?.addEventListener('submit', async (event) => {
 });
 
 const sourceImports = document.querySelector('[data-source-imports]');
+for (const form of document.querySelectorAll('[data-movie-import-form]')) {
+    form.addEventListener('submit', () => {
+        const button = form.querySelector('button[type="submit"]');
+        if (button) {
+            button.disabled = true;
+            button.textContent = 'Starting download…';
+        }
+    });
+}
+
 if (sourceImports) {
     const rows = [...sourceImports.querySelectorAll('[data-source-import-id]')];
     const pollError = sourceImports.parentElement.querySelector('[data-import-poll-error]');
+    const refreshButton = sourceImports.parentElement.querySelector('[data-import-refresh]');
     let timer;
     for (const form of sourceImports.querySelectorAll('[data-import-cancel-form]')) {
         form.addEventListener('submit', () => {
@@ -2536,23 +2547,46 @@ if (sourceImports) {
                 const row = rows.find((entry) => Number(entry.dataset.sourceImportId) === item.id);
                 if (!row) continue;
                 row.dataset.importStatus = item.status;
-                row.querySelector('[data-import-phase]').textContent = item.phase || item.status;
-                row.querySelector('[data-import-percent]').textContent = `${item.progress_percent}%`;
-                const statusMessages = {
-                    queued: 'Waiting to start',
-                    starting: 'Starting direct download...',
-                    running: 'Preparing download',
-                    publishing: 'Saving to library',
-                    failed: 'Download failed',
-                    complete: 'Download complete',
-                    cancelled: 'Cancelled',
-                };
-                row.querySelector('[data-import-bytes]').textContent = item.downloaded_bytes > 0
-                    ? `${(item.downloaded_bytes / 1048576).toFixed(1)} MB / ${item.total_bytes ? (item.total_bytes / 1048576).toFixed(1) + ' MB' : 'unknown'}`
-                    : (statusMessages[item.status] || 'Preparing download');
+                const phase = item.phase || item.status;
+                const downloadedBytes = Math.max(0, Number(item.downloaded_bytes) || 0);
+                const totalBytes = Math.max(0, Number(item.total_bytes) || 0);
+                const progress = Math.min(100, Math.max(0, Number(item.progress_percent) || 0));
+                const isActive = ['queued', 'starting', 'running', 'publishing'].includes(item.status);
+                const isDeterminate = totalBytes > 0 && (downloadedBytes > 0 || progress > 0 || item.status === 'complete');
+                const state = row.querySelector('[data-import-state]');
+                const bytes = row.querySelector('[data-import-bytes]');
+                const percent = row.querySelector('[data-import-percent]');
+                const detail = row.querySelector('[data-import-progress-detail]');
+                const track = row.querySelector('[data-import-track]');
+                const formatMegabytes = (value) => `${(value / 1048576).toFixed(1)} MB`;
+
+                state.textContent = phase;
+                percent.textContent = item.status === 'complete'
+                    ? '100%'
+                    : isDeterminate ? `${progress}%` : downloadedBytes > 0 ? 'Transferring' : isActive ? 'Working' : `${progress}%`;
+                bytes.textContent = downloadedBytes > 0
+                    ? totalBytes > 0 ? `${formatMegabytes(downloadedBytes)} / ${formatMegabytes(totalBytes)}` : `${formatMegabytes(downloadedBytes)} downloaded`
+                    : item.status === 'queued' ? 'Waiting for a download slot'
+                        : item.status === 'starting' ? 'Starting secure download…'
+                            : item.status === 'complete' ? 'Download verified and saved'
+                                : item.status === 'failed' ? 'Download stopped'
+                                    : item.status === 'cancelled' ? 'Download canceled'
+                                        : phase;
+                detail.textContent = totalBytes > 0 && downloadedBytes > 0
+                    ? `${formatMegabytes(Math.max(0, totalBytes - downloadedBytes))} remaining`
+                    : downloadedBytes > 0 ? 'The transfer is active; total size is not confirmed yet.'
+                        : item.status === 'queued' ? 'The download will start as soon as a process slot is free.'
+                            : item.status === 'starting' ? 'Preparing the import process and checking the media source.'
+                                : item.status === 'publishing' ? 'Verifying the file and saving it to your library.'
+                                    : item.status === 'complete' ? 'Ready to play in your movie library.'
+                                        : item.status === 'failed' ? 'Download failed. Review the message below for details.'
+                                            : item.status === 'cancelled' ? 'This import was canceled.'
+                                                : phase;
                 const bar = row.querySelector('[data-import-bar]');
-                bar.style.width = `${item.progress_percent}%`;
-                bar.parentElement.setAttribute('aria-valuenow', String(item.progress_percent));
+                bar.style.width = `${isDeterminate ? progress : 0}%`;
+                track.classList.toggle('is-indeterminate', isActive && !isDeterminate);
+                track.setAttribute('aria-valuenow', String(isDeterminate ? progress : 0));
+                track.setAttribute('aria-valuetext', isDeterminate ? `${phase}, ${progress} percent` : phase);
                 row.querySelector('[data-import-error]').textContent = item.error || '';
                 const cancelForm = row.querySelector('[data-import-cancel-form]');
                 if (cancelForm) cancelForm.hidden = !['queued', 'starting', 'running', 'failed'].includes(item.status);
@@ -2577,6 +2611,7 @@ if (sourceImports) {
             console.error('Movie import status refresh failed', error);
         }
     };
+    refreshButton?.addEventListener('click', () => refreshImports());
     if (rows.some((row) => ['queued', 'starting', 'running', 'publishing'].includes(row.dataset.importStatus))) {
         timer = setInterval(refreshImports, 2500);
         refreshImports();

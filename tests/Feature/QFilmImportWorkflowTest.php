@@ -12,6 +12,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
@@ -32,7 +33,55 @@ class QFilmImportWorkflowTest extends TestCase
             'title' => 'The Equalizer',
         ]));
 
-        $response->assertOk()->assertSee('The Equalizer')->assertSee('Metadata from QFilm')->assertSee('QFilm');
+        $response->assertOk()
+            ->assertSee('The Equalizer')
+            ->assertSee('Metadata from QFilm')
+            ->assertSee('Download options found')
+            ->assertSee('Download quality for The Equalizer')
+            ->assertSee('Download movie')
+            ->assertSee('name="variant"', false)
+            ->assertSee('name="_token"', false)
+            ->assertSee(route('admin.library.movies.import'), false);
+    }
+
+    public function test_search_results_show_live_download_status_when_the_total_size_is_not_known_yet(): void
+    {
+        Http::fake([
+            'qfilm.tv/browse.php*' => Http::response('<a class="title-card" href="/movie/2e4b1526d">The Equalizer</a>', 200),
+            'qfilm.tv/movie/2e4b1526d' => Http::response($this->movieHtml(), 200),
+            'qfilm.tv/download/movie/2e4b1526d' => Http::response('<a href="https://liiivideo.com/dl/real720_h">720p 1.2 GB direct</a>', 200),
+        ]);
+        $admin = User::factory()->create(['is_admin' => true]);
+        MovieImport::query()->create([
+            'user_id' => $admin->id,
+            'title' => 'The Shawshank Redemption (1994)',
+            'description' => 'A prisoner forms a friendship.',
+            'source' => 'QFilm',
+            'source_url' => 'https://qfilm.tv/movie/kPVvBscE',
+            'status' => 'running',
+            'phase' => 'Downloading',
+            'progress_percent' => 0,
+            'downloaded_bytes' => 25_690_112,
+            'total_bytes' => null,
+            'source_metadata' => ['selected_quality' => '720p'],
+            'idempotency_key' => 'qfilm-shawshank-progress-test',
+        ]);
+
+        $this->actingAs($admin)->get(route('admin.library.movies.source-search', ['title' => 'The Equalizer']))
+            ->assertOk()
+            ->assertSee('Recent downloads')
+            ->assertSee('24.5 MB downloaded')
+            ->assertSee('Downloading')
+            ->assertSee('data-import-track', false)
+            ->assertSee('data-import-refresh', false);
+    }
+
+    public function test_qfilm_import_route_allows_normal_retries_without_the_old_ten_per_minute_limit(): void
+    {
+        $route = Route::getRoutes()->getByName('admin.library.movies.import');
+
+        $this->assertNotNull($route);
+        $this->assertContains('throttle:30,1', $route->gatherMiddleware());
     }
 
     public function test_qfilm_quality_selection_starts_one_independent_import_with_only_stable_source_data(): void
@@ -53,6 +102,7 @@ class QFilmImportWorkflowTest extends TestCase
             'genres' => ['Action', 'Crime'],
             'duration' => 'PT2H12M2S',
             'source_url' => 'https://qfilm.tv/movie/2e4b1526d',
+            'search_query' => 'The Equalizer',
             'idempotency_key' => 'qfilm-equalizer-idempotency-test',
             'quality_options' => [[
                 'quality' => '720p',
@@ -65,9 +115,9 @@ class QFilmImportWorkflowTest extends TestCase
         $this->actingAs($admin)->post(route('admin.library.movies.source-select'), ['candidate' => $token])
             ->assertOk()->assertSee('720p · 1.2 GB')->assertSee('QFilm movie details');
         $this->actingAs($admin)->post(route('admin.library.movies.import'), ['candidate' => $token, 'variant' => 0])
-            ->assertRedirect(route('admin.library.movies.create'));
+            ->assertRedirect(route('admin.library.movies.source-search', ['title' => 'The Equalizer']));
         $this->actingAs($admin)->post(route('admin.library.movies.import'), ['candidate' => $token, 'variant' => 0])
-            ->assertRedirect(route('admin.library.movies.create'));
+            ->assertRedirect(route('admin.library.movies.source-search', ['title' => 'The Equalizer']));
 
         $import = MovieImport::query()->firstOrFail();
         $this->assertSame(1, MovieImport::query()->count());

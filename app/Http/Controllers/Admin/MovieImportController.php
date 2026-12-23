@@ -47,7 +47,9 @@ class MovieImportController extends Controller
             return back()->withErrors(['candidate' => 'This movie preview is invalid. Search again.']);
         }
 
-        $movie['idempotency_key'] = (string) Str::uuid();
+        if (! is_string($movie['idempotency_key'] ?? null) || preg_match('/^[0-9a-f-]{36}$/i', $movie['idempotency_key']) !== 1) {
+            $movie['idempotency_key'] = (string) Str::uuid();
+        }
         $token = Crypt::encryptString(json_encode($movie, JSON_THROW_ON_ERROR));
 
         return view('admin.library.movie-selected', ['movie' => $movie, 'token' => $token]);
@@ -82,7 +84,7 @@ class MovieImportController extends Controller
         $idempotencyKey = (string) ($movie['idempotency_key'] ?? Str::uuid());
         $existingImport = MovieImport::query()->where('idempotency_key', $idempotencyKey)->first();
         if ($existingImport !== null) {
-            return redirect()->route('admin.library.movies.create')
+            return $this->redirectAfterImport($movie)
                 ->with('status', 'QFilm import queued. The library will make it playable after FFprobe and FFmpeg verify the downloaded file.');
         }
         if ($title === '' || mb_strlen($title) > 255 || $identity->exists($title)) {
@@ -134,7 +136,7 @@ class MovieImportController extends Controller
             }
         }
 
-        return redirect()->route('admin.library.movies.create')
+        return $this->redirectAfterImport($movie)
             ->with('status', 'QFilm import queued. The library will make it playable after FFprobe and FFmpeg verify the downloaded file.');
     }
 
@@ -158,6 +160,8 @@ class MovieImportController extends Controller
             }
             $result['quality_options'] = is_array($result['quality_options'] ?? null) ? $result['quality_options'] : [];
             $result['description'] = Str::limit(trim(strip_tags((string) ($result['description'] ?? ''))), 220);
+            $result['search_query'] = $query;
+            $result['idempotency_key'] = (string) Str::uuid();
             $result['token'] = Crypt::encryptString(json_encode($result, JSON_THROW_ON_ERROR));
             $results[] = $result;
         }
@@ -167,13 +171,13 @@ class MovieImportController extends Controller
             'name' => 'QFilm',
             'status' => $status,
             'label' => match ($status) {
-                'MATCH_FOUND' => 'Metadata available',
+                'MATCH_FOUND' => 'Download options found',
                 'METADATA_ONLY' => 'Metadata only',
                 'NO_RESULTS_RETURNED' => 'No results returned',
                 default => 'Unavailable',
             },
             'message' => $error ?? match ($status) {
-                'MATCH_FOUND' => 'Matching QFilm movie details and download qualities were found.',
+                'MATCH_FOUND' => 'QFilm listed download qualities. The chosen media is checked before its import starts.',
                 'METADATA_ONLY' => 'QFilm movie details were found, but no downloadable quality was listed.',
                 default => 'QFilm returned no matching movie cards for this search.',
             },
@@ -189,5 +193,16 @@ class MovieImportController extends Controller
             'providerDisplayDiagnostics', 'searchIncomplete', 'technicalError',
             'imports', 'metadataNotice',
         ));
+    }
+
+    /** @param array<string, mixed> $movie */
+    private function redirectAfterImport(array $movie): RedirectResponse
+    {
+        $query = trim((string) ($movie['search_query'] ?? ''));
+        if ($query !== '' && mb_strlen($query) <= 100) {
+            return redirect()->route('admin.library.movies.source-search', ['title' => $query]);
+        }
+
+        return redirect()->route('admin.library.movies.create');
     }
 }

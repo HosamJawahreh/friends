@@ -50,6 +50,7 @@ class MediaResponseUrlValidatorTest extends TestCase
     public function test_rotating_qfilm_cdn_hosts_match_the_observed_strict_host_pattern(): void
     {
         $cdnHosts = [
+            'egy32cccddddffdvwerwe432vxcvxcvbcx321scvxv45cdsw1dfdsfsd.visitmycityfor365days.cc',
             'egy45dffdvwerwe432vxcvxcvbcx321scvxv45cdsw1dfdsfsd.visitmycityfor365days.cc',
             'egy70devssdffdvwerwe432vxcvxcvbcx321scvxv45cdsw1dfdsfsd.visitmycityfor365days.cc',
         ];
@@ -105,6 +106,63 @@ class MediaResponseUrlValidatorTest extends TestCase
                 && $context['redirect_status'] === 302
                 && $context['source_host'] === 'liiivideo.com'
                 && ! array_key_exists('url', $context)),
+        );
+    }
+
+    public function test_qfilm_host_family_rule_does_not_authorize_a_nearby_unobserved_hostname(): void
+    {
+        Http::fake([
+            'liiivideo.com/*' => Http::response('', 302, [
+                'Location' => 'https://egy32ccddddffdvwerwe432vxcvxcvbcx321scvxv45cdsw1dfdsfsd.visitmycityfor365days.cc/media.mp4',
+            ]),
+        ]);
+
+        try {
+            app(MediaResponseUrlValidator::class)->validate([
+                'url' => 'https://liiivideo.com/dl/fixture',
+                'quality' => '720p',
+            ], 'https://qfilm.tv/download/movie/kPVvBscE', ['liiivideo.com'], true);
+            $this->fail('Expected the unobserved CDN hostname to be rejected.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame('A media redirect host is not approved.', $exception->getMessage());
+        }
+
+        Http::assertSentCount(1);
+    }
+
+    public function test_expired_and_rate_limited_media_responses_have_specific_sanitized_errors(): void
+    {
+        $responseStatus = 419;
+        Log::spy();
+        Http::fake(function () use (&$responseStatus) {
+            return Http::response('temporary provider response', $responseStatus, ['Content-Type' => 'text/html']);
+        });
+
+        foreach ([
+            419 => 'The QFilm download link expired. Search again and retry this quality.',
+            429 => 'QFilm is temporarily rate limiting this download. Wait a moment or choose another quality.',
+        ] as $status => $message) {
+            $responseStatus = $status;
+
+            try {
+                app(MediaResponseUrlValidator::class)->validate([
+                    'url' => 'https://liiivideo.com/dl/fixture?token=temporary-secret',
+                    'quality' => '720p',
+                ], 'https://qfilm.tv/download/movie/kPVvBscE', ['liiivideo.com'], true, 42);
+                $this->fail('Expected QFilm HTTP '.$status.' to be rejected.');
+            } catch (RuntimeException $exception) {
+                $this->assertSame($message, $exception->getMessage());
+            }
+        }
+
+        Http::assertSentCount(2);
+        Log::shouldHaveReceived('notice')->twice()->with(
+            'QFilm media endpoint returned an error response.',
+            \Mockery::on(fn (array $context): bool => in_array($context['http_status'] ?? null, [419, 429], true)
+                && $context['media_host'] === 'liiivideo.com'
+                && $context['import_id'] === 42
+                && ! array_key_exists('url', $context)
+                && ! array_key_exists('cookie', $context)),
         );
     }
 

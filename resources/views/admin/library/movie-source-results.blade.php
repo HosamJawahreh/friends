@@ -21,6 +21,16 @@
             </div>
         </section>
 
+        @if (session('status'))
+            <div class="library-studio-status source-import-flash" role="status">
+                <strong>Download queued</strong>
+                <span>{{ session('status') }}</span>
+            </div>
+        @endif
+        @if ($errors->any())
+            <div class="library-studio-status source-results-error" role="alert">{{ $errors->first() }}</div>
+        @endif
+
         @if ($error)
             <div class="library-studio-status source-results-error" role="alert" data-diagnostic-id="{{ $diagnosticId }}">
                 <div>
@@ -89,7 +99,7 @@
                         <div class="eyebrow">MATCHES</div>
                         <h2>Movies to review <span class="source-results-count">{{ count($results) + $localMovies->count() }}</span></h2>
                     </div>
-                    <p>Metadata previews are not playable videos.</p>
+                    <p>Choose a quality to download. The file is verified before it appears in your library.</p>
                 </div>
 
                 <div class="source-results-list">
@@ -151,14 +161,27 @@
                             </div>
                             <div class="source-result-actions">
                                 @if ($result['quality_options'] !== [])
-                                    <form method="POST" action="{{ route('admin.library.movies.source-select') }}">
+                                    <form method="POST" action="{{ route('admin.library.movies.import') }}" class="source-result-download-form" data-movie-import-form>
                                         @csrf
                                         <input type="hidden" name="candidate" value="{{ $result['token'] }}">
-                                        <button class="source-import-button" type="submit">Select movie <span aria-hidden="true">→</span></button>
+                                        <label for="source-quality-{{ $loop->index }}">Download quality</label>
+                                        <div class="source-result-download-controls">
+                                            <select id="source-quality-{{ $loop->index }}" name="variant" required aria-label="Download quality for {{ $result['title'] }}">
+                                                @foreach ($result['quality_options'] as $index => $quality)
+                                                    <option value="{{ $index }}">{{ $quality['quality'] }}{{ ! empty($quality['displayed_size']) ? ' · '.$quality['displayed_size'] : '' }}</option>
+                                                @endforeach
+                                            </select>
+                                            <button class="source-import-button" type="submit">Download movie <span aria-hidden="true">↓</span></button>
+                                        </div>
+                                        <small>Quality is checked again before the download starts.</small>
                                     </form>
-                                    <span class="source-result-duplicate">Media is checked during import</span>
+                                    <form method="POST" action="{{ route('admin.library.movies.source-select') }}" class="source-result-details-form">
+                                        @csrf
+                                        <input type="hidden" name="candidate" value="{{ $result['token'] }}">
+                                        <button class="source-result-details-button" type="submit">Review details <span aria-hidden="true">↗</span></button>
+                                    </form>
                                 @else
-                                    <span class="source-result-duplicate">No downloadable qualities are available</span>
+                                    <span class="source-result-unavailable">No downloadable qualities are available</span>
                                 @endif
                             </div>
                         </article>
@@ -188,5 +211,7 @@
                 </div>
             </section>
         @endif
+
+        @include('admin.library.partials.movie-imports')
     </div>
 @endsection
