@@ -13,7 +13,7 @@ Environment=ORACLE_TASK_POLL_INTERVAL_MS=250
 ExecStart=/usr/bin/node /opt/friends-browser/scripts/oracle-aflaam-worker.mjs
 Restart=always
 RestartSec=2
-TimeoutStopSec=20
+TimeoutStopSec=35
 KillSignal=SIGTERM
 NoNewPrivileges=true
 PrivateTmp=true

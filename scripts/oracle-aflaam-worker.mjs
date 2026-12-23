@@ -5,6 +5,7 @@ import { installMoviePageAdBlocking } from './movie-source-adblock.mjs';
 import { resolveAflaamDownloads } from './aflaam-downloads.mjs';
 import { aflaamHosts } from './movie-source-sites.mjs';
 import {
+  closeActiveContexts,
   connectOverCdpWithRetry,
   disconnectFromCdp,
   withIsolatedContext,
@@ -21,6 +22,9 @@ const taskTimeoutMs = Math.max(30000, Number(process.env.ORACLE_TASK_TIMEOUT_MS 
 let stopping = false;
 let activeTask = null;
 let currentPhase = 'idle';
+let shutdownPromise = null;
+let apiAbortController = new AbortController();
+const activeContexts = new Set();
 
 function safeMessage(error) {
   return String(error?.message || 'Oracle Aflaam task failed.')
@@ -35,11 +39,17 @@ function taskEndpoint(taskId, action) {
 }
 
 async function claimTask() {
-  return postOracleJson(`${taskApiBase}/claim`, taskToken, undefined);
+  return postOracleJson(`${taskApiBase}/claim`, taskToken, undefined, fetch, apiAbortController.signal);
 }
 
 async function sendHeartbeat() {
-  return postOracleJson(`${taskApiBase}/heartbeat`, taskToken, heartbeatPayload(activeTask, currentPhase));
+  return postOracleJson(
+    `${taskApiBase}/heartbeat`,
+    taskToken,
+    heartbeatPayload(activeTask, currentPhase),
+    fetch,
+    apiAbortController.signal,
+  );
 }
 
 export function heartbeatPayload(task, phase) {
@@ -58,7 +68,9 @@ function assertTaskLeaseActive(task) {
 
 async function completeTask(task, payload) {
   try {
-    return await postOracleJson(taskEndpoint(task.task_id, 'complete'), taskToken, payload);
+    return await postOracleJson(
+      taskEndpoint(task.task_id, 'complete'), taskToken, payload, fetch, apiAbortController.signal,
+    );
   } catch (error) {
     error.completionAttempted = true;
     throw error;
@@ -71,7 +83,7 @@ async function failTask(task, errorCode, error) {
     attempt: task.attempt,
     error_code: errorCode,
     message: safeMessage(error),
-  });
+  }, fetch, apiAbortController.signal);
 }
 
 export function searchResultJson(task, outcome) {
@@ -122,6 +134,16 @@ export function heartbeatRetryDelay(failureCount) {
   return Math.min(1000 * (2 ** Math.min(failures - 1, 3)), 8000);
 }
 
+export function markTaskLeaseLost(task, error) {
+  if (!task || error?.httpStatus !== 409) {
+    return false;
+  }
+
+  task.leaseLost = true;
+
+  return true;
+}
+
 export function shouldAcknowledgeTaskFailure(error) {
   return !error?.completionAttempted || error.httpStatus === 422;
 }
@@ -144,7 +166,7 @@ async function processSearchTask(browser, task) {
         await page.close().catch(() => {});
       }
     },
-    new Set(),
+    activeContexts,
     'Aflaam search',
   );
   assertTaskLeaseActive(task);
@@ -160,7 +182,7 @@ async function processResolveTask(browser, task) {
     10000,
     taskTimeoutMs,
     context => resolveAflaamDownloads(context, request.source_url, request.preferred_quality),
-    new Set(),
+    activeContexts,
     'Aflaam media resolution',
   );
   assertTaskLeaseActive(task);
@@ -169,7 +191,9 @@ async function processResolveTask(browser, task) {
     throw new Error('Aflaam returned no validated downloadable quality.');
   }
   const importPayload = buildAflaamImportPayload(task, selected);
-  const acknowledgement = await postOracleJson(importEndpoint, importToken, importPayload);
+  const acknowledgement = await postOracleJson(
+    importEndpoint, importToken, importPayload, fetch, apiAbortController.signal,
+  );
   if (acknowledgement?.accepted !== true || !acknowledgement.import_id) {
     throw new Error('Laravel did not acknowledge the import.');
   }
@@ -205,10 +229,12 @@ async function processTask(browser, task) {
     }
     throw new Error('The Oracle task operation is not supported.');
   } catch (error) {
+    if (stopping) {
+      process.stderr.write(`task=${task.task_id} status=shutdown_interrupted\n`);
+      return;
+    }
     if (error?.httpStatus === 409) {
-      if (activeTask) {
-        activeTask.leaseLost = true;
-      }
+      markTaskLeaseLost(activeTask, error);
       process.stderr.write(`task=${task.task_id} status=lease_lost reason=${safeMessage(error)}\n`);
       return;
     }
@@ -242,11 +268,13 @@ async function runHeartbeatLoop() {
   while (!stopping) {
     try {
       await sendHeartbeat();
+      if (stopping) return;
       failures = 0;
       await new Promise(resolve => setTimeout(resolve, 5000));
     } catch (error) {
+      if (stopping) return;
       if (error?.httpStatus === 409 && activeTask) {
-        activeTask.leaseLost = true;
+        markTaskLeaseLost(activeTask, error);
         process.stderr.write(`task=${activeTask.task_id} status=lease_lost reason=${safeMessage(error)}\n`);
         failures = 0;
         await new Promise(resolve => setTimeout(resolve, 5000));
@@ -266,9 +294,14 @@ export async function runWorker() {
     throw new Error('Oracle task or import HTTPS endpoint credentials are not configured.');
   }
   stopping = false;
+  shutdownPromise = null;
+  apiAbortController = new AbortController();
+  activeContexts.closing = false;
   for (const signal of ['SIGINT', 'SIGTERM']) {
     process.once(signal, () => {
       stopping = true;
+      apiAbortController.abort();
+      shutdownPromise ||= closeActiveContexts(activeContexts);
     });
   }
 
@@ -299,7 +332,9 @@ export async function runWorker() {
     }
   } finally {
     stopping = true;
+    apiAbortController.abort();
     await heartbeatLoop;
+    await (shutdownPromise ||= closeActiveContexts(activeContexts));
     disconnectFromCdp(browser);
   }
 }

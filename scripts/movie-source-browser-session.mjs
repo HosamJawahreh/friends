@@ -22,6 +22,26 @@ export function disconnectFromCdp(browser) {
   return true;
 }
 
+export async function closeActiveContexts(activeContexts, timeoutMs = 5000) {
+  activeContexts.closing = true;
+  const contexts = [...activeContexts];
+  activeContexts.clear();
+
+  await Promise.allSettled(contexts.map(async contextOrCreation => {
+    if (contextOrCreation && typeof contextOrCreation.then === 'function') {
+      contextOrCreation.then(createdContext => createdContext.close().catch(() => {}), () => {});
+
+      return;
+    }
+
+    await withTimeout(
+      () => contextOrCreation.close(),
+      timeoutMs,
+      () => new BrowserInfrastructureError('Browser context cleanup timed out.'),
+    );
+  }));
+}
+
 export async function connectOverCdpWithRetry(connect, endpoint, timeoutMs, attempts = 2, baseDelayMs = 250) {
   let lastError;
 
@@ -84,6 +104,7 @@ export async function withIsolatedContext(
 ) {
   const contextCreation = browser.newContext();
   let context;
+  activeContexts?.add(contextCreation);
 
   try {
     context = await withTimeout(
@@ -92,7 +113,12 @@ export async function withIsolatedContext(
       () => new BrowserInfrastructureError('Browser context creation timed out.'),
     );
   } catch (error) {
-    contextCreation.then(createdContext => createdContext.close().catch(() => {}), () => {});
+    contextCreation.then(createdContext => {
+      activeContexts?.delete(contextCreation);
+      return createdContext.close().catch(() => {});
+    }, () => {
+      activeContexts?.delete(contextCreation);
+    });
     if (error instanceof BrowserInfrastructureError) {
       throw error;
     }
@@ -100,6 +126,11 @@ export async function withIsolatedContext(
     throw new BrowserInfrastructureError('Browser context creation failed.', { cause: error });
   }
 
+  activeContexts?.delete(contextCreation);
+  if (activeContexts?.closing) {
+    await context.close().catch(() => {});
+    throw new BrowserInfrastructureError('Browser context creation completed during worker shutdown.');
+  }
   activeContexts?.add(context);
   try {
     return await withTimeout(

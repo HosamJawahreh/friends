@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   heartbeatPayload,
   heartbeatRetryDelay,
+  markTaskLeaseLost,
   searchResultJson,
   shouldAcknowledgeTaskFailure,
 } from './oracle-aflaam-worker.mjs';
@@ -88,10 +89,13 @@ test('heartbeat retries use bounded exponential delays', () => {
 });
 
 test('a task lease conflict ends task-specific heartbeats and reports only the worker idle heartbeat', () => {
-  assert.deepEqual(heartbeatPayload({ task_id: 'task-1' }, 'searching_aflaam'), {
+  const task = { task_id: 'task-1' };
+  assert.deepEqual(heartbeatPayload(task, 'searching_aflaam'), {
     task_id: 'task-1', phase: 'searching_aflaam',
   });
-  assert.deepEqual(heartbeatPayload({ task_id: 'task-1', leaseLost: true }, 'searching_aflaam'), { phase: 'idle' });
+  assert.equal(markTaskLeaseLost(task, Object.assign(new Error('lease expired'), { httpStatus: 409 })), true);
+  assert.deepEqual(heartbeatPayload(task, 'searching_aflaam'), { phase: 'idle' });
+  assert.equal(markTaskLeaseLost(task, Object.assign(new Error('transient body read failure'), { httpStatus: 200 })), false);
   assert.deepEqual(heartbeatPayload(null, 'idle'), { phase: 'idle' });
 });
 

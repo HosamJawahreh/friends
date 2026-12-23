@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import {
   BrowserInfrastructureError,
   ProviderTimeoutError,
+  closeActiveContexts,
   connectOverCdpWithRetry,
   disconnectFromCdp,
   waitForAutomaticChallenge,
@@ -75,6 +76,24 @@ test('separate browser contexts are closed and removed from the active registry'
   assert.equal(maximumConcurrentContexts, 2);
   assert.equal(contexts.length, 2);
   assert.ok(contexts.every(context => context.closed));
+  assert.equal(activeContexts.size, 0);
+});
+
+test('worker shutdown closes active contexts and closes a context created after shutdown began', async () => {
+  let resolveContext;
+  let contextClosed = false;
+  const contextCreation = new Promise(resolve => { resolveContext = resolve; });
+  const activeContexts = new Set();
+  const operation = withIsolatedContext({ newContext: () => contextCreation }, 1000, 1000, async () => {
+    assert.fail('a context resolved after shutdown must not start provider work');
+  }, activeContexts);
+
+  const cleanup = closeActiveContexts(activeContexts);
+  resolveContext({ async close() { contextClosed = true; } });
+
+  await assert.rejects(operation, BrowserInfrastructureError);
+  await cleanup;
+  assert.equal(contextClosed, true);
   assert.equal(activeContexts.size, 0);
 });
 

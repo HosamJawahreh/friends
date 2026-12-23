@@ -73,7 +73,7 @@ export function buildAflaamImportPayload(task, variant) {
   return payload;
 }
 
-export async function postOracleJson(endpoint, token, payload, fetchImplementation = fetch) {
+export async function postOracleJson(endpoint, token, payload, fetchImplementation = fetch, requestSignal = null) {
   let target;
   try {
     target = new URL(endpoint);
@@ -90,7 +90,9 @@ export async function postOracleJson(endpoint, token, payload, fetchImplementati
     response = await fetchImplementation(target.href, {
       method: 'POST',
       redirect: 'error',
-      signal: AbortSignal.timeout(20000),
+      signal: requestSignal
+        ? AbortSignal.any([AbortSignal.timeout(20000), requestSignal])
+        : AbortSignal.timeout(20000),
       headers: {
         Authorization: `Bearer ${token}`,
         Accept: 'application/json',
