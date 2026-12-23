@@ -341,14 +341,14 @@ export async function runWorker() {
     }
   } finally {
     stopping = true;
-    if (shutdownDeadlineTimer) {
-      clearTimeout(shutdownDeadlineTimer);
-      shutdownDeadlineTimer = null;
-    }
     apiAbortController.abort();
     await heartbeatLoop;
     await (shutdownPromise ||= closeActiveContexts(activeContexts));
     disconnectFromCdp(browser);
+    if (shutdownDeadlineTimer) {
+      clearTimeout(shutdownDeadlineTimer);
+      shutdownDeadlineTimer = null;
+    }
   }
 }
 
