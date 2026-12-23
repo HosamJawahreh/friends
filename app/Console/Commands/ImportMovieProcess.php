@@ -6,6 +6,7 @@ use App\Jobs\ImportMovie;
 use App\Models\MovieImport;
 use App\Support\MovieImportConcurrencySlots;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Log;
 use Throwable;
 
 class ImportMovieProcess extends Command
@@ -61,10 +62,14 @@ class ImportMovieProcess extends Command
 
             app()->call([new ImportMovie((int) $id), 'handle']);
         } catch (Throwable $exception) {
+            Log::error('Detached QFilm import process failed.', [
+                'import_id' => $id,
+                'exception' => $exception::class,
+            ]);
             MovieImport::query()->whereKey($id)->where('process_id', getmypid())->whereIn('status', ['queued', 'starting', 'running'])->update([
                 'status' => 'failed',
                 'phase' => 'Failed',
-                'error' => mb_substr($exception->getMessage(), 0, 800),
+                'error' => 'The detached QFilm process encountered an unexpected error. Retry this import.',
             ]);
             $this->error('Movie import process failed.');
 

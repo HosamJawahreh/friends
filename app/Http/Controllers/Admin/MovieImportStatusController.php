@@ -135,6 +135,14 @@ class MovieImportStatusController extends Controller
 
     private function markExitedProcessesAsFailed(): void
     {
+        MovieImport::query()->where('source', 'QFilm')->where('status', 'queued')->whereNull('process_id')
+            ->where('updated_at', '<=', now()->subMinute())
+            ->update([
+                'status' => 'failed',
+                'phase' => 'Failed',
+                'error' => 'The detached QFilm process did not claim this import. Retry it to start a new process.',
+            ]);
+
         MovieImport::query()->whereIn('status', ['starting', 'running', 'publishing'])
             ->whereNotNull('process_id')->get(['id', 'process_id', 'status'])->each(function (MovieImport $import): void {
                 $processCommandPath = '/proc/'.$import->process_id.'/cmdline';

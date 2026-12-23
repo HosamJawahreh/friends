@@ -125,6 +125,18 @@ class QFilmConcurrentImportTest extends TestCase
         $this->assertTrue(collect($response->json('imports'))->firstWhere('id', $import->id)['can_start']);
     }
 
+    public function test_status_refresh_recovers_a_queued_import_that_no_process_claimed(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        $import = $this->createImport($admin, 'The Equalizer (2014)', 'queued');
+        DB::table('movie_imports')->where('id', $import->getKey())->update(['updated_at' => now()->subMinutes(2)]);
+
+        $this->actingAs($admin)->getJson(route('admin.library.movies.imports.status'))->assertOk();
+
+        $this->assertSame('failed', $import->fresh()->status);
+        $this->assertStringContainsString('did not claim this import', $import->fresh()->error);
+    }
+
     public function test_failed_qfilm_import_retry_launches_a_new_independent_process(): void
     {
         $launcher = \Mockery::mock(MovieImportProcessLauncher::class);
