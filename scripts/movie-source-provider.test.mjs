@@ -25,18 +25,6 @@ function createFakePage(evaluate) {
   };
 }
 
-test('Shoof Aflam provider page remains open until its API evaluation settles', async () => {
-  const evaluation = createDeferred();
-  const page = createFakePage(() => evaluation.promise);
-  const search = searchProvider({ newPage: async () => page }, sites[1], 'Joker (2019)');
-  await new Promise(resolve => setImmediate(resolve));
-
-  assert.equal(page.closed, false);
-  evaluation.resolve([]);
-  assert.deepEqual(await search, []);
-  assert.equal(page.closed, true);
-});
-
 test('TopCinema provider page remains open until metadata lookups settle', async () => {
   const initialSearch = createDeferred();
   const jokerUrl = 'https://web6.topcinema.fan/joker-2019/';

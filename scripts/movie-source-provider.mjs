@@ -1,5 +1,4 @@
 import { searchTopCinema } from './topcinema.mjs';
-import { searchShoofAflam } from './shoofaflam.mjs';
 import { topCinemaHosts } from './movie-source-sites.mjs';
 
 export async function searchProvider(context, site, query) {
@@ -30,9 +29,6 @@ export async function searchProvider(context, site, query) {
       if (result.error) throw new Error(result.error);
       return result.data;
     };
-    if (site.name === 'Shoof Aflam') {
-      return await searchShoofAflam(query, requestJson);
-    }
     const readMicrodata = async url => {
       const response = await page.goto(url, {
         waitUntil: 'domcontentloaded', timeout: Number(process.env.MOVIE_SOURCE_NAVIGATION_TIMEOUT_MS || 12000),

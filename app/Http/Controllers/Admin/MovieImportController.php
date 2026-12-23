@@ -32,7 +32,7 @@ class MovieImportController extends Controller
         $providerDiagnostics = [];
 
         try {
-            $response = $browser->run('search', $query, 'TopCinema,Shoof Aflam');
+            $response = $browser->run('search', $query, 'TopCinema');
             $providerDiagnostics = $response['providers'] ?? [];
             foreach ($response['results'] ?? [] as $result) {
                 if (! is_array($result) || ! in_array($result['site'] ?? null, config('movie_imports.providers'), true)

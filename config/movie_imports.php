@@ -1,7 +1,7 @@
 <?php
 
 return [
-    'providers' => ['TopCinema', 'Shoof Aflam'],
+    'providers' => ['TopCinema'],
     'authorized_media_hosts' => array_values(array_filter(array_map(
         'trim',
         explode(',', (string) env('MOVIE_AUTHORIZED_MEDIA_HOSTS', 'cdn-video.xyz')),

@@ -17,16 +17,16 @@ class MovieImportTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_only_topcinema_and_shoof_aflam_are_registered_for_search(): void
+    public function test_topcinema_is_the_only_registered_provider_for_search(): void
     {
-        $this->assertSame(['TopCinema', 'Shoof Aflam'], config('movie_imports.providers'));
+        $this->assertSame(['TopCinema'], config('movie_imports.providers'));
     }
 
     public function test_search_displays_metadata_without_an_import_action(): void
     {
         $admin = User::factory()->create(['is_admin' => true]);
         $browser = $this->mock(MovieSourceBrowser::class);
-        $browser->shouldReceive('run')->once()->with('search', 'Joker (2019)', 'TopCinema,Shoof Aflam')->andReturn([
+        $browser->shouldReceive('run')->once()->with('search', 'Joker (2019)', 'TopCinema')->andReturn([
             'results' => [[
                 'site' => 'TopCinema', 'post_id' => 114379, 'title' => 'Joker (2019)',
                 'url' => 'https://web6.topcinema.fan/joker-2019/',
@@ -34,15 +34,9 @@ class MovieImportTest extends TestCase
                 'description' => 'Arthur Fleck becomes Joker.', 'year' => '2019',
                 'director' => ['Todd Phillips'], 'cast' => ['Joaquin Phoenix'],
                 'genres' => ['Crime', 'Drama'], 'available' => false,
-            ], [
-                'site' => 'Shoof Aflam', 'title' => 'Joker (2019)',
-                'url' => 'https://shoofaflam.tv/embed/joker-2019/',
-                'poster' => '', 'description' => '', 'year' => '2019',
-                'genres' => ['Drama'], 'available' => false,
             ]],
             'providers' => [
                 ['name' => 'TopCinema', 'status' => 'SUCCESS'],
-                ['name' => 'Shoof Aflam', 'status' => 'SUCCESS'],
             ],
         ]);
 
@@ -85,7 +79,6 @@ class MovieImportTest extends TestCase
             'year' => '2019', 'director' => ['Todd Phillips'],
             'sources' => [
                 'TopCinema' => 'https://web6.topcinema.fan/joker/',
-                'Shoof Aflam' => 'https://shoofaflam.tv/embed/joker/',
             ],
             'download_variants' => [[
                 'quality' => '1080p', 'label' => '2.3 GB',
@@ -119,10 +112,9 @@ class MovieImportTest extends TestCase
             'is_available' => true,
         ]);
         $browser = $this->mock(MovieSourceBrowser::class);
-        $browser->shouldReceive('run')->once()->with('search', 'Joker', 'TopCinema,Shoof Aflam')
+        $browser->shouldReceive('run')->once()->with('search', 'Joker', 'TopCinema')
             ->andReturn(['results' => [], 'providers' => [
                 ['name' => 'TopCinema', 'status' => 'NO_RESULTS'],
-                ['name' => 'Shoof Aflam', 'status' => 'NO_RESULTS'],
             ]]);
 
         $this->actingAs($admin)->get(route('admin.library.movies.source-search', ['title' => 'Joker']))
@@ -134,22 +126,20 @@ class MovieImportTest extends TestCase
         $admin = User::factory()->create(['is_admin' => true]);
         Log::spy();
         $browser = $this->mock(MovieSourceBrowser::class);
-        $browser->shouldReceive('run')->once()->with('search', 'Joker 2019', 'TopCinema,Shoof Aflam')->andReturn([
+        $browser->shouldReceive('run')->once()->with('search', 'Joker 2019', 'TopCinema')->andReturn([
             'results' => [],
             'providers' => [
                 ['name' => 'TopCinema', 'status' => 'PROVIDER_ERROR', 'message' => 'Provider API returned HTTP 503.'],
-                ['name' => 'Shoof Aflam', 'status' => 'PROVIDER_ERROR', 'message' => 'Provider API redirected.'],
             ],
         ]);
 
         $this->actingAs($admin)
             ->get(route('admin.library.movies.source-search', ['title' => 'Joker 2019']))
             ->assertOk()
-            ->assertSee('TopCinema: Provider API returned HTTP 503.', false)
-            ->assertSee('Shoof Aflam: Provider API redirected.', false);
+            ->assertSee('TopCinema: Provider API returned HTTP 503.', false);
 
         Log::shouldHaveReceived('warning')->once()->withArgs(fn (string $message, array $context): bool => $message === 'Movie metadata providers were unavailable.'
-                && count($context['provider_errors'] ?? []) === 2
+                && count($context['provider_errors'] ?? []) === 1
                 && is_string($context['diagnostic_id'] ?? null));
     }
 

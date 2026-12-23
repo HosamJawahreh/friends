@@ -55,7 +55,7 @@ class MovieSourceBrowserTest extends TestCase
             '*' => Process::result(output: '{"results":[]}'),
         ]);
 
-        app(MovieSourceBrowser::class)->run('search', 'Joker', 'TopCinema,Shoof Aflam');
+        app(MovieSourceBrowser::class)->run('search', 'Joker', 'TopCinema');
 
         Process::assertRan([
             $nodePath,
@@ -63,7 +63,7 @@ class MovieSourceBrowserTest extends TestCase
             base_path('scripts/movie-source.mjs'),
             'search',
             'Joker',
-            'TopCinema,Shoof Aflam',
+            'TopCinema',
         ]);
     }
 

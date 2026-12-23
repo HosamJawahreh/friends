@@ -28,10 +28,9 @@
                     </div>
                     <ul class="movie-source-badges" aria-label="Available movie sources">
                         <li>TopCinema</li>
-                        <li>Shoof Aflam</li>
                     </ul>
                 </div>
-                <p class="movie-source-description">Search TopCinema and Shoof Aflam, select a movie, then review its details and download availability. A movie becomes playable only after its video is verified.</p>
+                <p class="movie-source-description">Search TopCinema, select a movie, then review its details and download availability. A movie becomes playable only after its video is verified.</p>
                 <form method="GET" action="{{ route('admin.library.movies.source-search') }}" class="movie-source-form">
                     <label for="source-movie-title">Movie title</label>
                     <div class="movie-source-search-control">

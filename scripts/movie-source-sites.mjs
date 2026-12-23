@@ -4,7 +4,6 @@ export const topCinemaHosts = [
 
 export const sites = [
   { name: 'TopCinema', origin: 'https://web6.topcinema.fan' },
-  { name: 'Shoof Aflam', origin: 'https://shoofaflam.tv' },
 ];
 
 export function allowedMovieUrl(value) {

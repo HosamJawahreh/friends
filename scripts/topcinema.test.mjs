@@ -23,7 +23,7 @@ const microdata = {
 };
 
 test('TopCinema is the sole registered site and rejects lookalike or redirected hosts', () => {
-  assert.deepEqual(sites.map(site => site.name), ['TopCinema', 'Shoof Aflam']);
+  assert.deepEqual(sites.map(site => site.name), ['TopCinema']);
   assert.equal(allowedMovieUrl(joker.url), true);
   assert.equal(allowedMovieUrl('https://topcineema.guru/joker-2019/'), true);
   assert.equal(allowedMovieUrl('https://web6.topcinema.fan.evil.example/joker/'), false);

@@ -6,7 +6,7 @@ import { sites } from './movie-source-sites.mjs';
 
 const action = process.argv[2];
 const query = (process.argv[3] || '').trim();
-const requested = new Set((process.argv[4] || 'TopCinema,Shoof Aflam').split(',').map(value => value.trim()));
+const requested = new Set((process.argv[4] || 'TopCinema').split(',').map(value => value.trim()));
 const cdp = process.env.MOVIE_SOURCE_CDP_URL;
 let browser;
 
