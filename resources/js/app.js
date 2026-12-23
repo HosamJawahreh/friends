@@ -2488,61 +2488,7 @@ const sourceImports = document.querySelector('[data-source-imports]');
 if (sourceImports) {
     const rows = [...sourceImports.querySelectorAll('[data-source-import-id]')];
     const pollError = sourceImports.parentElement.querySelector('[data-import-poll-error]');
-    const activeStarts = new Set();
-    const failedStarts = new Set();
     let timer;
-    const startDirectDownload = async (form, isManualRetry = false) => {
-        const row = form.closest('[data-source-import-id]');
-        const importId = Number(row?.dataset.sourceImportId);
-        if (!row || activeStarts.has(importId) || (failedStarts.has(importId) && !isManualRetry)) return;
-        if (isManualRetry) failedStarts.delete(importId);
-        activeStarts.add(importId);
-        const button = form.querySelector('button[type="submit"]');
-        if (button) {
-            button.disabled = true;
-            button.textContent = 'Downloading...';
-        }
-        try {
-            const response = await fetch(form.action, {
-                method: 'POST',
-                body: new FormData(form),
-                headers: { Accept: 'application/json' },
-                credentials: 'same-origin',
-            });
-            const result = await response.json();
-            if (!response.ok && response.status !== 409) {
-                throw new Error(result.message || `Could not start download (HTTP ${response.status}).`);
-            }
-            if (result.status === 'cancelled') {
-                row.dataset.importStatus = 'cancelled';
-                row.remove();
-            }
-            if (response.status === 409 && pollError) {
-                pollError.textContent = result.message;
-                pollError.hidden = false;
-            }
-            await refreshImports();
-        } catch (error) {
-            failedStarts.add(importId);
-            if (pollError) {
-                pollError.textContent = error.message || 'Could not start the direct download. Try again.';
-                pollError.hidden = false;
-            }
-            console.error('Movie import start failed', error);
-        } finally {
-            activeStarts.delete(importId);
-            if (button) {
-                button.disabled = false;
-                button.textContent = row.dataset.importStatus === 'failed' ? 'Retry download →' : 'Download now →';
-            }
-        }
-    };
-    for (const form of sourceImports.querySelectorAll('[data-import-start-form]')) {
-        form.addEventListener('submit', (event) => {
-            event.preventDefault();
-            startDirectDownload(form, true);
-        });
-    }
     for (const form of sourceImports.querySelectorAll('[data-import-cancel-form]')) {
         form.addEventListener('submit', () => {
             const button = form.querySelector('button[type="submit"]');
@@ -2598,9 +2544,6 @@ if (sourceImports) {
                 bar.style.width = `${item.progress_percent}%`;
                 bar.parentElement.setAttribute('aria-valuenow', String(item.progress_percent));
                 row.querySelector('[data-import-error]').textContent = item.error || '';
-                row.querySelector('[data-import-start-warning]').textContent = item.start_warning || '';
-                const startForm = row.querySelector('[data-import-start-form]');
-                if (startForm) startForm.hidden = !item.can_start;
                 const cancelForm = row.querySelector('[data-import-cancel-form]');
                 if (cancelForm) cancelForm.hidden = !['queued', 'starting', 'running', 'failed'].includes(item.status);
                 const link = row.querySelector('[data-import-movie-link]');
@@ -2610,11 +2553,6 @@ if (sourceImports) {
                 clearInterval(timer);
                 sourceImports.closest('.movie-imports-panel')?.remove();
                 return;
-            }
-            const queuedRows = rows.filter((row) => row.dataset.importStatus === 'queued');
-            for (const queuedRow of queuedRows) {
-                const queuedForm = queuedRow?.querySelector('[data-import-start-form]');
-                if (queuedForm) void startDirectDownload(queuedForm);
             }
             if (!rows.some((row) => ['queued', 'starting', 'running', 'publishing'].includes(row.dataset.importStatus))) clearInterval(timer);
         } catch (error) {

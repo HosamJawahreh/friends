@@ -1,20 +1,20 @@
 <?php
 
 return [
-    'providers' => array_filter(array_map('trim', explode(',', env('MOVIE_SOURCE_PROVIDERS', 'FaselHD,EgyDead,Internet Archive')))),
+    'providers' => ['TopCinema', 'Shoof Aflam'],
+    'authorized_media_hosts' => array_values(array_filter(array_map(
+        'trim',
+        explode(',', (string) env('MOVIE_AUTHORIZED_MEDIA_HOSTS', '')),
+    ))),
     'node' => env('MOVIE_SOURCE_NODE', 'node'),
     'cdp_url' => env('MOVIE_SOURCE_CDP_URL'),
-    'fasel_origin' => env('MOVIE_SOURCE_FASEL_ORIGIN', 'https://web122218x.faselhdx.life'),
     'use_default_cdp_context' => env('MOVIE_SOURCE_USE_DEFAULT_CONTEXT', true),
     'chrome' => env('MOVIE_SOURCE_CHROME'),
     'ld_library_path' => env('MOVIE_SOURCE_LD_LIBRARY_PATH'),
-    'catalog_enabled' => env('MOVIE_CATALOG_ENABLED', true),
     'search_lock_seconds' => max(
         60,
         (int) env('MOVIE_SOURCE_SEARCH_LOCK_SECONDS', 360),
-        (int) env('MOVIE_SOURCE_OVERALL_TIMEOUT_SECONDS', 150)
-            + (int) env('INTERNET_ARCHIVE_SEARCH_BUDGET_SECONDS', 75)
-            + 60,
+        (int) env('MOVIE_SOURCE_OVERALL_TIMEOUT_SECONDS', 150) + 30,
     ),
     'browser_sessions' => [
         'limit' => max(1, (int) env('MOVIE_SOURCE_SESSION_LIMIT', 1)),
@@ -32,14 +32,5 @@ return [
         'overall_search_seconds' => max(30, (int) env('MOVIE_SOURCE_OVERALL_TIMEOUT_SECONDS', 150)),
         'resolve_seconds' => max(30, (int) env('MOVIE_SOURCE_RESOLVE_TIMEOUT_SECONDS', 120)),
         'media_inspection_seconds' => max(5, (int) env('MOVIE_MEDIA_INSPECTION_TIMEOUT_SECONDS', 45)),
-    ],
-    'archive' => [
-        'connect_timeout_seconds' => max(3, (int) env('INTERNET_ARCHIVE_CONNECT_TIMEOUT_SECONDS', 10)),
-        'search_timeout_seconds' => max(5, (int) env('INTERNET_ARCHIVE_SEARCH_TIMEOUT_SECONDS', 30)),
-        'metadata_timeout_seconds' => max(5, (int) env('INTERNET_ARCHIVE_METADATA_TIMEOUT_SECONDS', 25)),
-        'file_timeout_seconds' => max(5, (int) env('INTERNET_ARCHIVE_FILE_TIMEOUT_SECONDS', 15)),
-        'poster_timeout_seconds' => max(5, (int) env('INTERNET_ARCHIVE_POSTER_TIMEOUT_SECONDS', 12)),
-        'retry_attempts' => max(1, min(4, (int) env('INTERNET_ARCHIVE_RETRY_ATTEMPTS', 3))),
-        'search_budget_seconds' => max(15, (int) env('INTERNET_ARCHIVE_SEARCH_BUDGET_SECONDS', 75)),
     ],
 ];

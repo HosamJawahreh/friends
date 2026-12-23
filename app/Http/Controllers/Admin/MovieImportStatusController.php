@@ -20,8 +20,6 @@ class MovieImportStatusController extends Controller
     {
         return response()->json(['imports' => MovieImport::query()->visibleInRecentDownloads()->latest()->get()
             ->map(function (MovieImport $import): array {
-                $staleStart = $import->status === 'starting' && $import->updated_at->lt(now()->subMinutes(2));
-                $canStart = in_array($import->status, ['queued', 'failed'], true) || $staleStart;
 
                 return [
                     'id' => $import->getKey(),
@@ -31,15 +29,22 @@ class MovieImportStatusController extends Controller
                     'downloaded_bytes' => $import->downloaded_bytes,
                     'error' => $import->error,
                     'movie_url' => $import->movie_id ? route('admin.library.movies.show', $import->movie_id) : null,
-                    'can_start' => $canStart,
-                    'start_warning' => $staleStart
-                        ? 'The direct download request did not start. Try again.' : null,
+                    'can_start' => $import->source === 'Authorized Media' && in_array($import->status, ['queued', 'failed'], true),
+                    'start_warning' => null,
                 ];
             })]);
     }
 
     public function start(Request $request, MovieImport $import): JsonResponse|RedirectResponse
     {
+        if ($import->source !== 'Authorized Media') {
+            $message = 'This retired source cannot be restarted.';
+
+            return $request->expectsJson()
+                ? response()->json(['message' => $message], 410)
+                : redirect()->route('admin.library.movies.create')->withErrors(['import' => $message]);
+        }
+
         $importLock = Cache::lock('movie-import-start:'.$import->getKey(), self::DIRECT_DOWNLOAD_LOCK_SECONDS);
         if (! $importLock->get()) {
             $message = 'This import is already being started.';

@@ -52,8 +52,6 @@ class EnsureSingleMovieSearchTest extends TestCase
     public function test_second_search_gets_immediate_conflict_without_changing_provider_status_cache(): void
     {
         $admin = User::factory()->create(['is_admin' => true]);
-        $blockedProviderKey = 'movie-source-blocked:'.md5('FaselHD');
-        Cache::put($blockedProviderKey, 'ACCESS_BLOCKED', now()->addMinutes(30));
         $activeSearch = Cache::lock(self::LOCK_KEY, 60);
         $this->assertTrue($activeSearch->get());
 
@@ -70,8 +68,6 @@ class EnsureSingleMovieSearchTest extends TestCase
             $activeSearch->release();
         }
 
-        $this->assertSame('ACCESS_BLOCKED', Cache::get($blockedProviderKey));
-        $this->assertFalse(Cache::has('movie-source-blocked:'.md5('Internet Archive')));
     }
 
     public function test_search_lock_is_released_when_the_search_throws_an_exception(): void
@@ -96,14 +92,12 @@ class EnsureSingleMovieSearchTest extends TestCase
             ->assertOk();
     }
 
-    public function test_search_lock_lease_exceeds_the_browser_and_archive_search_budgets(): void
+    public function test_search_lock_lease_exceeds_the_browser_search_budget(): void
     {
         $this->assertSame(1, config('movie_imports.browser_sessions.limit'));
         $this->assertSame(0, config('movie_imports.browser_sessions.queue_timeout_seconds'));
         $this->assertGreaterThanOrEqual(
-            config('movie_imports.timeouts.overall_search_seconds')
-                + config('movie_imports.archive.search_budget_seconds')
-                + 60,
+            config('movie_imports.timeouts.overall_search_seconds') + 30,
             config('movie_imports.search_lock_seconds'),
         );
     }

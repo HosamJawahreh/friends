@@ -63,6 +63,7 @@ Route::middleware(['auth', EnsureUserDeviceSession::class])->group(function (): 
         Route::get('/movies/source-search', [MovieImportController::class, 'search'])
             ->middleware([EnsureSingleMovieSearch::class, 'throttle:30,1'])
             ->name('movies.source-search');
+        Route::post('/movies/source-select', [MovieImportController::class, 'select'])->middleware('throttle:30,1')->name('movies.source-select');
         Route::post('/movies/import', [MovieImportController::class, 'store'])->middleware('throttle:10,1')->name('movies.import');
         Route::get('/movies/imports/status', [MovieImportStatusController::class, 'index'])->middleware('throttle:60,1')->name('movies.imports.status');
         Route::post('/movies/imports/{import}/start', [MovieImportStatusController::class, 'start'])->middleware('throttle:30,1')->name('movies.imports.start');

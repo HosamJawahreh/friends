@@ -43,7 +43,7 @@ class MovieSourceBrowserTest extends TestCase
         ]);
     }
 
-    public function test_search_passes_listing_query_and_catalog_identities_separately(): void
+    public function test_search_passes_the_two_metadata_providers_to_the_oracle_worker(): void
     {
         $nodePath = '/opt/alt/alt-nodejs22/root/usr/bin/node';
         config([
@@ -55,7 +55,7 @@ class MovieSourceBrowserTest extends TestCase
             '*' => Process::result(output: '{"results":[]}'),
         ]);
 
-        app(MovieSourceBrowser::class)->run('search', 'Joker', 'FaselHD', ['Joker (2019)']);
+        app(MovieSourceBrowser::class)->run('search', 'Joker', 'TopCinema,Shoof Aflam');
 
         Process::assertRan([
             $nodePath,
@@ -63,8 +63,7 @@ class MovieSourceBrowserTest extends TestCase
             base_path('scripts/movie-source.mjs'),
             'search',
             'Joker',
-            'FaselHD',
-            '["Joker (2019)"]',
+            'TopCinema,Shoof Aflam',
         ]);
     }
 
@@ -74,7 +73,6 @@ class MovieSourceBrowserTest extends TestCase
             'movie_imports.node' => '/opt/alt/alt-nodejs22/root/usr/bin/node',
             'movie_imports.cdp_url' => 'http://127.0.0.1:9222',
             'movie_imports.use_default_cdp_context' => true,
-            'movie_imports.fasel_origin' => 'https://web123x.faselhdx.life',
             'movie_imports.timeouts.challenge_wait_ms' => 20000,
         ]);
         Process::preventStrayProcesses();
@@ -83,7 +81,7 @@ class MovieSourceBrowserTest extends TestCase
         app(MovieSourceBrowser::class)->run('search', 'Joker');
 
         Process::assertRan(fn ($process): bool => ($process->environment['MOVIE_SOURCE_USE_DEFAULT_CONTEXT'] ?? null) === '1'
-            && ($process->environment['MOVIE_SOURCE_FASEL_ORIGIN'] ?? null) === 'https://web123x.faselhdx.life'
+            && ($process->environment['MOVIE_SOURCE_CDP_URL'] ?? null) === 'http://127.0.0.1:9222'
             && ($process->environment['MOVIE_SOURCE_CHALLENGE_WAIT_MS'] ?? null) === '20000');
     }
 

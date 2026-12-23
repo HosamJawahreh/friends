@@ -24,19 +24,14 @@
                 <div class="movie-source-heading">
                     <div>
                         <div class="eyebrow"><span class="eyebrow-dot"></span> SOURCE SEARCH</div>
-                        <h2>Find a movie to download</h2>
+                        <h2>Find movie details</h2>
                     </div>
                     <ul class="movie-source-badges" aria-label="Available movie sources">
-                        <li>FaselHD</li>
-                        <li>EgyDead</li>
-                        <li>Internet Archive</li>
+                        <li>TopCinema</li>
+                        <li>Shoof Aflam</li>
                     </ul>
                 </div>
-                <p class="movie-source-description">Search by title, confirm the poster, then download the verified file directly into your library. Start additional downloads whenever you need; current downloads keep running.</p>
-                <p class="movie-source-readiness" role="status">Browser: {{ $importReadiness['browser_mode'] }}.</p>
-                @if ($importReadiness['missing'] !== [])
-                    <p class="movie-source-readiness" role="alert">Import setup needs attention: {{ implode(' ', $importReadiness['missing']) }}</p>
-                @endif
+                <p class="movie-source-description">Search TopCinema and Shoof Aflam, select a movie, then review its details and download availability. A movie becomes playable only after its video is verified.</p>
                 <form method="GET" action="{{ route('admin.library.movies.source-search') }}" class="movie-source-form">
                     <label for="source-movie-title">Movie title</label>
                     <div class="movie-source-search-control">
@@ -54,7 +49,7 @@
                             </svg>
                         </button>
                     </div>
-                    <p class="movie-source-hint">Choose a match to download it directly to the library. Progress stays visible while you search for another movie.</p>
+                    <p class="movie-source-hint">Search results provide movie details only; video playback requires a local upload.</p>
                     <div class="movie-search-loading" data-movie-search-loading role="status" aria-live="polite" aria-atomic="true" hidden>
                         <span class="video-loading-dots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>
                         <span class="movie-search-loading-copy">

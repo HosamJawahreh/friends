@@ -7,13 +7,10 @@ use App\Http\Controllers\Controller;
 use App\Jobs\ImportMovie;
 use App\Models\Movie;
 use App\Models\MovieImport;
-use App\Support\InternetArchiveMovieProvider;
 use App\Support\MovieImportIdentity;
 use App\Support\MovieSourceBrowser;
-use App\Support\WikipediaMovieCatalog;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -22,298 +19,158 @@ use Throwable;
 
 class MovieImportController extends Controller
 {
-    public function search(Request $request, MovieSourceBrowser $browser, MovieImportIdentity $identity, InternetArchiveMovieProvider $archive, WikipediaMovieCatalog $catalog): View
+    public function search(Request $request, MovieSourceBrowser $browser, MovieImportIdentity $identity): View
     {
         $query = trim($request->validate(['title' => ['required', 'string', 'min:3', 'max:100']])['title']);
-        $results = [];
-        $error = null;
-        $providerDiagnostics = [];
-        $diagnosticId = null;
-        $runtimeDiagnostic = [];
-        $technicalError = null;
         $localMovies = Movie::query()->where('is_available', true)->get()
             ->filter(fn (Movie $movie): bool => $identity->matchesSearch($movie->title, $query))
             ->each(fn (Movie $movie) => $movie->setAttribute('search_display_title', $identity->displayTitle($movie->title, $movie->filename)));
-
-        $metadataNotice = null;
-        $catalogMovies = [];
-        if (config('movie_imports.catalog_enabled', true)) {
-            try {
-                $catalogMovies = $catalog->search($query);
-            } catch (Throwable $exception) {
-                $metadataNotice = 'Film details could not be checked right now.';
-                Log::warning('Movie metadata lookup failed.', ['title' => $query, 'error' => $exception->getMessage()]);
-            }
-        }
-        $sourceSearchQuery = count($catalogMovies) === 1 ? $catalogMovies[0]['title'] : $query;
-        $verificationTitles = array_values(array_map(
-            static fn (array $movie): string => $movie['title'],
-            $catalogMovies,
-        ));
-
-        $providers = config('movie_imports.providers', []);
-        $browserProviders = [];
-        foreach ($providers as $provider) {
-            $cacheKey = 'movie-source-blocked:'.md5($provider);
-            Cache::forget($cacheKey);
-            if ($provider !== 'Internet Archive') {
-                $browserProviders[] = $provider;
-            }
-        }
-
-        $browserResponse = [];
-        $browserException = null;
-        if ($browserProviders !== []) {
-            $browserProviderArgument = count($browserProviders) === 1
-                ? $browserProviders[0]
-                : implode(',', $browserProviders);
-            try {
-                $browserResponse = $verificationTitles === []
-                    ? $browser->run('search', $query, $browserProviderArgument)
-                    : $browser->run('search', $query, $browserProviderArgument, $verificationTitles);
-            } catch (Throwable $exception) {
-                $browserException = $exception;
-            }
-        }
-
-        foreach ($providers as $provider) {
-            try {
-                if ($provider === 'Internet Archive') {
-                    $response = ['results' => $archive->search($sourceSearchQuery)];
-                } else {
-                    if ($browserException !== null) {
-                        throw $browserException;
-                    }
-
-                    $browserResults = $browserResponse['results'] ?? [];
-                    $browserProviderDiagnostics = $browserResponse['providers'] ?? [];
-                    $providerResults = is_array($browserResults)
-                        ? array_values(array_filter(
-                            $browserResults,
-                            fn (mixed $result): bool => is_array($result) && ($result['site'] ?? null) === $provider,
-                        ))
-                        : [];
-                    $providerDiagnostic = is_array($browserProviderDiagnostics)
-                        ? collect($browserProviderDiagnostics)->first(
-                            fn (mixed $diagnostic): bool => is_array($diagnostic) && ($diagnostic['name'] ?? null) === $provider,
-                        )
-                        : null;
-                    $response = [
-                        'results' => $providerResults,
-                        'providers' => is_array($providerDiagnostic) ? [$providerDiagnostic] : [],
-                    ];
-                }
-                $diagnostic = $response['providers'][0] ?? [
-                    'name' => $provider,
-                    'status' => ($response['results'] ?? []) === [] ? 'NO_RESULTS' : 'SUCCESS',
-                ];
-                $providerDiagnostics[] = $diagnostic;
-                if ($diagnostic['status'] === 'ACCESS_BLOCKED') {
-                    continue;
-                }
-                if ($diagnostic['status'] === 'TIMEOUT') {
-                    continue;
-                }
-                foreach ($response['results'] ?? [] as $result) {
-                    if (! is_array($result) || ! isset($result['title'], $result['url'], $result['site'])) {
-                        continue;
-                    }
-                    $description = $result['description'] ?? '';
-                    $result['description'] = is_string($description)
-                        ? Str::limit(trim(preg_replace('/\s+/u', ' ', strip_tags($description))), 220)
-                        : '';
-                    if ($localMovies->contains(fn (Movie $movie): bool => $identity->normalize($movie->title) === $identity->normalize($result['title']))) {
-                        continue;
-                    }
-                    $result['duplicate'] = $identity->exists($result['title']);
-                    $result['token'] = Crypt::encryptString(json_encode($result, JSON_THROW_ON_ERROR));
-                    $results[] = $result;
-                }
-            } catch (Throwable $exception) {
-                $status = $exception instanceof MovieSourceBrowserException
-                    ? $exception->status
-                    : (str_contains($exception->getMessage(), 'ACCESS_BLOCKED') ? 'ACCESS_BLOCKED'
-                        : (preg_match('/timeout|timed out|cURL error 28/i', $exception->getMessage()) ? 'TIMEOUT' : 'PROVIDER_ERROR'));
-                $providerDiagnostics[] = ['name' => $provider, 'status' => $status, 'message' => $exception->getMessage()];
-                if ($exception instanceof MovieSourceBrowserException) {
-                    $diagnosticId = $exception->diagnosticId;
-                    $runtimeDiagnostic = $exception->runtimeDiagnostic;
-                    $technicalError = $exception->getMessage();
-                }
-            }
-        }
-
-        foreach ($localMovies as $movie) {
-            $match = $this->catalogMatch($catalogMovies, $movie->search_display_title, $identity);
-            if ($match !== null) {
-                $movie->setAttribute('search_display_title', $match['title']);
-                $movie->setAttribute('search_description', $movie->description ?: $match['description']);
-                $movie->setAttribute('search_poster', $match['poster']);
-                $movie->setAttribute('search_details_url', $match['details_url']);
-            }
-        }
-
-        foreach ($results as &$result) {
-            $match = $this->catalogMatch($catalogMovies, $result['title'], $identity);
-            if ($match !== null) {
-                $result['title'] = $match['title'];
-                $result['description'] = $match['description'];
-                $result['poster'] = $match['poster'];
-                $result['details_url'] = $match['details_url'];
-                $result['token'] = Crypt::encryptString(json_encode($result, JSON_THROW_ON_ERROR));
-            }
-        }
-        unset($result);
-
-        foreach ($catalogMovies as $movieDetails) {
-            $listed = $localMovies->contains(fn (Movie $movie): bool => $this->sameFilm($movie->search_display_title, $movieDetails['title'], $identity))
-                || collect($results)->contains(fn (array $result): bool => $this->sameFilm($result['title'], $movieDetails['title'], $identity));
-            if (! $listed) {
-                $results[] = [
-                    'site' => 'Wikipedia', 'title' => $movieDetails['title'],
-                    'description' => $movieDetails['description'], 'poster' => $movieDetails['poster'],
-                    'details_url' => $movieDetails['details_url'], 'available' => false,
-                    'duplicate' => $identity->exists($movieDetails['title']),
-                ];
-            }
-        }
-
-        $providerStatuses = collect($providerDiagnostics)->pluck('status');
-        $completedSearches = $providerStatuses->filter(fn (string $status): bool => in_array($status, ['SUCCESS', 'NO_RESULTS'], true))->count();
-        $searchIncomplete = $providerStatuses->contains(fn (string $status): bool => in_array($status, ['ACCESS_BLOCKED', 'TIMEOUT', 'PROVIDER_ERROR', 'INFRASTRUCTURE_ERROR'], true));
-
-        if ($results === [] && $localMovies->isEmpty() && $completedSearches === 0) {
-            $error = $providerDiagnostics === []
-                ? 'No movie sources are available for this search. You can add the movie manually from Movie Studio.'
-                : 'We could not reach any movie sources. Try again later, or add the movie manually from Movie Studio.';
-        }
-
-        if ($error !== null) {
-            $diagnosticId ??= (string) Str::uuid();
-            Log::warning('Movie source search failed.', [
-                'diagnostic_id' => $diagnosticId,
-                'title' => $query,
-                'error' => $technicalError ?? $error,
-                'user_message' => $error,
-                'php_fpm_runtime' => $runtimeDiagnostic,
-            ]);
-        }
-
-        Log::info('Movie source search provider statuses.', [
-            'title' => $query,
-            'providers' => $providerDiagnostics,
-            'result_count' => count($results),
-        ]);
-
-        $imports = MovieImport::query()->visibleInRecentDownloads()->latest()->get();
-        $providerDisplayDiagnostics = collect($providerDiagnostics)
-            ->map(function (array $provider): array {
-                $presentation = match ($provider['status'] ?? null) {
-                    'SUCCESS' => ['label' => 'Available', 'message' => 'This source responded successfully.'],
-                    'NO_RESULTS' => ['label' => 'No results', 'message' => 'No matching titles were found at this source.'],
-                    'ACCESS_BLOCKED' => [
-                        'label' => 'Access denied',
-                        'message' => 'This source denied access on this search. Other sources were checked.',
-                    ],
-                    'TIMEOUT' => ['label' => 'Timed out', 'message' => str_contains((string) ($provider['message'] ?? ''), 'paused')
-                        ? 'This source timed out recently and is paused for 5 minutes.'
-                        : 'This source took too long to respond. Other sources were checked.'],
-                    'INFRASTRUCTURE_ERROR' => ['label' => 'Temporarily unavailable', 'message' => 'The browser service is temporarily unavailable. This source was not marked as blocked.'],
-                    'PROVIDER_ERROR' => ['label' => 'Unavailable', 'message' => 'This source could not complete the search.'],
-                    default => ['label' => 'Status unknown', 'message' => 'The source status could not be confirmed.'],
-                };
-
-                return [
-                    'name' => (string) ($provider['name'] ?? 'Movie source'),
-                    'status' => (string) ($provider['status'] ?? 'UNKNOWN'),
-                    ...$presentation,
-                ];
-            })
-            ->all();
-
-        return view('admin.library.movie-source-results', compact(
-            'query',
-            'results',
-            'error',
-            'diagnosticId',
-            'localMovies',
-            'providerDisplayDiagnostics',
-            'searchIncomplete',
-            'technicalError',
-            'imports',
-            'metadataNotice',
-        ));
-    }
-
-    /** @param array<int, array<string, mixed>> $catalogMovies
-     * @return array<string, mixed>|null
-     */
-    private function catalogMatch(array $catalogMovies, string $title, MovieImportIdentity $identity): ?array
-    {
-        $matches = array_values(array_filter($catalogMovies,
-            fn (array $movie): bool => $identity->normalize($movie['title']) === $identity->normalize($title)));
-        $year = preg_match('/\b((?:19|20)\d{2})\b/u', $title, $parts) ? $parts[1] : null;
-        if ($year !== null) {
-            $matches = array_values(array_filter($matches, fn (array $movie): bool => $movie['year'] === $year));
-        }
-
-        return count($matches) === 1 ? $matches[0] : null;
-    }
-
-    private function sameFilm(string $left, string $right, MovieImportIdentity $identity): bool
-    {
-        if ($identity->normalize($left) !== $identity->normalize($right)) {
-            return false;
-        }
-        $leftYear = preg_match('/\b((?:19|20)\d{2})\b/u', $left, $leftParts) ? $leftParts[1] : null;
-        $rightYear = preg_match('/\b((?:19|20)\d{2})\b/u', $right, $rightParts) ? $rightParts[1] : null;
-
-        return $leftYear === null || $rightYear === null || $leftYear === $rightYear;
-    }
-
-    public function store(Request $request, MovieImportIdentity $identity): RedirectResponse
-    {
-        $token = $request->validate(['candidate' => ['required', 'string', 'max:5000']])['candidate'];
+        $results = [];
+        $error = null;
+        $diagnosticId = null;
+        $technicalError = null;
+        $providerDiagnostics = [];
 
         try {
-            $candidate = json_decode(Crypt::decryptString($token), true, 512, JSON_THROW_ON_ERROR);
+            $response = $browser->run('search', $query, 'TopCinema,Shoof Aflam');
+            $providerDiagnostics = $response['providers'] ?? [];
+            foreach ($response['results'] ?? [] as $result) {
+                if (! is_array($result) || ! in_array($result['site'] ?? null, config('movie_imports.providers'), true)
+                    || ($result['available'] ?? null) !== false || ! isset($result['title'], $result['url'])) {
+                    continue;
+                }
+                if ($localMovies->contains(fn (Movie $movie): bool => $identity->normalize($movie->title) === $identity->normalize($result['title']))) {
+                    continue;
+                }
+                $result['description'] = Str::limit(trim(strip_tags((string) ($result['description'] ?? ''))), 220);
+                $result['sources'] = [$result['site'] => $result['url']];
+                $year = (string) ($result['year'] ?? '');
+                $key = $identity->normalize($result['title']).':'.$year;
+                if (isset($results[$key])) {
+                    $results[$key]['sources'][$result['site']] = $result['url'];
+                    foreach (['description', 'poster', 'genres', 'director', 'writers', 'cast'] as $field) {
+                        if (empty($results[$key][$field]) && ! empty($result[$field])) {
+                            $results[$key][$field] = $result[$field];
+                        }
+                    }
+                } else {
+                    $results[$key] = $result;
+                }
+            }
+            $results = array_values($results);
+            foreach ($results as &$result) {
+                $result['token'] = Crypt::encryptString(json_encode($result, JSON_THROW_ON_ERROR));
+            }
+            unset($result);
+        } catch (Throwable $exception) {
+            $technicalError = $exception->getMessage();
+            $diagnosticId = $exception instanceof MovieSourceBrowserException ? $exception->diagnosticId : (string) Str::uuid();
+            $providerDiagnostics = array_map(
+                fn (string $name): array => [
+                    'name' => $name,
+                    'status' => $exception instanceof MovieSourceBrowserException ? $exception->status : 'PROVIDER_ERROR',
+                ],
+                config('movie_imports.providers'),
+            );
+            Log::warning('Movie metadata search failed.', ['diagnostic_id' => $diagnosticId, 'error' => $technicalError]);
+        }
+
+        $searchIncomplete = collect($providerDiagnostics)->contains(fn (array $provider): bool => ! in_array($provider['status'] ?? '', ['SUCCESS', 'NO_RESULTS'], true));
+        if ($searchIncomplete && $results === [] && $localMovies->isEmpty()) {
+            $error = 'Movie metadata is temporarily unavailable. Try again later.';
+            $diagnosticId ??= (string) Str::uuid();
+        }
+        $providerDisplayDiagnostics = collect($providerDiagnostics)->map(static function (array $provider): array {
+            $status = (string) ($provider['status'] ?? 'UNKNOWN');
+
+            return [
+                'name' => (string) ($provider['name'] ?? 'Movie source'),
+                'status' => $status,
+                'label' => match ($status) {
+                    'SUCCESS' => 'Metadata available',
+                    'NO_RESULTS' => 'No results',
+                    default => 'Unavailable',
+                },
+                'message' => match ($status) {
+                    'SUCCESS' => 'Movie details were found. Video availability is unverified.',
+                    'NO_RESULTS' => 'No matching movie details were found.',
+                    default => 'Movie details could not be checked. You can retry now.',
+                },
+            ];
+        })->all();
+
+        $imports = MovieImport::query()->visibleInRecentDownloads()->latest()->get();
+        $metadataNotice = null;
+
+        return view('admin.library.movie-source-results', compact(
+            'query', 'results', 'error', 'diagnosticId', 'localMovies',
+            'providerDisplayDiagnostics', 'searchIncomplete', 'technicalError',
+            'imports', 'metadataNotice',
+        ));
+    }
+
+    public function store(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'candidate' => ['required', 'string', 'max:10000'],
+            'media_url' => ['required', 'url', 'max:2000'],
+            'rights_confirmed' => ['accepted'],
+        ]);
+        try {
+            $movie = json_decode(Crypt::decryptString($data['candidate']), true, 512, JSON_THROW_ON_ERROR);
         } catch (Throwable) {
             return back()->withErrors(['candidate' => 'This movie preview has expired. Search again.']);
         }
-
-        $site = $candidate['site'] ?? null;
-        $url = $candidate['url'] ?? null;
-        $title = trim($candidate['title'] ?? '');
-        $poster = $candidate['poster'] ?? null;
-        $description = $candidate['description'] ?? null;
-        $host = parse_url($url ?: '', PHP_URL_HOST);
-        $allowed = ($site === 'FaselHD' && preg_match('/^(?:www\.faselhd\.cc|web\d+x\.faselhdx\.life)$/', $host ?: '') && str_starts_with(parse_url($url, PHP_URL_PATH) ?: '', '/movies/'))
-            || ($site === 'EgyDead' && $host === 'tv10.egydead.live' && preg_match('/^\/(?:مشاهدة-)?فيلم[-\/]/u', urldecode(parse_url($url, PHP_URL_PATH) ?: '')))
-            || ($site === 'Internet Archive' && $host === 'archive.org' && (
-                preg_match('~^/details/[A-Za-z0-9._-]+$~', parse_url($url, PHP_URL_PATH) ?: '')
-                || preg_match('~^/download/[A-Za-z0-9._-]+/[^/]+$~', parse_url($url, PHP_URL_PATH) ?: '')
-            ));
-
-        if (! $allowed || ! str_starts_with($url, 'https://') || $title === '' || mb_strlen($title) > 255) {
-            return back()->withErrors(['candidate' => 'This movie source is invalid. Search again.']);
+        if (! is_array($movie) || ! is_string($movie['title'] ?? null)
+            || ! is_array($movie['sources'] ?? null)) {
+            return back()->withErrors(['candidate' => 'This movie preview is invalid. Search again.']);
         }
-
-        if ($identity->exists($title)) {
-            return back()->withErrors(['candidate' => 'This movie is already in the library or import queue.']);
+        $url = $data['media_url'];
+        $host = parse_url($url, PHP_URL_HOST);
+        $path = parse_url($url, PHP_URL_PATH);
+        if (parse_url($url, PHP_URL_SCHEME) !== 'https'
+            || parse_url($url, PHP_URL_USER) !== null
+            || ! in_array($host, config('movie_imports.authorized_media_hosts'), true)
+            || ! is_string($path) || ! preg_match('/\.mp4$/i', $path)) {
+            return back()->withErrors(['media_url' => 'Use an HTTPS MP4 URL from an approved media host.']);
+        }
+        $title = trim($movie['title']);
+        if ($title === '' || mb_strlen($title) > 255 || app(MovieImportIdentity::class)->exists($title)) {
+            return back()->withErrors(['candidate' => 'This movie is already in the library or cannot be imported.']);
         }
 
         $import = MovieImport::query()->create([
             'user_id' => $request->user()->getKey(),
             'title' => $title,
-            'description' => is_string($description) ? Str::limit(trim(strip_tags($description)), 2000, '') : null,
-            'source' => $site,
+            'description' => Str::limit(trim(strip_tags((string) ($movie['description'] ?? ''))), 2000, ''),
+            'source' => 'Authorized Media',
             'source_url' => $url,
-            'poster_url' => is_string($poster) && str_starts_with($poster, 'https://') ? $poster : null,
+            'poster_url' => is_string($movie['poster'] ?? null) && str_starts_with($movie['poster'], 'https://') ? $movie['poster'] : null,
+            'source_metadata' => array_intersect_key($movie, array_flip([
+                'original_title', 'year', 'genres', 'director', 'writers', 'cast',
+                'imdb_rating', 'displayed_rating', 'sources',
+            ])),
             'status' => 'queued',
         ]);
-
         ImportMovie::dispatch($import->getKey())->onConnection('background');
 
-        return redirect()->route('admin.library.movies.create')->with('status', 'Direct download is starting. Its progress appears below.');
+        return redirect()->route('admin.library.movies.create')->with('status', 'Movie download queued. It will be playable after file verification.');
+    }
+
+    public function select(Request $request): View|RedirectResponse
+    {
+        $token = $request->validate(['candidate' => ['required', 'string', 'max:10000']])['candidate'];
+        try {
+            $movie = json_decode(Crypt::decryptString($token), true, 512, JSON_THROW_ON_ERROR);
+        } catch (Throwable) {
+            return back()->withErrors(['candidate' => 'This movie preview has expired. Search again.']);
+        }
+        if (! is_array($movie) || ! isset($movie['title'], $movie['sources'])
+            || ! is_array($movie['sources'])
+            || array_diff(array_keys($movie['sources']), config('movie_imports.providers')) !== []) {
+            return back()->withErrors(['candidate' => 'This movie preview is invalid. Search again.']);
+        }
+
+        return view('admin.library.movie-selected', ['movie' => $movie, 'token' => $token]);
     }
 }

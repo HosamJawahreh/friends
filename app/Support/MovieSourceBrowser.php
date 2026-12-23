@@ -15,7 +15,6 @@ class MovieSourceBrowser
 {
     public function __construct(
         private ExecutableFinder $executableFinder,
-        private InternetArchiveMovieProvider $archive,
         private MovieBrowserSessionLimiter $sessionLimiter,
     ) {}
 
@@ -44,8 +43,9 @@ class MovieSourceBrowser
      */
     public function run(string $action, string $value, ?string $site = null, ?array $verificationTitles = null): array
     {
-        if ($action === 'resolve' && parse_url($value, PHP_URL_HOST) === 'archive.org') {
-            return $this->archive->resolve($value);
+        $providers = array_filter(array_map('trim', explode(',', $site ?? implode(',', config('movie_imports.providers')))));
+        if ($action !== 'search' || array_diff($providers, config('movie_imports.providers')) !== []) {
+            throw new RuntimeException('Only configured movie metadata providers can be searched.');
         }
         $node = $this->nodeExecutablePath();
         if ($node === null) {
@@ -515,7 +515,6 @@ JS;
 
         $environment = [
             'MOVIE_SOURCE_CDP_URL' => $cdpUrl,
-            'MOVIE_SOURCE_FASEL_ORIGIN' => (string) config('movie_imports.fasel_origin'),
             'MOVIE_SOURCE_USE_DEFAULT_CONTEXT' => config('movie_imports.use_default_cdp_context', true) ? '1' : '0',
             'MOVIE_SOURCE_CHROME' => $chrome,
             'MOVIE_SOURCE_CDP_CONNECT_TIMEOUT_MS' => (string) config('movie_imports.timeouts.cdp_connect_ms', 10000),

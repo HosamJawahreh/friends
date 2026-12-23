@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'upload_id',
     'public_stream_token',
     'public_stream_path',
+    'source_metadata',
 ])]
 class Movie extends Model
 {
@@ -25,6 +26,7 @@ class Movie extends Model
         return [
             'file_size_bytes' => 'integer',
             'is_available' => 'boolean',
+            'source_metadata' => 'array',
         ];
     }
 

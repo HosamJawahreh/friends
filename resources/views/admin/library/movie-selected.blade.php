@@ -1,0 +1,42 @@
+@extends('layouts.app')
+
+@section('title', $movie['title'].' · Movie details')
+
+@section('content')
+    <div class="page-shell upload-page library-studio-page source-results-page">
+        <a class="back-link" href="{{ route('admin.library.movies.create') }}">← Movie studio</a>
+        <section class="library-studio-heading">
+            <div class="eyebrow">SELECTED MOVIE</div>
+            <h1>{{ $movie['title'] }}</h1>
+            <p>Details from {{ implode(' and ', array_keys($movie['sources'])) }}.</p>
+        </section>
+        <section class="admin-panel source-provider-panel">
+            @if (! empty($movie['poster']))
+                <img src="{{ $movie['poster'] }}" alt="Poster for {{ $movie['title'] }}" loading="lazy" referrerpolicy="no-referrer">
+            @endif
+            <p>{{ $movie['description'] ?: 'No description was available.' }}</p>
+            @if (! empty($movie['year']))<p>Release year: {{ $movie['year'] }}</p>@endif
+            @if (! empty($movie['genres']))<p>Genres: {{ implode(', ', $movie['genres']) }}</p>@endif
+            @if (! empty($movie['director']))<p>Director: {{ implode(', ', $movie['director']) }}</p>@endif
+            @if (! empty($movie['writers']))<p>Writers: {{ implode(', ', $movie['writers']) }}</p>@endif
+            @if (! empty($movie['cast']))<p>Cast: {{ implode(', ', $movie['cast']) }}</p>@endif
+            @if (! empty($movie['imdb_rating']))<p>Displayed IMDb rating: {{ $movie['imdb_rating'] }}</p>@endif
+            @foreach ($movie['sources'] as $source => $url)
+                <p><a href="{{ $url }}" target="_blank" rel="noopener noreferrer">{{ $source }} details</a></p>
+            @endforeach
+            <p role="status">Neither metadata provider supplied an authorized downloadable video. This movie cannot be downloaded from those sources.</p>
+            @if (config('movie_imports.authorized_media_hosts') !== [])
+                <form method="POST" action="{{ route('admin.library.movies.import') }}">
+                    @csrf
+                    <input type="hidden" name="candidate" value="{{ $token }}">
+                    <label for="authorized-media-url">Approved direct MP4 URL</label>
+                    <input id="authorized-media-url" name="media_url" type="url" required value="{{ old('media_url') }}" placeholder="https://approved-host.example/movie.mp4">
+                    <label><input name="rights_confirmed" type="checkbox" value="1" required> I have permission to download and store this video.</label>
+                    @if ($errors->any())<p role="alert">{{ $errors->first() }}</p>@endif
+                    <button class="source-import-button" type="submit">Download and verify movie →</button>
+                </form>
+            @endif
+            <a href="{{ route('admin.library.movies.create') }}">Upload a video you own to your private library →</a>
+        </section>
+    </div>
+@endsection

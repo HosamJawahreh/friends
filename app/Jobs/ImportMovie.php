@@ -4,10 +4,8 @@ namespace App\Jobs;
 
 use App\Exceptions\MovieImportCancelledException;
 use App\Models\MovieImport;
-use App\Support\InternetArchiveMovieProvider;
 use App\Support\MovieImportIdentity;
 use App\Support\MovieLibraryWriter;
-use App\Support\MovieSourceBrowser;
 use App\Support\PosterArtworkGenerator;
 use Illuminate\Contracts\Process\InvokedProcess;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -34,7 +32,7 @@ class ImportMovie implements ShouldQueue
 
     public function __construct(public int $importId, public bool $directDownload = false) {}
 
-    public function handle(MovieSourceBrowser $browser, InternetArchiveMovieProvider $archive, MovieImportIdentity $identity, MovieLibraryWriter $writer, PosterArtworkGenerator $posters, ?ExecutableFinder $executableFinder = null): void
+    public function handle(MovieImportIdentity $identity, MovieLibraryWriter $writer, PosterArtworkGenerator $posters, ?ExecutableFinder $executableFinder = null): void
     {
         $executableFinder ??= new ExecutableFinder;
         $diagnosticId = (string) Str::uuid();
@@ -48,6 +46,18 @@ class ImportMovie implements ShouldQueue
         }
 
         $import = MovieImport::query()->findOrFail($this->importId);
+        $mediaHost = parse_url($import->source_url, PHP_URL_HOST);
+        if ($import->source !== 'Authorized Media'
+            || parse_url($import->source_url, PHP_URL_SCHEME) !== 'https'
+            || ! in_array($mediaHost, config('movie_imports.authorized_media_hosts', []), true)) {
+            $import->update([
+                'status' => 'failed',
+                'phase' => 'Source unavailable',
+                'error' => 'This source is not approved for download.',
+            ]);
+
+            return;
+        }
         $directory = 'movies/.imports/'.$import->getKey();
         $posterPath = null;
         $disk = Storage::disk('local');
@@ -66,54 +76,11 @@ class ImportMovie implements ShouldQueue
                 throw new RuntimeException('This movie is already in the library.');
             }
 
-            $resolutionError = null;
-            if ($import->source === 'Internet Archive') {
-                $variants = $archive->resolve($import->source_url)['variants'] ?? [];
-            } else {
-                try {
-                    $variants = $this->resolveBrowserVariants($browser, $import->source_url);
-                } catch (Throwable $exception) {
-                    $resolutionError = $this->sanitizeDiagnosticText($exception->getMessage());
-                    $variants = [];
-                    Log::warning('Movie import source resolution failed.', [
-                        'diagnostic_id' => $diagnosticId,
-                        'import_id' => $this->importId,
-                        'source' => $import->source,
-                        'source_host' => parse_url($import->source_url, PHP_URL_HOST),
-                        'exception' => $exception::class,
-                        'error' => $resolutionError,
-                    ]);
-                }
-            }
+            $variants = [['quality' => 0, 'url' => $import->source_url]];
             $this->ensureImportIsRunning();
 
             $temporary = $directory.'/movie.mp4';
-            $lastError = $resolutionError
-                ?? $this->download($import, $variants, $import->source_url, $temporary, $disk, $diagnosticId, $executableFinder);
-
-            if ($lastError !== null && $import->source === 'FaselHD') {
-                try {
-                    $fallback = $browser->run('search', $import->title, 'EgyDead')['results'][0] ?? null;
-                    if ($fallback !== null) {
-                        $fallbackVariants = $browser->run('resolve', $fallback['url'])['variants'] ?? [];
-                        $lastError = $this->download($import, $fallbackVariants, $fallback['url'], $temporary, $disk, $diagnosticId, $executableFinder);
-                        if ($lastError === null) {
-                            $import->update(['source' => 'EgyDead', 'source_url' => $fallback['url'], 'poster_url' => $fallback['poster'] ?? $import->poster_url]);
-                        }
-                    }
-                } catch (Throwable $exception) {
-                    $lastError = $this->sanitizeDiagnosticText($exception->getMessage());
-                    Log::warning('Movie import fallback source resolution failed.', [
-                        'diagnostic_id' => $diagnosticId,
-                        'import_id' => $this->importId,
-                        'source' => 'EgyDead',
-                        'source_host' => parse_url($fallback['url'] ?? '', PHP_URL_HOST),
-                        'exception' => $exception::class,
-                        'error' => $lastError,
-                    ]);
-                }
-                $this->ensureImportIsRunning();
-            }
+            $lastError = $this->download($import, $variants, $import->source_url, $temporary, $disk, $diagnosticId, $executableFinder);
 
             if ($lastError !== null) {
                 throw new RuntimeException(mb_substr($lastError, 0, 500));
@@ -125,7 +92,7 @@ class ImportMovie implements ShouldQueue
             $destination = 'movies/'.$name;
             $posterPath = 'movies/Movie.Import.'.$import->getKey().'.poster.webp';
 
-            if ($import->poster_url && in_array(parse_url($import->poster_url, PHP_URL_HOST), ['static.faselhdcdn.com', 'tv10.egydead.live', 'archive.org', 'upload.wikimedia.org'], true)) {
+            if ($import->poster_url && in_array(parse_url($import->poster_url, PHP_URL_HOST), ['web6.topcinema.fan', 'topcineema.guru', 'shoofaflam.tv', 'image.tmdb.org'], true)) {
                 try {
                     $response = Http::timeout(30)->get($import->poster_url);
                     if ($response->successful() && strlen($response->body()) <= 8_000_000) {
@@ -152,6 +119,9 @@ class ImportMovie implements ShouldQueue
 
             try {
                 $movie = $writer->store($destination, $name, $disk->size($destination), $import->title, $import->description ?? '', $posterPath)['movie'];
+                if (is_array($import->source_metadata)) {
+                    $movie->update(['source_metadata' => $import->source_metadata]);
+                }
                 $import->update(['status' => 'complete', 'phase' => 'Complete', 'progress_percent' => 100, 'movie_id' => $movie->getKey()]);
                 Log::info('Movie import completed.', [
                     'diagnostic_id' => $diagnosticId,
@@ -447,18 +417,6 @@ class ImportMovie implements ShouldQueue
         if (! $this->isImportRunning()) {
             throw new MovieImportCancelledException;
         }
-    }
-
-    /** @return array<int, array<string, mixed>> */
-    private function resolveBrowserVariants(MovieSourceBrowser $browser, string $sourceUrl): array
-    {
-        $response = $browser->run('resolve', $sourceUrl);
-        $variants = $response['variants'] ?? null;
-        if (! is_array($variants)) {
-            throw new RuntimeException('Movie source returned an invalid stream variant list.');
-        }
-
-        return array_values(array_filter($variants, 'is_array'));
     }
 
     private function isImportRunning(): bool

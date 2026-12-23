@@ -6,23 +6,23 @@ test('prefers the matching source-page title, synopsis, and poster over search-c
   const result = enrichMovieResult({
     title: 'The Equalizer',
     description: 'Unrelated search-card text',
-    poster: 'https://static.faselhdcdn.com/cards/wide-banner.jpg',
+    poster: 'https://web6.topcinema.fan/cards/wide-banner.jpg',
   }, {
     titles: [
-      { value: 'The Equalizer 3 (2023) | FaselHD', source: 'og:title' },
+      { value: 'The Equalizer 3 (2023) | TopCinema', source: 'og:title' },
       { value: 'Related recommendations', source: 'h1' },
     ],
     year: '2023-08-30',
     descriptions: ['Robert McCall finds himself at home in Southern Italy.'],
     images: [
-      { url: 'https://static.faselhdcdn.com/images/site-logo.png', width: 400, height: 80, className: 'logo' },
-      { url: 'https://static.faselhdcdn.com/images/equalizer-3-poster.jpg', width: 600, height: 900, className: 'movie-poster', source: 'img' },
+      { url: 'https://web6.topcinema.fan/images/site-logo.png', width: 400, height: 80, className: 'logo' },
+      { url: 'https://web6.topcinema.fan/images/equalizer-3-poster.jpg', width: 600, height: 900, className: 'movie-poster', source: 'img' },
     ],
   }, 'The Equalizer');
 
   assert.equal(result.title, 'The Equalizer 3 (2023)');
   assert.equal(result.description, 'Robert McCall finds himself at home in Southern Italy.');
-  assert.equal(result.poster, 'https://static.faselhdcdn.com/images/equalizer-3-poster.jpg');
+  assert.equal(result.poster, 'https://web6.topcinema.fan/images/equalizer-3-poster.jpg');
 });
 
 test('does not replace result metadata with an unrelated source-page heading', () => {
