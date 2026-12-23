@@ -32,7 +32,7 @@ async function searchProvider(context, site) {
         if (response.type === 'opaqueredirect' || response.status >= 300 && response.status < 400) {
           return { error: 'Provider API redirected.' };
         }
-        if (!response.ok) return { error: `Provider API returned HTTP ${response.status()}.` };
+        if (!response.ok) return { error: `Provider API returned HTTP ${response.status}.` };
         return { data: await response.json() };
       }, { endpoint: url, timeoutMs: Number(process.env.MOVIE_SOURCE_HTTP_TIMEOUT_MS || 12000) });
       if (result.error) throw new Error(result.error);

@@ -118,4 +118,16 @@ class MovieImportTest extends TestCase
         $this->actingAs($admin)->get(route('admin.library.movies.source-search', ['title' => 'Joker']))
             ->assertOk()->assertSee('YOUR LIBRARY')->assertSee(route('admin.library.movies.show', $movie));
     }
+
+    public function test_search_explains_when_the_required_oracle_tunnel_is_missing(): void
+    {
+        config(['movie_imports.cdp_url' => null]);
+        $admin = User::factory()->create(['is_admin' => true]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.library.movies.source-search', ['title' => 'Joker 2019']))
+            ->assertOk()
+            ->assertSee('not connected to the Oracle browser service')
+            ->assertSee('MOVIE_SOURCE_CDP_URL');
+    }
 }

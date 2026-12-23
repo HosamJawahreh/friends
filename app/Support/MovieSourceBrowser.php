@@ -503,10 +503,7 @@ JS;
         $chrome = (string) config('movie_imports.chrome');
         $cdpUrl = (string) config('movie_imports.cdp_url');
         if ($cdpUrl === '') {
-            $chrome = $chrome !== '' ? $chrome : ($this->executableFinder->find('google-chrome') ?: $this->executableFinder->find('chromium') ?: $this->executableFinder->find('chromium-browser') ?: '');
-            if ($chrome === '' || ! is_executable($chrome)) {
-                throw new RuntimeException('Chrome is unavailable to PHP. Install Chrome or set MOVIE_SOURCE_CHROME to its full executable path.');
-            }
+            throw new RuntimeException('The Oracle Chromium CDP tunnel is not configured. Set MOVIE_SOURCE_CDP_URL to the existing SSH tunnel endpoint.');
         }
 
         $configuredLibraryPath = (string) config('movie_imports.ld_library_path');

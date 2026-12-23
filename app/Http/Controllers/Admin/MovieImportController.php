@@ -72,12 +72,15 @@ class MovieImportController extends Controller
                 ],
                 config('movie_imports.providers'),
             );
+            $error = str_contains($technicalError, 'MOVIE_SOURCE_CDP_URL')
+                ? 'Movie search is not connected to the Oracle browser service. Configure MOVIE_SOURCE_CDP_URL on the application server.'
+                : 'Movie metadata is temporarily unavailable. Try again later.';
             Log::warning('Movie metadata search failed.', ['diagnostic_id' => $diagnosticId, 'error' => $technicalError]);
         }
 
         $searchIncomplete = collect($providerDiagnostics)->contains(fn (array $provider): bool => ! in_array($provider['status'] ?? '', ['SUCCESS', 'NO_RESULTS'], true));
         if ($searchIncomplete && $results === [] && $localMovies->isEmpty()) {
-            $error = 'Movie metadata is temporarily unavailable. Try again later.';
+            $error ??= 'Movie metadata is temporarily unavailable. Try again later.';
             $diagnosticId ??= (string) Str::uuid();
         }
         $providerDisplayDiagnostics = collect($providerDiagnostics)->map(static function (array $provider): array {
