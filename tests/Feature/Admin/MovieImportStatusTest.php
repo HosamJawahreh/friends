@@ -16,6 +16,7 @@ class MovieImportStatusTest extends TestCase
 
     public function test_retired_remote_import_cannot_be_restarted(): void
     {
+        config(['movie_imports.cdp_url' => 'http://127.0.0.1:9222']);
         $admin = User::factory()->create(['is_admin' => true]);
         $import = MovieImport::query()->create([
             'user_id' => $admin->id,
@@ -55,21 +56,24 @@ class MovieImportStatusTest extends TestCase
         Storage::fake('local');
         Process::preventStrayProcesses();
         Process::fake(fn () => Process::result(errorOutput: 'Probe failed.', exitCode: 1));
-        config(['movie_imports.authorized_media_hosts' => ['media.example']]);
+        config(['movie_imports.authorized_media_hosts' => ['cdn-video.xyz']]);
         $admin = User::factory()->create(['is_admin' => true]);
         $import = MovieImport::query()->create([
             'user_id' => $admin->id,
             'title' => 'Joker (2019)',
-            'source' => 'Authorized Media',
-            'source_url' => 'https://media.example/joker.mp4',
+            'source' => 'TopCinema',
+            'source_url' => 'https://web6.topcinema.fan/joker/',
             'status' => 'queued',
-            'source_metadata' => ['year' => '2019', 'director' => ['Todd Phillips']],
+            'source_metadata' => [
+                'year' => '2019', 'director' => ['Todd Phillips'],
+                'download_url' => 'https://serv-stream.cdn-video.xyz/joker.mp4?token=short',
+            ],
         ]);
 
         app()->call([new ImportMovie($import->id), 'handle']);
 
         $this->assertSame('failed', $import->fresh()->status);
         $this->assertDatabaseCount('movies', 0);
-        Process::assertRan(fn ($process): bool => in_array('https://media.example/joker.mp4', $process->command, true));
+        Process::assertRan(fn ($process): bool => in_array('https://serv-stream.cdn-video.xyz/joker.mp4?token=short', $process->command, true));
     }
 }

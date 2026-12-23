@@ -44,7 +44,14 @@ class MovieSourceBrowser
     public function run(string $action, string $value, ?string $site = null, ?array $verificationTitles = null): array
     {
         $providers = array_filter(array_map('trim', explode(',', $site ?? implode(',', config('movie_imports.providers')))));
-        if ($action !== 'search' || array_diff($providers, config('movie_imports.providers')) !== []) {
+        $host = parse_url($value, PHP_URL_HOST);
+        $allowedTopCinemaHosts = ['topcineema.guru', 'web6.topcinema.fan', 'topcineema.com', 'web.topcineema.com'];
+        if (! in_array($action, ['search', 'resolve'], true)
+            || ($action === 'search' && array_diff($providers, config('movie_imports.providers')) !== [])
+            || ($action === 'resolve' && (parse_url($value, PHP_URL_SCHEME) !== 'https'
+                || parse_url($value, PHP_URL_USER) !== null
+                || parse_url($value, PHP_URL_PASS) !== null
+                || ! in_array($host, $allowedTopCinemaHosts, true)))) {
             throw new RuntimeException('Only configured movie metadata providers can be searched.');
         }
         $node = $this->nodeExecutablePath();

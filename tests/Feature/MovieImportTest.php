@@ -60,22 +60,23 @@ class MovieImportTest extends TestCase
     {
         $admin = User::factory()->create(['is_admin' => true]);
         $token = Crypt::encryptString(json_encode([
-            'title' => 'Joker (2019)', 'sources' => ['TopCinema' => 'https://web6.topcinema.fan/joker/'],
+            'title' => 'Joker (2019)',
+            'sources' => ['TopCinema' => 'https://web6.topcinema.fan/joker/'],
+            'download_variants' => [['quality' => '1080p', 'label' => '2.3 GB', 'url' => 'https://evil.example/joker.mp4']],
         ], JSON_THROW_ON_ERROR));
         $this->actingAs($admin)->from(route('admin.library.movies.create'))
             ->post(route('admin.library.movies.import'), [
-                'candidate' => $token, 'media_url' => 'https://unapproved.example/joker.mp4',
-                'rights_confirmed' => '1',
+                'candidate' => $token, 'variant' => 0,
             ])
             ->assertRedirect(route('admin.library.movies.create'))
-            ->assertSessionHasErrors('media_url');
+            ->assertSessionHasErrors('variant');
         $this->assertDatabaseCount('movie_imports', 0);
     }
 
     public function test_selected_movie_can_queue_an_approved_direct_video_and_preserve_merged_metadata(): void
     {
         $admin = User::factory()->create(['is_admin' => true]);
-        config(['movie_imports.authorized_media_hosts' => ['media.example']]);
+        config(['movie_imports.authorized_media_hosts' => ['cdn-video.xyz']]);
         Queue::fake([ImportMovie::class]);
         $token = Crypt::encryptString(json_encode([
             'title' => 'Joker (2019)', 'description' => 'Arthur Fleck story.',
@@ -85,16 +86,24 @@ class MovieImportTest extends TestCase
                 'TopCinema' => 'https://web6.topcinema.fan/joker/',
                 'Shoof Aflam' => 'https://shoofaflam.tv/embed/joker/',
             ],
+            'download_variants' => [[
+                'quality' => '1080p', 'label' => '2.3 GB',
+                'url' => 'https://serv-stream.cdn-video.xyz/joker.mp4?token=short',
+            ]],
         ], JSON_THROW_ON_ERROR));
+        $browser = $this->mock(MovieSourceBrowser::class);
+        $browser->shouldReceive('run')->once()->with('resolve', 'https://web6.topcinema.fan/joker/')
+            ->andReturn(['variants' => [
+                ['quality' => '1080p', 'label' => '2.3 GB', 'url' => 'https://serv-stream.cdn-video.xyz/joker.mp4?token=short'],
+            ]]);
 
         $this->actingAs($admin)->post(route('admin.library.movies.source-select'), ['candidate' => $token])
             ->assertOk()->assertSee('Joker (2019)')->assertSee('Download and verify movie');
         $this->actingAs($admin)->post(route('admin.library.movies.import'), [
-            'candidate' => $token, 'media_url' => 'https://media.example/joker.mp4',
-            'rights_confirmed' => '1',
+            'candidate' => $token, 'variant' => 0,
         ])->assertRedirect(route('admin.library.movies.create'));
 
-        $this->assertDatabaseHas('movie_imports', ['title' => 'Joker (2019)', 'source' => 'Authorized Media', 'status' => 'queued']);
+        $this->assertDatabaseHas('movie_imports', ['title' => 'Joker (2019)', 'source' => 'TopCinema', 'status' => 'queued']);
         $this->assertSame(['Todd Phillips'], MovieImport::query()->firstOrFail()->source_metadata['director']);
         Queue::assertPushed(ImportMovie::class, 1);
         $this->assertDatabaseCount('movies', 0);

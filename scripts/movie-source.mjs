@@ -2,6 +2,7 @@ import { chromium } from 'playwright-core';
 import { connectOverCdpWithRetry, withDefaultContext, withIsolatedContext } from './movie-source-browser-session.mjs';
 import { searchTopCinema } from './topcinema.mjs';
 import { searchShoofAflam } from './shoofaflam.mjs';
+import { resolveTopCinemaDownloads } from './topcinema-downloads.mjs';
 import { sites, topCinemaHosts } from './movie-source-sites.mjs';
 
 const action = process.argv[2];
@@ -70,6 +71,24 @@ async function searchProvider(context, site) {
 }
 
 async function run() {
+  if (action === 'resolve') {
+    if (!cdp) throw new Error('The Oracle Chromium CDP tunnel is required for TopCinema downloads.');
+    browser = await connectOverCdpWithRetry(
+      (endpoint, options) => chromium.connectOverCDP(endpoint, options),
+      cdp, Number(process.env.MOVIE_SOURCE_CDP_CONNECT_TIMEOUT_MS || 10000),
+    );
+    try {
+      const inContext = process.env.MOVIE_SOURCE_USE_DEFAULT_CONTEXT === '0' ? withIsolatedContext : withDefaultContext;
+      const downloads = await inContext(browser,
+        Number(process.env.MOVIE_SOURCE_CONTEXT_TIMEOUT_MS || 10000),
+        Number(process.env.MOVIE_SOURCE_RESOLVE_TIMEOUT_MS || 120000),
+        context => resolveTopCinemaDownloads(context, process.argv[3] || ''), new Set(), 'TopCinema download lookup');
+      console.log(JSON.stringify({ site: 'TopCinema', variants: downloads }));
+    } finally {
+      await browser?.close().catch(() => {});
+    }
+    return;
+  }
   if (action !== 'search' || !query || [...requested].some(name => !sites.some(site => site.name === name))) {
     throw new Error('Only configured movie metadata providers can be searched.');
   }

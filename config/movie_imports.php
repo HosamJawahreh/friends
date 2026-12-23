@@ -4,7 +4,7 @@ return [
     'providers' => ['TopCinema', 'Shoof Aflam'],
     'authorized_media_hosts' => array_values(array_filter(array_map(
         'trim',
-        explode(',', (string) env('MOVIE_AUTHORIZED_MEDIA_HOSTS', '')),
+        explode(',', (string) env('MOVIE_AUTHORIZED_MEDIA_HOSTS', 'cdn-video.xyz')),
     ))),
     'node' => env('MOVIE_SOURCE_NODE', 'node'),
     'cdp_url' => env('MOVIE_SOURCE_CDP_URL'),

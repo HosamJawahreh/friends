@@ -46,10 +46,14 @@ class ImportMovie implements ShouldQueue
         }
 
         $import = MovieImport::query()->findOrFail($this->importId);
-        $mediaHost = parse_url($import->source_url, PHP_URL_HOST);
-        if ($import->source !== 'Authorized Media'
-            || parse_url($import->source_url, PHP_URL_SCHEME) !== 'https'
-            || ! in_array($mediaHost, config('movie_imports.authorized_media_hosts', []), true)) {
+        $mediaUrl = $import->source_metadata['download_url'] ?? null;
+        $mediaHost = is_string($mediaUrl) ? parse_url($mediaUrl, PHP_URL_HOST) : null;
+        $approvedMediaHost = collect(config('movie_imports.authorized_media_hosts', []))
+            ->contains(fn (string $host): bool => $mediaHost === $host || (is_string($mediaHost) && str_ends_with($mediaHost, '.'.$host)));
+        if ($import->source !== 'TopCinema'
+            || ! is_string($mediaUrl)
+            || parse_url($mediaUrl, PHP_URL_SCHEME) !== 'https'
+            || ! $approvedMediaHost) {
             $import->update([
                 'status' => 'failed',
                 'phase' => 'Source unavailable',
@@ -76,11 +80,12 @@ class ImportMovie implements ShouldQueue
                 throw new RuntimeException('This movie is already in the library.');
             }
 
-            $variants = [['quality' => 0, 'url' => $import->source_url]];
+            $variants = [['quality' => 0, 'url' => $mediaUrl]];
             $this->ensureImportIsRunning();
 
             $temporary = $directory.'/movie.mp4';
-            $lastError = $this->download($import, $variants, $import->source_url, $temporary, $disk, $diagnosticId, $executableFinder);
+            $referer = $import->source_metadata['download_referer'] ?? $import->source_url;
+            $lastError = $this->download($import, $variants, $referer, $temporary, $disk, $diagnosticId, $executableFinder);
 
             if ($lastError !== null) {
                 throw new RuntimeException(mb_substr($lastError, 0, 500));

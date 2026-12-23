@@ -29,7 +29,7 @@ class MovieImportStatusController extends Controller
                     'downloaded_bytes' => $import->downloaded_bytes,
                     'error' => $import->error,
                     'movie_url' => $import->movie_id ? route('admin.library.movies.show', $import->movie_id) : null,
-                    'can_start' => $import->source === 'Authorized Media' && in_array($import->status, ['queued', 'failed'], true),
+                    'can_start' => $import->source === 'TopCinema' && in_array($import->status, ['queued', 'failed'], true),
                     'start_warning' => null,
                 ];
             })]);
@@ -37,7 +37,7 @@ class MovieImportStatusController extends Controller
 
     public function start(Request $request, MovieImport $import): JsonResponse|RedirectResponse
     {
-        if ($import->source !== 'Authorized Media') {
+        if ($import->source !== 'TopCinema') {
             $message = 'This retired source cannot be restarted.';
 
             return $request->expectsJson()

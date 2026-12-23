@@ -24,17 +24,21 @@
             @foreach ($movie['sources'] as $source => $url)
                 <p><a href="{{ $url }}" target="_blank" rel="noopener noreferrer">{{ $source }} details</a></p>
             @endforeach
-            <p role="status">Neither metadata provider supplied an authorized downloadable video. This movie cannot be downloaded from those sources.</p>
-            @if (config('movie_imports.authorized_media_hosts') !== [])
+            @if (! empty($movie['download_variants']))
                 <form method="POST" action="{{ route('admin.library.movies.import') }}">
                     @csrf
                     <input type="hidden" name="candidate" value="{{ $token }}">
-                    <label for="authorized-media-url">Approved direct MP4 URL</label>
-                    <input id="authorized-media-url" name="media_url" type="url" required value="{{ old('media_url') }}" placeholder="https://approved-host.example/movie.mp4">
-                    <label><input name="rights_confirmed" type="checkbox" value="1" required> I have permission to download and store this video.</label>
+                    <label for="topcinema-download-variant">Download server and quality</label>
+                    <select id="topcinema-download-variant" name="variant" required>
+                        @foreach ($movie['download_variants'] as $index => $variant)
+                            <option value="{{ $index }}">{{ $variant['quality'] }} · {{ $variant['label'] }}</option>
+                        @endforeach
+                    </select>
                     @if ($errors->any())<p role="alert">{{ $errors->first() }}</p>@endif
                     <button class="source-import-button" type="submit">Download and verify movie →</button>
                 </form>
+            @else
+                <p role="status">TopCinema did not return a usable download server for this movie.</p>
             @endif
             <a href="{{ route('admin.library.movies.create') }}">Upload a video you own to your private library →</a>
         </section>

@@ -116,8 +116,7 @@ class MovieImportController extends Controller
     {
         $data = $request->validate([
             'candidate' => ['required', 'string', 'max:10000'],
-            'media_url' => ['required', 'url', 'max:2000'],
-            'rights_confirmed' => ['accepted'],
+            'variant' => ['required', 'integer', 'min:0', 'max:20'],
         ]);
         try {
             $movie = json_decode(Crypt::decryptString($data['candidate']), true, 512, JSON_THROW_ON_ERROR);
@@ -125,17 +124,19 @@ class MovieImportController extends Controller
             return back()->withErrors(['candidate' => 'This movie preview has expired. Search again.']);
         }
         if (! is_array($movie) || ! is_string($movie['title'] ?? null)
-            || ! is_array($movie['sources'] ?? null)) {
+            || ! is_array($movie['sources'] ?? null)
+            || ! is_array($movie['download_variants'] ?? null)) {
             return back()->withErrors(['candidate' => 'This movie preview is invalid. Search again.']);
         }
-        $url = $data['media_url'];
-        $host = parse_url($url, PHP_URL_HOST);
-        $path = parse_url($url, PHP_URL_PATH);
-        if (parse_url($url, PHP_URL_SCHEME) !== 'https'
-            || parse_url($url, PHP_URL_USER) !== null
-            || ! in_array($host, config('movie_imports.authorized_media_hosts'), true)
-            || ! is_string($path) || ! preg_match('/\.mp4$/i', $path)) {
-            return back()->withErrors(['media_url' => 'Use an HTTPS MP4 URL from an approved media host.']);
+        $variant = $movie['download_variants'][(int) $data['variant']] ?? null;
+        $url = is_array($variant) ? ($variant['url'] ?? null) : null;
+        $host = is_string($url) ? parse_url($url, PHP_URL_HOST) : null;
+        $approvedMediaHost = collect(config('movie_imports.authorized_media_hosts', []))
+            ->contains(fn (string $allowedHost): bool => $host === $allowedHost
+                || (is_string($host) && str_ends_with($host, '.'.$allowedHost)));
+        if (! is_string($url) || parse_url($url, PHP_URL_SCHEME) !== 'https'
+            || parse_url($url, PHP_URL_USER) !== null || ! $approvedMediaHost) {
+            return back()->withErrors(['variant' => 'This download server is unavailable or not approved. Search again.']);
         }
         $title = trim($movie['title']);
         if ($title === '' || mb_strlen($title) > 255 || app(MovieImportIdentity::class)->exists($title)) {
@@ -146,13 +147,17 @@ class MovieImportController extends Controller
             'user_id' => $request->user()->getKey(),
             'title' => $title,
             'description' => Str::limit(trim(strip_tags((string) ($movie['description'] ?? ''))), 2000, ''),
-            'source' => 'Authorized Media',
-            'source_url' => $url,
+            'source' => 'TopCinema',
+            'source_url' => $movie['sources']['TopCinema'] ?? '',
             'poster_url' => is_string($movie['poster'] ?? null) && str_starts_with($movie['poster'], 'https://') ? $movie['poster'] : null,
             'source_metadata' => array_intersect_key($movie, array_flip([
                 'original_title', 'year', 'genres', 'director', 'writers', 'cast',
                 'imdb_rating', 'displayed_rating', 'sources',
-            ])),
+            ])) + [
+                'download_url' => $url,
+                'download_referer' => $variant['referer'] ?? ($movie['sources']['TopCinema'] ?? ''),
+                'selected_quality' => $variant['quality'] ?? '',
+            ],
             'status' => 'queued',
         ]);
         ImportMovie::dispatch($import->getKey())->onConnection('background');
@@ -160,7 +165,7 @@ class MovieImportController extends Controller
         return redirect()->route('admin.library.movies.create')->with('status', 'Movie download queued. It will be playable after file verification.');
     }
 
-    public function select(Request $request): View|RedirectResponse
+    public function select(Request $request, MovieSourceBrowser $browser): View|RedirectResponse
     {
         $token = $request->validate(['candidate' => ['required', 'string', 'max:10000']])['candidate'];
         try {
@@ -173,6 +178,24 @@ class MovieImportController extends Controller
             || array_diff(array_keys($movie['sources']), config('movie_imports.providers')) !== []) {
             return back()->withErrors(['candidate' => 'This movie preview is invalid. Search again.']);
         }
+
+        try {
+            $topCinemaUrl = $movie['sources']['TopCinema'] ?? null;
+            if (! is_string($topCinemaUrl)) {
+                throw new RuntimeException('This result does not have a TopCinema movie page.');
+            }
+            $downloads = $browser->run('resolve', $topCinemaUrl);
+            $movie['download_variants'] = array_values(array_filter(
+                $downloads['variants'] ?? [],
+                fn (mixed $variant): bool => is_array($variant)
+                    && is_string($variant['url'] ?? null)
+                    && str_starts_with($variant['url'], 'https://'),
+            ));
+        } catch (Throwable $exception) {
+            $movie['download_variants'] = [];
+            Log::warning('TopCinema download-server lookup failed.', ['error' => $exception->getMessage()]);
+        }
+        $token = Crypt::encryptString(json_encode($movie, JSON_THROW_ON_ERROR));
 
         return view('admin.library.movie-selected', ['movie' => $movie, 'token' => $token]);
     }
