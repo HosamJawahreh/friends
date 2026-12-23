@@ -6,6 +6,7 @@ return [
     'setsid_binary' => env('MOVIE_IMPORT_SETSID_BINARY', '/usr/bin/setsid'),
     'qfilm_site_url' => 'https://qfilm.tv',
     'qfilm_site_hosts' => ['qfilm.tv'],
+    'cinemeta_poster_hosts' => ['images.metahub.space'],
     'qfilm_download_hosts' => ['liiivideo.com'],
     'qfilm_media_hosts' => array_values(array_filter(array_map(
         'trim',

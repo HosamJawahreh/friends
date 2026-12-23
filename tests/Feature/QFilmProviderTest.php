@@ -20,6 +20,7 @@ class QFilmProviderTest extends TestCase
             'qfilm.tv/movie/2e4b1526d' => Http::response($this->movieHtml(), 200),
             'qfilm.tv/download/movie/2e4b1526d' => Http::response($this->downloadHtml(), 200),
         ]);
+        Http::preventStrayRequests();
 
         $results = app(QFilmProvider::class)->search('The Equalizer');
 
@@ -55,12 +56,122 @@ class QFilmProviderTest extends TestCase
             'qfilm.tv/movie/kPVvBscE' => Http::response($movieHtml, 200),
             'qfilm.tv/download/movie/kPVvBscE' => Http::response($this->downloadHtml(), 200),
         ]);
+        Http::preventStrayRequests();
 
         $movie = app(QFilmProvider::class)->search('The Shawshank Redemption')[0];
 
         $this->assertSame('The Shawshank Redemption', $movie['title']);
         $this->assertSame(1994, $movie['year']);
         $this->assertSame('', $movie['description']);
+    }
+
+    public function test_search_enriches_only_the_exact_cinemeta_title_and_release_year(): void
+    {
+        Http::fake([
+            'qfilm.tv/browse.php*' => Http::response('<a class="title-card" href="/movie/2e4b1526d">The Equalizer</a>', 200),
+            'qfilm.tv/movie/2e4b1526d' => Http::response($this->movieHtml(), 200),
+            'qfilm.tv/download/movie/2e4b1526d' => Http::response($this->downloadHtml(), 200),
+            'v3-cinemeta.strem.io/catalog/movie/top/*' => Http::response(['metas' => [
+                ['id' => 'tt4648652', 'type' => 'movie', 'name' => 'The Equalizer', 'releaseInfo' => '2016'],
+                ['id' => 'tt0455944', 'type' => 'movie', 'name' => 'The Equalizer', 'releaseInfo' => '2014'],
+            ]], 200),
+            'v3-cinemeta.strem.io/meta/movie/*' => Http::response(['meta' => [
+                'id' => 'tt0455944',
+                'imdb_id' => 'tt0455944',
+                'type' => 'movie',
+                'name' => 'The Equalizer',
+                'year' => '2014',
+                'description' => 'Robert McCall protects a young woman.',
+                'poster' => 'https://images.metahub.space/poster/small/tt0455944/img',
+            ]], 200),
+        ]);
+        Http::preventStrayRequests();
+
+        $movie = app(QFilmProvider::class)->search('The Equalizer')[0];
+
+        $this->assertSame('2e4b1526d', $movie['external_id']);
+        $this->assertSame('QFilm', $movie['provider']);
+        $this->assertSame('The Equalizer', $movie['title']);
+        $this->assertSame(2014, $movie['year']);
+        $this->assertSame('tt0455944', $movie['imdb_id']);
+        $this->assertSame('Robert McCall protects a young woman.', $movie['description']);
+        $this->assertSame('https://images.metahub.space/poster/small/tt0455944/img', $movie['poster_url']);
+        $this->assertSame(['QFilm', 'Cinemeta'], $movie['metadata_sources']);
+        $this->assertSame(['description' => 'Cinemeta', 'poster' => 'Cinemeta'], $movie['metadata_field_sources']);
+        $this->assertSame(['720p', '480p', '360p'], array_column($movie['quality_options'], 'quality'));
+    }
+
+    public function test_search_keeps_qfilm_data_when_cinemeta_detail_does_not_match_the_verified_title_and_year(): void
+    {
+        Http::fake([
+            'qfilm.tv/browse.php*' => Http::response('<a class="title-card" href="/movie/2e4b1526d">The Equalizer</a>', 200),
+            'qfilm.tv/movie/2e4b1526d' => Http::response($this->movieHtml(), 200),
+            'qfilm.tv/download/movie/2e4b1526d' => Http::response($this->downloadHtml(), 200),
+            'v3-cinemeta.strem.io/catalog/movie/top/*' => Http::response(['metas' => [
+                ['id' => 'tt0455944', 'type' => 'movie', 'name' => 'The Equalizer', 'releaseInfo' => '2014'],
+            ]], 200),
+            'v3-cinemeta.strem.io/meta/movie/*' => Http::response(['meta' => [
+                'id' => 'tt0455944',
+                'name' => 'The Equalizer 2',
+                'year' => '2018',
+                'description' => 'A different film.',
+                'poster' => 'https://images.metahub.space/poster/small/tt0455944/img',
+            ]], 200),
+        ]);
+        Http::preventStrayRequests();
+
+        $movie = app(QFilmProvider::class)->search('The Equalizer')[0];
+
+        $this->assertSame('A former intelligence officer.', $movie['description']);
+        $this->assertSame('https://qfilm.tv/uploads/movies/2e4b1526d.webp', $movie['poster_url']);
+        $this->assertArrayNotHasKey('imdb_id', $movie);
+        $this->assertArrayNotHasKey('metadata_sources', $movie);
+    }
+
+    public function test_search_does_not_resolve_an_imdb_id_when_cinemeta_has_no_exact_year_match(): void
+    {
+        Http::fake([
+            'qfilm.tv/browse.php*' => Http::response('<a class="title-card" href="/movie/2e4b1526d">The Equalizer</a>', 200),
+            'qfilm.tv/movie/2e4b1526d' => Http::response($this->movieHtml(), 200),
+            'qfilm.tv/download/movie/2e4b1526d' => Http::response($this->downloadHtml(), 200),
+            'v3-cinemeta.strem.io/catalog/movie/top/*' => Http::response(['metas' => [
+                ['id' => 'tt4648652', 'type' => 'movie', 'name' => 'The Equalizer', 'releaseInfo' => '2016'],
+            ]], 200),
+        ]);
+        Http::preventStrayRequests();
+
+        $movie = app(QFilmProvider::class)->search('The Equalizer')[0];
+
+        $this->assertSame('A former intelligence officer.', $movie['description']);
+        $this->assertSame('https://qfilm.tv/uploads/movies/2e4b1526d.webp', $movie['poster_url']);
+        $this->assertArrayNotHasKey('imdb_id', $movie);
+        Http::assertNotSent(fn (Request $request): bool => str_contains($request->url(), '/meta/movie/'));
+    }
+
+    public function test_search_rejects_a_cinemeta_poster_outside_the_explicit_poster_host_allowlist(): void
+    {
+        Http::fake([
+            'qfilm.tv/browse.php*' => Http::response('<a class="title-card" href="/movie/2e4b1526d">The Equalizer</a>', 200),
+            'qfilm.tv/movie/2e4b1526d' => Http::response($this->movieHtml(), 200),
+            'qfilm.tv/download/movie/2e4b1526d' => Http::response($this->downloadHtml(), 200),
+            'v3-cinemeta.strem.io/catalog/movie/top/*' => Http::response(['metas' => [
+                ['id' => 'tt0455944', 'type' => 'movie', 'name' => 'The Equalizer', 'releaseInfo' => '2014'],
+            ]], 200),
+            'v3-cinemeta.strem.io/meta/movie/*' => Http::response(['meta' => [
+                'id' => 'tt0455944',
+                'name' => 'The Equalizer',
+                'year' => '2014',
+                'description' => 'A verified film description.',
+                'poster' => 'https://unapproved.example/poster.jpg',
+            ]], 200),
+        ]);
+        Http::preventStrayRequests();
+
+        $movie = app(QFilmProvider::class)->search('The Equalizer')[0];
+
+        $this->assertSame('A verified film description.', $movie['description']);
+        $this->assertSame('https://qfilm.tv/uploads/movies/2e4b1526d.webp', $movie['poster_url']);
+        $this->assertSame(['description' => 'Cinemeta', 'poster' => 'QFilm'], $movie['metadata_field_sources']);
     }
 
     public function test_import_resolution_refreshes_download_page_and_accepts_octet_stream_media_on_exact_range_validated_hosts(): void
@@ -76,6 +187,7 @@ class QFilmProviderTest extends TestCase
                 'Accept-Ranges' => 'bytes',
             ]),
         ]);
+        Http::preventStrayRequests();
 
         $resolved = app(QFilmProvider::class)->resolveDownload([
             'quality' => '720p',
@@ -100,6 +212,7 @@ class QFilmProviderTest extends TestCase
             'qfilm.tv/download/movie/2e4b1526d' => Http::response($this->downloadHtml(), 200),
             'liiivideo.com/dl/a519586o17y5_h' => Http::response('', 302, ['Location' => 'https://unlisted.example/media.mp4']),
         ]);
+        Http::preventStrayRequests();
 
         try {
             app(QFilmProvider::class)->resolveDownload([
@@ -126,6 +239,7 @@ class QFilmProviderTest extends TestCase
                 'Accept-Ranges' => 'bytes',
             ]),
         ]);
+        Http::preventStrayRequests();
 
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage('The endpoint did not return a valid movie media response.');

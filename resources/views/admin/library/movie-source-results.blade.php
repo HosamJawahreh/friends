@@ -145,7 +145,7 @@
                                 <span class="source-result-art-label">{{ strtoupper($result['provider'] ?? 'MOVIE SOURCE') }}</span>
                             </div>
                             <div class="source-result-copy">
-                                <span class="source-result-source">Metadata from {{ $result['provider'] ?? 'movie source' }}</span>
+                                <span class="source-result-source">Metadata from {{ implode(' + ', $result['metadata_sources'] ?? [$result['provider'] ?? 'movie source']) }}</span>
                                 <h3>{{ $result['title'] }}</h3>
                                 <p class="source-result-description">{{ $result['description'] ?: 'QFilm did not provide an editorial synopsis for this movie.' }}</p>
                                 @if (! empty($result['year']))<small class="source-result-file">Release year: {{ $result['year'] }}</small>@endif

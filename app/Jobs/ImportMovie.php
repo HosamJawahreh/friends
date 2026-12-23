@@ -164,7 +164,10 @@ class ImportMovie
             $posterPath = 'movies/Movie.Import.'.$import->getKey().'.poster.webp';
 
             $posterHost = strtolower((string) parse_url((string) $import->poster_url, PHP_URL_HOST));
-            $approvedPosterHosts = config('movie_imports.qfilm_site_hosts', []);
+            $approvedPosterHosts = [
+                ...config('movie_imports.qfilm_site_hosts', []),
+                ...config('movie_imports.cinemeta_poster_hosts', []),
+            ];
             $posterAllowed = collect($approvedPosterHosts)->contains(fn (string $host): bool => $posterHost === strtolower($host));
             if ($import->poster_url && $posterAllowed) {
                 try {

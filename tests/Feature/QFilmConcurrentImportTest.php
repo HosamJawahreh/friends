@@ -61,7 +61,9 @@ class QFilmConcurrentImportTest extends TestCase
             'qfilm.tv/browse.php*' => Http::response('<a class="title-card" href="/movie/2e4b1526d">The Equalizer</a>', 200),
             'qfilm.tv/movie/2e4b1526d' => Http::response('<script type="application/ld+json">{"@type":"Movie","name":"The Equalizer","dateCreated":"2014"}</script>', 200),
             'qfilm.tv/download/movie/2e4b1526d' => Http::response('<a href="https://liiivideo.com/dl/real720_h">720p 1.2 GB</a>', 200),
+            'v3-cinemeta.strem.io/catalog/movie/top/*' => Http::response(['metas' => []], 200),
         ]);
+        Http::preventStrayRequests();
         config(['movie_imports.max_concurrent_processes' => 2]);
         $slots = app(MovieImportConcurrencySlots::class);
         $first = $slots->tryAcquire();

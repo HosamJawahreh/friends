@@ -10,6 +10,8 @@ class QFilmProvider
 {
     private const MAX_RESULTS = 20;
 
+    public function __construct(private CinemetaMetadataEnricher $cinemeta) {}
+
     /** @return list<array<string, mixed>> */
     public function search(string $query): array
     {
@@ -39,7 +41,7 @@ class QFilmProvider
             try {
                 $movie = $this->movie($url);
                 if ($movie !== null) {
-                    $results[] = $movie;
+                    $results[] = $this->cinemeta->enrich($movie);
                 }
             } catch (RuntimeException) {
                 // A malformed detail page should not hide other valid search cards.

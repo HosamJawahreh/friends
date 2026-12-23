@@ -26,7 +26,9 @@ class QFilmImportWorkflowTest extends TestCase
             'qfilm.tv/browse.php*' => Http::response('<a class="title-card" href="/movie/2e4b1526d">The Equalizer</a>', 200),
             'qfilm.tv/movie/2e4b1526d' => Http::response($this->movieHtml(), 200),
             'qfilm.tv/download/movie/2e4b1526d' => Http::response('<a href="https://liiivideo.com/dl/real720_h">720p 1.2 GB direct</a>', 200),
+            'v3-cinemeta.strem.io/catalog/movie/top/search=The%20Equalizer.json' => Http::response(['metas' => []], 200),
         ]);
+        Http::preventStrayRequests();
         $admin = User::factory()->create(['is_admin' => true]);
 
         $response = $this->actingAs($admin)->get(route('admin.library.movies.source-search', [
@@ -50,7 +52,9 @@ class QFilmImportWorkflowTest extends TestCase
             'qfilm.tv/browse.php*' => Http::response('<a class="title-card" href="/movie/2e4b1526d">The Equalizer</a>', 200),
             'qfilm.tv/movie/2e4b1526d' => Http::response($this->movieHtml(), 200),
             'qfilm.tv/download/movie/2e4b1526d' => Http::response('<a href="https://liiivideo.com/dl/real720_h">720p 1.2 GB direct</a>', 200),
+            'v3-cinemeta.strem.io/catalog/movie/top/search=The%20Equalizer.json' => Http::response(['metas' => []], 200),
         ]);
+        Http::preventStrayRequests();
         $admin = User::factory()->create(['is_admin' => true]);
         MovieImport::query()->create([
             'user_id' => $admin->id,
@@ -82,7 +86,9 @@ class QFilmImportWorkflowTest extends TestCase
             'qfilm.tv/browse.php*' => Http::response('<a class="title-card" href="/movie/2e4b1526d">The Equalizer</a>', 200),
             'qfilm.tv/movie/2e4b1526d' => Http::response($this->movieHtml(), 200),
             'qfilm.tv/download/movie/2e4b1526d' => Http::response('<a href="https://liiivideo.com/dl/real720_h">720p 1.2 GB direct</a>', 200),
+            'v3-cinemeta.strem.io/catalog/movie/top/search=The%20Equalizer.json' => Http::response(['metas' => []], 200),
         ]);
+        Http::preventStrayRequests();
         $launcher = \Mockery::mock(MovieImportProcessLauncher::class);
         $launcher->shouldReceive('launch')->once()->andReturn(8172);
         $this->app->instance(MovieImportProcessLauncher::class, $launcher);
@@ -98,8 +104,52 @@ class QFilmImportWorkflowTest extends TestCase
             'variant' => 0,
         ])->assertOk()->assertSee('Download queued')->assertSee('Recent downloads');
 
-        Http::assertSentCount(3);
+        Http::assertSentCount(4);
         $this->assertSame(1, MovieImport::query()->count());
+    }
+
+    public function test_qfilm_search_persists_verified_cinemeta_poster_and_description_for_import(): void
+    {
+        Http::fake([
+            'qfilm.tv/browse.php*' => Http::response('<a class="title-card" href="/movie/2e4b1526d">The Equalizer</a>', 200),
+            'qfilm.tv/movie/2e4b1526d' => Http::response($this->movieHtml(), 200),
+            'qfilm.tv/download/movie/2e4b1526d' => Http::response('<a href="https://liiivideo.com/dl/real720_h">720p 1.2 GB direct</a>', 200),
+            'v3-cinemeta.strem.io/catalog/movie/top/search=The%20Equalizer.json' => Http::response(['metas' => [
+                ['id' => 'tt0455944', 'type' => 'movie', 'name' => 'The Equalizer', 'releaseInfo' => '2014'],
+            ]], 200),
+            'v3-cinemeta.strem.io/meta/movie/tt0455944.json' => Http::response(['meta' => [
+                'id' => 'tt0455944',
+                'name' => 'The Equalizer',
+                'year' => '2014',
+                'description' => 'A man protects a young girl from violent gangsters.',
+                'poster' => 'https://images.metahub.space/poster/small/tt0455944/img',
+            ]], 200),
+        ]);
+        Http::preventStrayRequests();
+        $launcher = \Mockery::mock(MovieImportProcessLauncher::class);
+        $launcher->shouldReceive('launch')->once()->andReturn(8172);
+        $this->app->instance(MovieImportProcessLauncher::class, $launcher);
+        $admin = User::factory()->create(['is_admin' => true]);
+
+        $searchResponse = $this->actingAs($admin)->get(route('admin.library.movies.source-search', ['title' => 'The Equalizer']))
+            ->assertOk()
+            ->assertSee('Metadata from QFilm + Cinemeta')
+            ->assertSee('A man protects a young girl from violent gangsters.');
+        $this->assertSame(1, preg_match('/name="candidate"\s+value="([^"]+)"/', $searchResponse->getContent(), $matches));
+        $candidate = html_entity_decode($matches[1], ENT_QUOTES | ENT_HTML5);
+
+        $this->actingAs($admin)->post(route('admin.library.movies.import'), [
+            'candidate' => $candidate,
+            'variant' => 0,
+        ])->assertRedirect(route('admin.library.movies.source-search', ['title' => 'The Equalizer']));
+
+        $import = MovieImport::query()->firstOrFail();
+        $this->assertSame('A man protects a young girl from violent gangsters.', $import->description);
+        $this->assertSame('https://images.metahub.space/poster/small/tt0455944/img', $import->poster_url);
+        $this->assertSame('QFilm', $import->source);
+        $this->assertSame('2e4b1526d', $import->source_metadata['external_id']);
+        $this->assertSame('tt0455944', $import->source_metadata['imdb_id']);
+        $this->assertSame(['QFilm', 'Cinemeta'], $import->source_metadata['metadata_sources']);
     }
 
     public function test_qfilm_import_route_allows_normal_retries_without_the_old_ten_per_minute_limit(): void
@@ -172,6 +222,7 @@ class QFilmImportWorkflowTest extends TestCase
         $cdnHost = config('movie_imports.qfilm_media_hosts.0');
         Http::fake([
             'qfilm.tv/download/movie/2e4b1526d' => Http::response('<a href="https://liiivideo.com/dl/fresh720_h">720p 1.2 GB direct</a>', 200),
+            'images.metahub.space/poster/small/tt0455944/img' => Http::response('poster-image-bytes', 200),
             'liiivideo.com/dl/fresh720_h' => Http::response('', 302, ['Location' => 'https://'.$cdnHost.'/media.mp4?fresh=secret']),
             $cdnHost.'/media.mp4*' => Http::response('', 206, [
                 'Content-Type' => 'video/mp4',
@@ -180,6 +231,7 @@ class QFilmImportWorkflowTest extends TestCase
                 'Accept-Ranges' => 'bytes',
             ]),
         ]);
+        Http::preventStrayRequests();
         Process::fake(function ($process) {
             $command = implode(' ', $process->command);
             if (str_contains($command, '-progress pipe:1')) {
@@ -201,6 +253,7 @@ class QFilmImportWorkflowTest extends TestCase
             'description' => 'A former intelligence officer.',
             'source' => 'QFilm',
             'source_url' => 'https://qfilm.tv/movie/2e4b1526d',
+            'poster_url' => 'https://images.metahub.space/poster/small/tt0455944/img',
             'status' => 'starting',
             'process_id' => getmypid(),
             'source_metadata' => [
@@ -235,6 +288,7 @@ class QFilmImportWorkflowTest extends TestCase
         $this->assertSame($cdnHost, $import->fresh()->source_metadata['selected_server']);
         $this->assertArrayNotHasKey('selected_media_url', $import->fresh()->source_metadata);
         $this->assertStringNotContainsString('fresh=secret', json_encode($import->fresh()->source_metadata, JSON_THROW_ON_ERROR));
+        Http::assertSent(fn ($request): bool => $request->url() === 'https://images.metahub.space/poster/small/tt0455944/img');
         Process::assertRan(fn ($process): bool => in_array('-tls_verify', $process->command, true)
             && in_array('-ca_file', $process->command, true)
             && in_array($caFile, $process->command, true));

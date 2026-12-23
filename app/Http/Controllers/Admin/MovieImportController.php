@@ -141,6 +141,9 @@ class MovieImportController extends Controller
                 'year' => is_numeric($year) ? (int) $year : null,
                 'genres' => $movie['genres'] ?? [],
                 'duration' => $movie['duration'] ?? null,
+                'imdb_id' => $movie['imdb_id'] ?? null,
+                'metadata_sources' => $movie['metadata_sources'] ?? ['QFilm'],
+                'metadata_field_sources' => $movie['metadata_field_sources'] ?? [],
                 'selected_quality' => $variant['quality'],
                 'selected_download_page_url' => $variant['download_page_url'],
             ],
@@ -186,6 +189,7 @@ class MovieImportController extends Controller
                 continue;
             }
             $result['quality_options'] = is_array($result['quality_options'] ?? null) ? $result['quality_options'] : [];
+            $result['metadata_sources'] = is_array($result['metadata_sources'] ?? null) ? $result['metadata_sources'] : ['QFilm'];
             $result['description'] = Str::limit(trim(strip_tags((string) ($result['description'] ?? ''))), 220);
             $result['search_query'] = $query;
             $result['search_snapshot_id'] = $snapshotId;
