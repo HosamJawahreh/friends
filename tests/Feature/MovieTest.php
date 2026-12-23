@@ -252,6 +252,7 @@ class MovieTest extends TestCase
             ->get(route('movies.show', $movie))
             ->assertOk()
             ->assertSee('id="video-frame"', false)
+            ->assertSee('data-autoplay="1"', false)
             ->assertSee('id="episode-player"', false)
             ->assertSee('class="video-frame is-loading"', false)
             ->assertSee('class="video-loading-dots"', false)

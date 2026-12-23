@@ -488,13 +488,11 @@ if (playerPage && video) {
         updateCaptions();
         updatePlaybackState();
 
-        if (playerPage.dataset.autoplay === '1') {
-            video.play().catch(() => {
-                if (status) {
-                    status.textContent = 'Press play when you’re ready.';
-                }
-            });
-        }
+        video.play().catch(() => {
+            if (status) {
+                status.textContent = 'Press play when you’re ready.';
+            }
+        });
     });
 
     video.addEventListener('canplay', () => {

@@ -7,7 +7,7 @@
          data-progress-url="{{ route('movies.progress', $movie) }}"
          data-resume="{{ $progress && ! $progress->completed_at ? $progress->position_seconds : 0 }}"
          data-next-url=""
-         data-autoplay="0"
+         data-autoplay="1"
          data-media-kind="movie">
         <a class="back-link" href="{{ route('friends-library.index', ['type' => 'movies']) }}"><span aria-hidden="true">←</span> All movies</a>
 
