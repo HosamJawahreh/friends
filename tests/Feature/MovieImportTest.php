@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Support\MovieSourceBrowser;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
 
@@ -126,6 +127,30 @@ class MovieImportTest extends TestCase
 
         $this->actingAs($admin)->get(route('admin.library.movies.source-search', ['title' => 'Joker']))
             ->assertOk()->assertSee('YOUR LIBRARY')->assertSee(route('admin.library.movies.show', $movie));
+    }
+
+    public function test_provider_failures_are_included_in_search_diagnostics(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        Log::spy();
+        $browser = $this->mock(MovieSourceBrowser::class);
+        $browser->shouldReceive('run')->once()->with('search', 'Joker 2019', 'TopCinema,Shoof Aflam')->andReturn([
+            'results' => [],
+            'providers' => [
+                ['name' => 'TopCinema', 'status' => 'PROVIDER_ERROR', 'message' => 'Provider API returned HTTP 503.'],
+                ['name' => 'Shoof Aflam', 'status' => 'PROVIDER_ERROR', 'message' => 'Provider API redirected.'],
+            ],
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.library.movies.source-search', ['title' => 'Joker 2019']))
+            ->assertOk()
+            ->assertSee('TopCinema: Provider API returned HTTP 503.', false)
+            ->assertSee('Shoof Aflam: Provider API redirected.', false);
+
+        Log::shouldHaveReceived('warning')->once()->withArgs(fn (string $message, array $context): bool => $message === 'Movie metadata providers were unavailable.'
+                && count($context['provider_errors'] ?? []) === 2
+                && is_string($context['diagnostic_id'] ?? null));
     }
 
     public function test_search_explains_when_the_required_oracle_tunnel_is_missing(): void

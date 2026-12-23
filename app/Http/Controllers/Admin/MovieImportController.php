@@ -82,6 +82,16 @@ class MovieImportController extends Controller
         if ($searchIncomplete && $results === [] && $localMovies->isEmpty()) {
             $error ??= 'Movie metadata is temporarily unavailable. Try again later.';
             $diagnosticId ??= (string) Str::uuid();
+            $providerErrors = collect($providerDiagnostics)
+                ->filter(fn (array $provider): bool => ! in_array($provider['status'] ?? '', ['SUCCESS', 'NO_RESULTS'], true))
+                ->map(fn (array $provider): string => (string) ($provider['name'] ?? 'Movie source').': '
+                    .(string) ($provider['message'] ?? $provider['status'] ?? 'Provider request failed.'))
+                ->values();
+            $technicalError ??= $providerErrors->implode(' | ') ?: 'Movie source providers returned no results.';
+            Log::warning('Movie metadata providers were unavailable.', [
+                'diagnostic_id' => $diagnosticId,
+                'provider_errors' => $providerErrors->all(),
+            ]);
         }
         $providerDisplayDiagnostics = collect($providerDiagnostics)->map(static function (array $provider): array {
             $status = (string) ($provider['status'] ?? 'UNKNOWN');
