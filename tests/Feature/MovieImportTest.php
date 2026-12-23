@@ -17,7 +17,7 @@ class MovieImportTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_topcinema_is_the_only_registered_provider_for_search(): void
+    public function test_mycima_is_primary_and_topcinema_is_fallback(): void
     {
         $this->assertSame(['MyCima', 'TopCinema'], config('movie_imports.providers'));
     }
@@ -36,6 +36,7 @@ class MovieImportTest extends TestCase
                 'genres' => ['Crime', 'Drama'], 'available' => false,
             ]],
             'providers' => [
+                ['name' => 'MyCima', 'status' => 'NO_MATCH', 'raw_count' => 1],
                 ['name' => 'TopCinema', 'status' => 'SUCCESS'],
             ],
         ]);
@@ -46,6 +47,8 @@ class MovieImportTest extends TestCase
             ->assertSee('Todd Phillips')
             ->assertSee('Joaquin Phoenix')
             ->assertSee('Metadata available')
+            ->assertSee('No matching title/year')
+            ->assertSee('none matched the requested title and release year')
             ->assertSee('Video availability unverified')
             ->assertSee('Select movie')
             ->assertDontSee('Download to library');

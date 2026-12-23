@@ -78,12 +78,13 @@ class MovieImportController extends Controller
             Log::warning('Movie metadata search failed.', ['diagnostic_id' => $diagnosticId, 'error' => $technicalError]);
         }
 
-        $searchIncomplete = collect($providerDiagnostics)->contains(fn (array $provider): bool => ! in_array($provider['status'] ?? '', ['SUCCESS', 'NO_RESULTS'], true));
+        $successfulProviderStatuses = ['SUCCESS', 'NO_RESULTS', 'MATCH_FOUND', 'NO_MATCH', 'NO_RESULTS_RETURNED'];
+        $searchIncomplete = collect($providerDiagnostics)->contains(fn (array $provider): bool => ! in_array($provider['status'] ?? '', $successfulProviderStatuses, true));
         if ($searchIncomplete && $results === [] && $localMovies->isEmpty()) {
             $error ??= 'Movie metadata is temporarily unavailable. Try again later.';
             $diagnosticId ??= (string) Str::uuid();
             $providerErrors = collect($providerDiagnostics)
-                ->filter(fn (array $provider): bool => ! in_array($provider['status'] ?? '', ['SUCCESS', 'NO_RESULTS'], true))
+                ->filter(fn (array $provider): bool => ! in_array($provider['status'] ?? '', $successfulProviderStatuses, true))
                 ->map(fn (array $provider): string => (string) ($provider['name'] ?? 'Movie source').': '
                     .(string) ($provider['message'] ?? $provider['status'] ?? 'Provider request failed.'))
                 ->values();
@@ -100,13 +101,15 @@ class MovieImportController extends Controller
                 'name' => (string) ($provider['name'] ?? 'Movie source'),
                 'status' => $status,
                 'label' => match ($status) {
-                    'SUCCESS' => 'Metadata available',
-                    'NO_RESULTS' => 'No results',
+                    'SUCCESS', 'MATCH_FOUND' => 'Metadata available',
+                    'NO_RESULTS', 'NO_RESULTS_RETURNED' => 'No results returned',
+                    'NO_MATCH' => 'No matching title/year',
                     default => 'Unavailable',
                 },
                 'message' => match ($status) {
-                    'SUCCESS' => 'Movie details were found. Video availability is unverified.',
-                    'NO_RESULTS' => 'No matching movie details were found.',
+                    'SUCCESS', 'MATCH_FOUND' => 'Matching movie details were found. Video availability is unverified.',
+                    'NO_RESULTS', 'NO_RESULTS_RETURNED' => 'MyCima returned no movie result cards for this search.',
+                    'NO_MATCH' => 'MyCima returned movie cards, but none matched the requested title and release year.',
                     default => 'Movie details could not be checked. You can retry now.',
                 },
             ];

@@ -51,15 +51,21 @@ async function run() {
       async context => {
         const outcomes = await Promise.all(selected.map(async site => {
           try {
-            const matches = await searchProvider(context, site, query);
+            const outcome = await searchProvider(context, site, query);
+            const matches = Array.isArray(outcome) ? outcome : outcome.results;
             return {
               results: matches,
-              provider: { name: site.name, status: matches.length ? 'SUCCESS' : 'NO_RESULTS', count: matches.length },
+              provider: {
+                name: site.name,
+                status: Array.isArray(outcome) ? (matches.length ? 'SUCCESS' : 'NO_RESULTS') : outcome.status,
+                count: matches.length,
+                ...(Array.isArray(outcome) ? {} : { raw_count: outcome.raw_count }),
+              },
             };
           } catch (error) {
             return {
               results: [],
-              provider: { name: site.name, status: 'PROVIDER_ERROR', message: error.message },
+              provider: { name: site.name, status: site.name === 'MyCima' ? 'SEARCH_FAILED' : 'PROVIDER_ERROR', message: error.message },
               error: `${site.name}: ${error.message}`,
             };
           }
