@@ -23,8 +23,10 @@ let stopping = false;
 let activeTask = null;
 let currentPhase = 'idle';
 let shutdownPromise = null;
+let shutdownDeadlineTimer = null;
 let apiAbortController = new AbortController();
 const activeContexts = new Set();
+const shutdownGraceMs = 25000;
 
 function safeMessage(error) {
   return String(error?.message || 'Oracle Aflaam task failed.')
@@ -295,17 +297,24 @@ export async function runWorker() {
   }
   stopping = false;
   shutdownPromise = null;
+  shutdownDeadlineTimer = null;
   apiAbortController = new AbortController();
   activeContexts.closing = false;
+  let browser = null;
   for (const signal of ['SIGINT', 'SIGTERM']) {
     process.once(signal, () => {
       stopping = true;
       apiAbortController.abort();
       shutdownPromise ||= closeActiveContexts(activeContexts);
+      shutdownDeadlineTimer ||= setTimeout(() => {
+        process.stderr.write('status=shutdown_deadline_exceeded action=disconnect_and_exit\n');
+        disconnectFromCdp(browser);
+        process.exit(1);
+      }, shutdownGraceMs);
     });
   }
 
-  const browser = await connectOverCdpWithRetry(
+  browser = await connectOverCdpWithRetry(
     (endpoint, options) => chromium.connectOverCDP(endpoint, options),
     cdpEndpoint,
     Number(process.env.ORACLE_CDP_CONNECT_TIMEOUT_MS || 10000),
@@ -332,6 +341,10 @@ export async function runWorker() {
     }
   } finally {
     stopping = true;
+    if (shutdownDeadlineTimer) {
+      clearTimeout(shutdownDeadlineTimer);
+      shutdownDeadlineTimer = null;
+    }
     apiAbortController.abort();
     await heartbeatLoop;
     await (shutdownPromise ||= closeActiveContexts(activeContexts));
