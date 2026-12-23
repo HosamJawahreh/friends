@@ -20,9 +20,17 @@ class MovieImportStatusController extends Controller
     public function index(MovieImportProcessInspector $inspector): JsonResponse
     {
         $this->markExitedProcessesAsFailed($inspector);
+        $imports = MovieImport::query()->visibleInRecentDownloads()->latest()->get();
+        $activeCount = $imports->whereIn('status', ['starting', 'running', 'publishing'])->count();
+        $queuedCount = $imports->where('status', 'queued')->count();
 
-        return response()->json(['imports' => MovieImport::query()->visibleInRecentDownloads()->latest()->get()
-            ->map(function (MovieImport $import): array {
+        return response()->json([
+            'download_capacity' => [
+                'limit' => (int) config('movie_imports.max_concurrent_processes', 4),
+                'active' => $activeCount,
+                'queued' => $queuedCount,
+            ],
+            'imports' => $imports->map(function (MovieImport $import): array {
 
                 return [
                     'id' => $import->getKey(),
@@ -37,7 +45,8 @@ class MovieImportStatusController extends Controller
                     'can_start' => $import->source === 'QFilm' && $import->status === 'failed',
                     'start_warning' => null,
                 ];
-            })]);
+            }),
+        ]);
     }
 
     public function start(Request $request, MovieImport $import): JsonResponse|RedirectResponse

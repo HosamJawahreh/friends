@@ -1,4 +1,9 @@
 @if ($imports->isNotEmpty())
+    @php
+        $activeDownloadCount = $imports->whereIn('status', ['starting', 'running', 'publishing'])->count();
+        $queuedDownloadCount = $imports->where('status', 'queued')->count();
+        $downloadConcurrencyLimit = (int) config('movie_imports.max_concurrent_processes', 4);
+    @endphp
     <section class="admin-panel library-managed-panel movie-imports-panel" aria-labelledby="movie-imports-title">
         <div class="library-managed-toolbar movie-imports-toolbar">
             <div>
@@ -7,6 +12,7 @@
             </div>
             <button class="text-button movie-import-refresh" type="button" data-import-refresh>Refresh status <span aria-hidden="true">↻</span></button>
         </div>
+        <p class="movie-import-capacity" data-import-capacity>{{ $activeDownloadCount }} of {{ $downloadConcurrencyLimit }} download slots in use{{ $queuedDownloadCount > 0 ? ' · '.$queuedDownloadCount.' waiting' : '' }}</p>
         <p class="movie-import-poll-error" data-import-poll-error role="status" hidden></p>
         <ul class="movie-import-list" data-source-imports data-status-url="{{ route('admin.library.movies.imports.status') }}">
             @foreach ($imports as $import)

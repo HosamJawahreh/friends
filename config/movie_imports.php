@@ -1,7 +1,7 @@
 <?php
 
 return [
-    'max_concurrent_processes' => max(1, (int) env('MOVIE_IMPORT_CONCURRENCY', 2)),
+    'max_concurrent_processes' => max(1, (int) env('MOVIE_IMPORT_CONCURRENCY', 4)),
     'php_binary' => env('MOVIE_IMPORT_PHP_BINARY') ?: PHP_BINARY,
     'setsid_binary' => env('MOVIE_IMPORT_SETSID_BINARY', '/usr/bin/setsid'),
     'qfilm_site_url' => 'https://qfilm.tv',

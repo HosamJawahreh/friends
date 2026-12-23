@@ -14,7 +14,7 @@
             @if (! empty($movie['poster_url']))
                 <img src="{{ $movie['poster_url'] }}" alt="Poster for {{ $movie['title'] }}" loading="lazy" referrerpolicy="no-referrer">
             @endif
-            <p>{{ $movie['description'] ?: 'No description was available.' }}</p>
+            <p>{{ $movie['description'] ?: 'QFilm did not provide an editorial synopsis for this movie.' }}</p>
             @if (! empty($movie['year']))<p>Release year: {{ $movie['year'] }}</p>@endif
             @if (! empty($movie['genres']))<p>Genres: {{ implode(', ', $movie['genres']) }}</p>@endif
             @if (! empty($movie['director']))<p>Director: {{ implode(', ', $movie['director']) }}</p>@endif

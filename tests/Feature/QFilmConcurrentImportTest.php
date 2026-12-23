@@ -18,25 +18,29 @@ class QFilmConcurrentImportTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_two_import_slots_are_independent_and_a_waiting_import_can_take_a_released_slot(): void
+    public function test_four_import_slots_allow_parallel_downloads_and_a_waiting_import_takes_a_released_slot(): void
     {
-        config(['movie_imports.max_concurrent_processes' => 2]);
+        config(['movie_imports.max_concurrent_processes' => 4]);
         $slots = app(MovieImportConcurrencySlots::class);
-        $first = $slots->tryAcquire();
-        $second = $slots->tryAcquire();
+        $heldSlots = [];
 
         try {
-            $this->assertIsResource($first);
-            $this->assertIsResource($second);
+            for ($index = 0; $index < 4; $index++) {
+                $heldSlots[] = $slots->tryAcquire();
+            }
+            foreach ($heldSlots as $slot) {
+                $this->assertIsResource($slot);
+            }
             $this->assertNull($slots->tryAcquire());
 
-            $slots->release($first);
+            $slots->release($heldSlots[0]);
             $promoted = $slots->tryAcquire();
             $this->assertIsResource($promoted);
             $slots->release($promoted);
         } finally {
-            $slots->release($first);
-            $slots->release($second);
+            foreach ($heldSlots as $slot) {
+                $slots->release($slot);
+            }
         }
     }
 
@@ -77,6 +81,7 @@ class QFilmConcurrentImportTest extends TestCase
 
     public function test_import_status_refresh_reports_each_imports_progress_independently(): void
     {
+        config(['movie_imports.max_concurrent_processes' => 3]);
         $admin = User::factory()->create(['is_admin' => true]);
         $first = $this->createImport($admin, 'The Equalizer (2014)', 'running', [
             'selected_quality' => '720p',
@@ -100,6 +105,7 @@ class QFilmConcurrentImportTest extends TestCase
         $response = $this->actingAs($admin)->getJson(route('admin.library.movies.imports.status'))
             ->assertOk();
 
+        $this->assertSame(['limit' => 3, 'active' => 1, 'queued' => 1], $response->json('download_capacity'));
         $imports = collect($response->json('imports'))->keyBy('id');
         $this->assertSame(47, $imports[$first->id]['progress_percent']);
         $this->assertSame(500_000_000, $imports[$first->id]['downloaded_bytes']);

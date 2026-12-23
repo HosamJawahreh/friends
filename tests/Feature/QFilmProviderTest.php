@@ -28,6 +28,7 @@ class QFilmProviderTest extends TestCase
         $this->assertSame('2e4b1526d', $results[0]['external_id']);
         $this->assertSame('The Equalizer', $results[0]['title']);
         $this->assertSame(2014, $results[0]['year']);
+        $this->assertSame('A former intelligence officer.', $results[0]['description']);
         $this->assertSame('https://qfilm.tv/uploads/movies/2e4b1526d.webp', $results[0]['poster_url']);
         $this->assertSame(['Action', 'Crime'], $results[0]['genres']);
         $this->assertSame(['720p', '480p', '360p'], array_column($results[0]['quality_options'], 'quality'));
@@ -39,6 +40,27 @@ class QFilmProviderTest extends TestCase
             return parse_url($request->url(), PHP_URL_PATH) === '/browse.php'
                 && ($query['q'] ?? null) === 'The Equalizer';
         });
+    }
+
+    public function test_search_does_not_use_promotional_seo_copy_as_a_movie_synopsis(): void
+    {
+        $seoDescription = 'تحميل ومشاهدة فيلم الدراما الأجنبي The Shawshank Redemption 1994 كامل بجودة عالية HD 720p Blu-ray برابط مباشر للكبار فقط +18 مترجم للعربية أونلاين.';
+        $movieHtml = str_replace(
+            ['The Equalizer', '2014', 'A former intelligence officer.'],
+            ['The Shawshank Redemption', '1994', $seoDescription],
+            $this->movieHtml(),
+        );
+        Http::fake([
+            'qfilm.tv/browse.php*' => Http::response('<a class="title-card" href="/movie/kPVvBscE">The Shawshank Redemption</a>', 200),
+            'qfilm.tv/movie/kPVvBscE' => Http::response($movieHtml, 200),
+            'qfilm.tv/download/movie/kPVvBscE' => Http::response($this->downloadHtml(), 200),
+        ]);
+
+        $movie = app(QFilmProvider::class)->search('The Shawshank Redemption')[0];
+
+        $this->assertSame('The Shawshank Redemption', $movie['title']);
+        $this->assertSame(1994, $movie['year']);
+        $this->assertSame('', $movie['description']);
     }
 
     public function test_import_resolution_refreshes_download_page_and_accepts_octet_stream_media_on_exact_range_validated_hosts(): void

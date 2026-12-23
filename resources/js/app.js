@@ -2508,6 +2508,7 @@ if (sourceImports) {
     const rows = [...sourceImports.querySelectorAll('[data-source-import-id]')];
     const pollError = sourceImports.parentElement.querySelector('[data-import-poll-error]');
     const refreshButton = sourceImports.parentElement.querySelector('[data-import-refresh]');
+    const capacityLabel = sourceImports.parentElement.querySelector('[data-import-capacity]');
     let timer;
     for (const form of sourceImports.querySelectorAll('[data-import-cancel-form]')) {
         form.addEventListener('submit', () => {
@@ -2533,6 +2534,13 @@ if (sourceImports) {
             }
             const data = await response.json();
             const imports = Array.isArray(data.imports) ? data.imports : [];
+            const capacity = data.download_capacity || {};
+            if (capacityLabel) {
+                const limit = Math.max(1, Number(capacity.limit) || 1);
+                const active = Math.max(0, Number(capacity.active) || 0);
+                const queued = Math.max(0, Number(capacity.queued) || 0);
+                capacityLabel.textContent = `${active} of ${limit} download slots in use${queued > 0 ? ` · ${queued} waiting` : ''}`;
+            }
             if (pollError) {
                 pollError.textContent = '';
                 pollError.hidden = true;

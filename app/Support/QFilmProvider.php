@@ -83,7 +83,7 @@ class QFilmProvider
             'original_title' => $title,
             'year' => $this->year($movie),
             'type' => 'movie',
-            'description' => trim(strip_tags((string) ($movie['description'] ?? ''))),
+            'description' => $this->editorialDescription($movie['description'] ?? null),
             'poster_url' => $this->posterUrl($movie['image'] ?? null),
             'genres' => $this->stringList($movie['genre'] ?? []),
             'duration' => is_string($movie['duration'] ?? null) ? $movie['duration'] : null,
@@ -250,6 +250,21 @@ class QFilmProvider
         $safe = preg_replace('/[^\p{L}\p{N}._-]+/u', '.', trim($title)) ?: 'Movie';
 
         return mb_substr($safe, 0, 100).'.'.$quality.'.qfilm.mp4';
+    }
+
+    private function editorialDescription(mixed $description): string
+    {
+        if (! is_string($description)) {
+            return '';
+        }
+
+        $text = html_entity_decode(strip_tags($description), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $text = trim(preg_replace('/\s+/u', ' ', $text) ?? '');
+        if ($text === '' || preg_match('/تحميل|مشاهدة.{0,40}(?:فيلم|movie)|جودة عالية|برابط مباشر|للكبار|\+18|مترجم للعربية|أونلاين|اونلاين|\bwatch online\b|\bdownload.{0,40}\bmovie\b|\bdirect link\b|\bhigh quality\b|\bblu-?ray\b|\b(?:360|480|720|1080)p\b/iu', $text) === 1) {
+            return '';
+        }
+
+        return mb_substr($text, 0, 2000);
     }
 
     private function getPage(string $url, array $query = []): string

@@ -147,7 +147,7 @@
                             <div class="source-result-copy">
                                 <span class="source-result-source">Metadata from {{ $result['provider'] ?? 'movie source' }}</span>
                                 <h3>{{ $result['title'] }}</h3>
-                                <p class="source-result-description">{{ $result['description'] ?: 'No short description was provided by this source.' }}</p>
+                                <p class="source-result-description">{{ $result['description'] ?: 'QFilm did not provide an editorial synopsis for this movie.' }}</p>
                                 @if (! empty($result['year']))<small class="source-result-file">Release year: {{ $result['year'] }}</small>@endif
                                 @if (! empty($result['genres']))<small class="source-result-file">Genres: {{ implode(', ', $result['genres']) }}</small>@endif
                                 @if (! empty($result['director']))<small class="source-result-file">Director: {{ implode(', ', $result['director']) }}</small>@endif
