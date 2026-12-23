@@ -349,6 +349,7 @@ export async function runWorker() {
       clearTimeout(shutdownDeadlineTimer);
       shutdownDeadlineTimer = null;
     }
+    process.exit(0);
   }
 }
 
