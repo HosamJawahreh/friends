@@ -104,20 +104,27 @@ async function run() {
       Number(process.env.MOVIE_SOURCE_CONTEXT_TIMEOUT_MS || 10000),
       Number(process.env.MOVIE_SOURCE_OVERALL_SEARCH_TIMEOUT_MS || 150000),
       async context => {
-        const results = [];
-        const providers = [];
-        const errors = [];
-        for (const site of selected) {
+        const outcomes = await Promise.all(selected.map(async site => {
           try {
             const matches = await searchProvider(context, site);
-            results.push(...matches);
-            providers.push({ name: site.name, status: matches.length ? 'SUCCESS' : 'NO_RESULTS', count: matches.length });
+            return {
+              results: matches,
+              provider: { name: site.name, status: matches.length ? 'SUCCESS' : 'NO_RESULTS', count: matches.length },
+            };
           } catch (error) {
-            providers.push({ name: site.name, status: 'PROVIDER_ERROR', message: error.message });
-            errors.push(`${site.name}: ${error.message}`);
+            return {
+              results: [],
+              provider: { name: site.name, status: 'PROVIDER_ERROR', message: error.message },
+              error: `${site.name}: ${error.message}`,
+            };
           }
-        }
-        return { results, providers, errors };
+        }));
+
+        return {
+          results: outcomes.flatMap(outcome => outcome.results),
+          providers: outcomes.map(outcome => outcome.provider),
+          errors: outcomes.flatMap(outcome => outcome.error ? [outcome.error] : []),
+        };
       }, new Set());
     console.log(JSON.stringify(report));
   } finally {

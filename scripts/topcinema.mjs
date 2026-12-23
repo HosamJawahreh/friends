@@ -29,21 +29,30 @@ export async function searchTopCinema(query, requestJson, readMicrodata, origin 
   const searchUrl = `${origin}/wp-json/wp/v2/search?search=${encodeURIComponent(movieListingQuery(query))}&per_page=100`;
   const entries = await requestJson(searchUrl);
   if (!Array.isArray(entries)) throw new Error('TopCinema search returned invalid JSON.');
+  const requestedYear = yearFrom(query);
+  const searchWords = movieListingQuery(query).toLowerCase().split(/\s+/).filter(Boolean);
+  const candidates = entries
+    .filter(entry => {
+      if (!Number.isInteger(entry.id) || !allowedMovieUrl(entry.url || entry.link)) return false;
+      const listingTitle = text(entry.title);
+      const listingYear = yearFrom(listingTitle);
+      if (requestedYear && listingYear && requestedYear !== listingYear) return false;
+
+      return isMatchingMovieTitle(listingTitle, query)
+        || searchWords.every(word => listingTitle.toLowerCase().includes(word));
+    })
+    .sort((left, right) => Number(yearFrom(right.title) === requestedYear) - Number(yearFrom(left.title) === requestedYear))
+    .slice(0, 4);
   const results = [];
-  for (const entry of entries) {
-    if (!Number.isInteger(entry.id) || !allowedMovieUrl(entry.url || entry.link)) continue;
-    const listingTitle = text(entry.title);
-    const searchWords = movieListingQuery(query).toLowerCase().split(/\s+/).filter(Boolean);
-    const requestedYear = yearFrom(query);
-    const listingYear = yearFrom(listingTitle);
-    if (requestedYear && listingYear && requestedYear !== listingYear) continue;
-    if (!isMatchingMovieTitle(listingTitle, query)
-      && !searchWords.every(word => listingTitle.toLowerCase().includes(word))) continue;
+  for (const entry of candidates) {
     const post = await requestJson(`${origin}/wp-json/wp/v2/posts/${entry.id}?_embed=1`);
     if (!allowedMovieUrl(post?.link)) continue;
     const microdata = await readMicrodata(post.link);
     const result = normalizeTopCinemaPost(post, microdata);
-    if (result && isMatchingMovieTitle(result.title, query, result.year)) results.push(result);
+    if (result && isMatchingMovieTitle(result.title, query, result.year)) {
+      results.push(result);
+      if (results.length === 4) break;
+    }
   }
   return results;
 }

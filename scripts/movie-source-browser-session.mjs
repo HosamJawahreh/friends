@@ -32,6 +32,7 @@ export async function connectOverCdpWithRetry(connect, endpoint, timeoutMs, atte
 export async function withTimeout(operation, timeoutMs, timeoutError) {
   let timer;
   const task = Promise.resolve().then(operation);
+  task.catch(() => {});
   const deadline = new Promise((resolve, reject) => {
     timer = setTimeout(() => reject(timeoutError()), timeoutMs);
   });

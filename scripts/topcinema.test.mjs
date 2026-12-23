@@ -62,3 +62,24 @@ test('unavailable search and foreign post links do not produce results', async (
   const results = await searchTopCinema('Joker', async url => url.includes('/search?') ? [joker] : { ...post, link: 'https://foreign.example/joker/' }, async () => ({}));
   assert.deepEqual(results, []);
 });
+
+test('TopCinema bounds detail requests for broad results to avoid closing a live browser request', async () => {
+  const entries = Array.from({ length: 30 }, (_, index) => ({
+    id: index + 1,
+    title: `Joker ${index + 1}`,
+    url: `${origin}/joker-${index + 1}/`,
+  }));
+  const requests = [];
+  const results = await searchTopCinema('Joker', async url => {
+    requests.push(url);
+    if (url.includes('/search?')) return entries;
+    const id = Number(url.match(/posts\/(\d+)/)?.[1]);
+    return {
+      id, link: `${origin}/joker-${id}/`, title: { rendered: `Joker ${id}` },
+      excerpt: { rendered: '<p>Joker story synopsis with enough detail.</p>' },
+    };
+  }, async () => ({}));
+
+  assert.equal(results.length, 4);
+  assert.equal(requests.length, 5);
+});
