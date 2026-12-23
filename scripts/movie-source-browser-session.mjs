@@ -29,7 +29,16 @@ export async function closeActiveContexts(activeContexts, timeoutMs = 5000) {
 
   await Promise.allSettled(contexts.map(async contextOrCreation => {
     if (contextOrCreation && typeof contextOrCreation.then === 'function') {
-      contextOrCreation.then(createdContext => createdContext.close().catch(() => {}), () => {});
+      try {
+        const createdContext = await withTimeout(
+          () => contextOrCreation,
+          timeoutMs,
+          () => new BrowserInfrastructureError('Pending browser context cleanup timed out.'),
+        );
+        await createdContext.close().catch(() => {});
+      } catch {
+        contextOrCreation.then(createdContext => createdContext.close().catch(() => {}), () => {});
+      }
 
       return;
     }

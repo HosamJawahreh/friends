@@ -82,6 +82,25 @@ test('Oracle API sender uses authenticated HTTPS JSON and rejects insecure endpo
   await assert.rejects(postOracleJson('http://friends.example/api/import', 'x'.repeat(40), {}), /endpoint or bearer token is invalid/);
 });
 
+test('Oracle API requests can be aborted during a graceful worker shutdown', async () => {
+  const controller = new AbortController();
+  let requestSignal;
+  const request = postOracleJson('https://friends.example/api/tasks/claim', 'x'.repeat(40), undefined, async (_url, options) => {
+    requestSignal = options.signal;
+    return new Promise((_resolve, reject) => {
+      requestSignal.addEventListener('abort', () => reject(new Error('request aborted')), { once: true });
+    });
+  }, controller.signal);
+
+  await Promise.resolve();
+  controller.abort();
+  const error = await request.catch(caught => caught);
+
+  assert.equal(requestSignal.aborted, true);
+  assert.match(error.message, /no HTTP response over HTTPS/u);
+  assert.doesNotMatch(error.message, /friends\.example/u);
+});
+
 test('Oracle API diagnostics retain Laravel status, field names and validation errors without sensitive values', async () => {
   const error = await postOracleJson('https://friends.example/api/tasks/example/complete', 'x'.repeat(40), {}, async () => new Response(JSON.stringify({
     message: 'The given data was invalid.',
