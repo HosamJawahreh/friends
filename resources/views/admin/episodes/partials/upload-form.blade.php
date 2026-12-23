@@ -26,8 +26,9 @@
     </div>
 
     @if ($isMovieUpload)
-        <form class="movie-upload-form" method="POST" action="{{ route('admin.library.movies.store') }}" enctype="multipart/form-data" data-movie-upload-form>
+        <form class="movie-upload-form" method="POST" action="{{ route('admin.library.movies.store', ['tab' => 'upload']) }}" enctype="multipart/form-data" data-movie-upload-form>
             @csrf
+            <input type="hidden" name="tab" value="upload">
             <div class="movie-upload-fields movie-upload-fields--form">
                 <label class="movie-upload-field">
                     Movie title

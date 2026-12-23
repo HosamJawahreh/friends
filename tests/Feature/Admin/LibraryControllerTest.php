@@ -3,6 +3,7 @@
 namespace Tests\Feature\Admin;
 
 use App\Models\Movie;
+use App\Models\MovieImport;
 use App\Models\Series;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -56,6 +57,66 @@ class LibraryControllerTest extends TestCase
             ->assertOk()
             ->assertSee('Unrelated Movie</strong>', false)
             ->assertDontSee('Another Movie</strong>', false);
+    }
+
+    public function test_movie_studio_renders_three_tabs_with_find_movies_active_by_default(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.library.movies.create'))
+            ->assertOk()
+            ->assertSee('role="tablist" aria-label="Movie studio sections"', false)
+            ->assertSee('id="movie-studio-tab-find" type="button" role="tab"', false)
+            ->assertSee('aria-selected="true"', false)
+            ->assertSee('aria-controls="movie-studio-panel-find" aria-selected="true"', false)
+            ->assertSee('data-movie-studio-panel="find"', false)
+            ->assertSee('data-movie-studio-panel="upload"', false)
+            ->assertSee('data-movie-studio-panel="collection"', false)
+            ->assertSee('movie-studio-panel-upload" role="tabpanel"', false)
+            ->assertSee('movie-studio-panel-collection" role="tabpanel"', false)
+            ->assertSee('hidden >', false)
+            ->assertSee('MOVIE NIGHT · PRIVATE COLLECTION')
+            ->assertSee('IN YOUR COLLECTION')
+            ->assertSee('name="tab" value="collection"', false)
+            ->assertSee('data-import-empty', false)
+            ->assertSee('No active downloads right now.');
+    }
+
+    public function test_movie_studio_opens_the_requested_tab(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.library.movies.create', ['tab' => 'collection']))
+            ->assertOk()
+            ->assertSee('aria-controls="movie-studio-panel-collection" aria-selected="true"', false)
+            ->assertSee('data-movie-studio-panel="find"', false)
+            ->assertSee('hidden >', false)
+            ->assertSee('data-movie-studio-panel="collection"', false);
+    }
+
+    public function test_recent_movie_downloads_only_render_active_imports(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+
+        foreach (['queued' => 'Queued download', 'running' => 'Running download', 'complete' => 'Finished download', 'failed' => 'Failed download'] as $status => $title) {
+            MovieImport::query()->create([
+                'user_id' => $admin->id,
+                'title' => $title,
+                'source' => 'QFilm',
+                'source_url' => 'https://qfilm.example/'.$status,
+                'status' => $status,
+            ]);
+        }
+
+        $this->actingAs($admin)
+            ->get(route('admin.library.movies.create'))
+            ->assertOk()
+            ->assertSee('Queued download')
+            ->assertSee('Running download')
+            ->assertDontSee('Finished download')
+            ->assertDontSee('Failed download');
     }
 
     public function test_absolute_node_path_does_not_make_import_tools_unready(): void

@@ -2117,6 +2117,61 @@ document.querySelectorAll('[data-series-upload], [data-movie-upload]').forEach((
     updateQueueControls();
 });
 
+const movieStudioTabs = document.querySelector('[data-movie-studio-tabs]');
+if (movieStudioTabs) {
+    const tabButtons = [...movieStudioTabs.querySelectorAll('[data-movie-studio-tab]')];
+    const tabPanels = [...movieStudioTabs.querySelectorAll('[data-movie-studio-panel]')];
+    const tabNames = tabButtons.map((button) => button.dataset.movieStudioTab);
+
+    const activateMovieStudioTab = (tabName, shouldFocus = false) => {
+        if (!tabNames.includes(tabName)) {
+            return;
+        }
+
+        for (const button of tabButtons) {
+            const isSelected = button.dataset.movieStudioTab === tabName;
+            button.setAttribute('aria-selected', String(isSelected));
+            button.tabIndex = isSelected ? 0 : -1;
+
+            if (isSelected && shouldFocus) {
+                button.focus();
+            }
+        }
+
+        for (const panel of tabPanels) {
+            panel.hidden = panel.dataset.movieStudioPanel !== tabName;
+        }
+
+        const url = new URL(window.location.href);
+        url.searchParams.set('tab', tabName);
+        window.history.replaceState(null, '', url);
+    };
+
+    for (const [index, button] of tabButtons.entries()) {
+        button.addEventListener('click', () => activateMovieStudioTab(button.dataset.movieStudioTab));
+        button.addEventListener('keydown', (event) => {
+            let nextIndex = index;
+            if (event.key === 'ArrowRight') {
+                nextIndex = (index + 1) % tabButtons.length;
+            } else if (event.key === 'ArrowLeft') {
+                nextIndex = (index - 1 + tabButtons.length) % tabButtons.length;
+            } else if (event.key === 'Home') {
+                nextIndex = 0;
+            } else if (event.key === 'End') {
+                nextIndex = tabButtons.length - 1;
+            } else {
+                return;
+            }
+
+            event.preventDefault();
+            activateMovieStudioTab(tabButtons[nextIndex].dataset.movieStudioTab, true);
+        });
+    }
+
+    const requestedTab = new URLSearchParams(window.location.search).get('tab') || 'find';
+    activateMovieStudioTab(requestedTab);
+}
+
 const librarySearchForm = document.querySelector('[data-live-search]');
 const librarySearchInput = librarySearchForm?.querySelector('input[name="q"]');
 let libraryResults = document.querySelector('[data-library-results]');
@@ -2543,6 +2598,7 @@ if (sourceImports) {
     const pollError = sourceImports.parentElement.querySelector('[data-import-poll-error]');
     const refreshButton = sourceImports.parentElement.querySelector('[data-import-refresh]');
     const capacityLabel = sourceImports.parentElement.querySelector('[data-import-capacity]');
+    const emptyMessage = sourceImports.parentElement.querySelector('[data-import-empty]');
     let timer;
     for (const form of sourceImports.querySelectorAll('[data-import-cancel-form]')) {
         form.addEventListener('submit', () => {
@@ -2568,6 +2624,7 @@ if (sourceImports) {
             }
             const data = await response.json();
             const imports = Array.isArray(data.imports) ? data.imports : [];
+            const activeImports = imports.filter((item) => ['queued', 'starting', 'running', 'publishing'].includes(item.status));
             const capacity = data.download_capacity || {};
             if (capacityLabel) {
                 const limit = Math.max(1, Number(capacity.limit) || 1);
@@ -2579,13 +2636,13 @@ if (sourceImports) {
                 pollError.textContent = '';
                 pollError.hidden = true;
             }
-            const visibleImportIds = new Set(imports.map((item) => Number(item.id)));
+            const visibleImportIds = new Set(activeImports.map((item) => Number(item.id)));
             for (const row of rows) {
                 if (row.isConnected && !visibleImportIds.has(Number(row.dataset.sourceImportId))) {
                     row.remove();
                 }
             }
-            for (const item of imports) {
+            for (const item of activeImports) {
                 const row = rows.find((entry) => Number(entry.dataset.sourceImportId) === item.id);
                 if (!row) continue;
                 row.dataset.importStatus = item.status;
@@ -2653,12 +2710,16 @@ if (sourceImports) {
                 const link = row.querySelector('[data-import-movie-link]');
                 if (item.movie_url) { link.href = item.movie_url; link.hidden = false; }
             }
-            if (!sourceImports.querySelector('[data-source-import-id]')) {
+            const hasActiveImports = Boolean(sourceImports.querySelector('[data-source-import-id]'));
+            if (emptyMessage) {
+                emptyMessage.hidden = hasActiveImports;
+            }
+
+            if (!hasActiveImports) {
                 clearInterval(timer);
-                sourceImports.closest('.movie-imports-panel')?.remove();
                 return;
             }
-            if (!rows.some((row) => ['queued', 'starting', 'running', 'publishing'].includes(row.dataset.importStatus))) clearInterval(timer);
+            if (!activeImports.some((item) => ['queued', 'starting', 'running', 'publishing'].includes(item.status))) clearInterval(timer);
         } catch (error) {
             if (pollError) {
                 pollError.textContent = 'Could not refresh import status. Check your connection and reload this page.';

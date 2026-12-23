@@ -133,7 +133,7 @@ class MovieUploadController extends Controller
                 : 'Movie uploaded successfully, but its poster needs attention: '.$poster['error'];
 
             return redirect()
-                ->route('admin.library.movies.create')
+                ->route('admin.library.movies.create', ['tab' => 'upload'])
                 ->with('status', $statusMessage);
         }
 

@@ -200,7 +200,7 @@ class MovieUploadTest extends TestCase
                 'description' => 'A computer hacker learns the world is not what it seems.',
                 'movie' => UploadedFile::fake()->create('The.Matrix.1999.mp4', 1, 'video/mp4'),
             ])
-            ->assertRedirect(route('admin.library.movies.create'))
+            ->assertRedirect(route('admin.library.movies.create', ['tab' => 'upload']))
             ->assertSessionHas('status', 'Movie uploaded successfully.');
 
         $movie = Movie::query()->sole();
