@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use RuntimeException;
 use Throwable;
 
@@ -15,7 +16,7 @@ class MediaResponseUrlValidator
     /** @param array<string, mixed> $variant
      * @return array<string, mixed>
      */
-    public function validate(array $variant, string $fallbackReferer, ?array $exactHosts = null, bool $requirePartialRange = false): array
+    public function validate(array $variant, string $fallbackReferer, ?array $exactHosts = null, bool $requirePartialRange = false, ?int $importId = null): array
     {
         $url = $variant['url'] ?? null;
         if (! is_string($url) || ! $this->isApprovedUrl($url, $exactHosts)) {
@@ -65,6 +66,19 @@ class MediaResponseUrlValidator
 
                     $url = $this->resolveRedirect($url, trim($location));
                     if (! $this->isApprovedUrl($url, $exactHosts)) {
+                        $redirectTarget = parse_url($url);
+                        $redirectHost = strtolower((string) ($redirectTarget['host'] ?? ''));
+                        Log::notice('QFilm media redirect rejected by exact host policy.', [
+                            'provider' => 'QFilm',
+                            'import_id' => $importId,
+                            'quality' => $variant['quality'] ?? null,
+                            'source_host' => strtolower((string) parse_url((string) ($variant['url'] ?? ''), PHP_URL_HOST)),
+                            'redirect_host' => $redirectHost !== '' ? $redirectHost : null,
+                            'redirect_status' => $response->status(),
+                            'redirect_scheme' => is_array($redirectTarget) ? strtolower((string) ($redirectTarget['scheme'] ?? '')) : null,
+                            'redirect_port' => is_array($redirectTarget) ? ($redirectTarget['port'] ?? null) : null,
+                            'host_allowlisted' => $redirectHost !== '' && $this->isHostAllowlisted($redirectHost, $exactHosts),
+                        ]);
                         throw new RuntimeException('A media redirect host is not approved.');
                     }
 
@@ -109,7 +123,8 @@ class MediaResponseUrlValidator
     {
         $parsed = parse_url($url);
         if (! is_array($parsed) || strtolower((string) ($parsed['scheme'] ?? '')) !== 'https'
-            || isset($parsed['user']) || isset($parsed['pass']) || isset($parsed['port'])) {
+            || isset($parsed['user']) || isset($parsed['pass'])
+            || (isset($parsed['port']) && (int) $parsed['port'] !== 443)) {
             return false;
         }
 
@@ -154,5 +169,15 @@ class MediaResponseUrlValidator
         return is_string($value) && ! str_contains($value, "\r") && ! str_contains($value, "\n")
             ? trim($value)
             : '';
+    }
+
+    private function isHostAllowlisted(string $host, ?array $exactHosts): bool
+    {
+        if ($exactHosts !== null) {
+            return in_array($host, array_map('strtolower', $exactHosts), true);
+        }
+
+        return collect(config('movie_imports.authorized_media_hosts', []))
+            ->contains(fn (string $allowedHost): bool => $host === strtolower($allowedHost));
     }
 }

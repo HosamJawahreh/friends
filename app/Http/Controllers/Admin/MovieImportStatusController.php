@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\MovieImport;
+use App\Support\MovieImportProcessInspector;
 use App\Support\MovieImportProcessLauncher;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -16,9 +17,9 @@ class MovieImportStatusController extends Controller
 {
     private const RETRY_TASK_LOCK_SECONDS = 60;
 
-    public function index(): JsonResponse
+    public function index(MovieImportProcessInspector $inspector): JsonResponse
     {
-        $this->markExitedProcessesAsFailed();
+        $this->markExitedProcessesAsFailed($inspector);
 
         return response()->json(['imports' => MovieImport::query()->visibleInRecentDownloads()->latest()->get()
             ->map(function (MovieImport $import): array {
@@ -133,7 +134,7 @@ class MovieImportStatusController extends Controller
         return redirect()->route('admin.library.movies.create')->with('status', $message);
     }
 
-    private function markExitedProcessesAsFailed(): void
+    private function markExitedProcessesAsFailed(MovieImportProcessInspector $inspector): void
     {
         MovieImport::query()->where('source', 'QFilm')->where('status', 'queued')->whereNull('process_id')
             ->where('updated_at', '<=', now()->subMinute())
@@ -143,21 +144,10 @@ class MovieImportStatusController extends Controller
                 'error' => 'The detached QFilm process did not claim this import. Retry it to start a new process.',
             ]);
 
-        MovieImport::query()->whereIn('status', ['starting', 'running', 'publishing'])
-            ->whereNotNull('process_id')->get(['id', 'process_id', 'status'])->each(function (MovieImport $import): void {
-                $processCommandPath = '/proc/'.$import->process_id.'/cmdline';
-                if (! is_dir('/proc')) {
-                    return;
-                }
-                if (! is_file($processCommandPath)) {
-                    $commandLine = null;
-                } else {
-                    $commandLine = @file_get_contents($processCommandPath);
-                }
-                if ($commandLine === false) {
-                    return;
-                }
-                if (is_string($commandLine) && str_contains($commandLine, "friends:movie-import\0".$import->getKey()."\0")) {
+        MovieImport::query()->where('source', 'QFilm')->whereIn('status', ['starting', 'running', 'publishing'])
+            ->whereNotNull('process_id')->get(['id', 'process_id', 'status'])->each(function (MovieImport $import) use ($inspector): void {
+                $processRunning = $inspector->isRunning((int) $import->process_id, (int) $import->getKey());
+                if ($processRunning !== false) {
                     return;
                 }
 

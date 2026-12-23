@@ -6,10 +6,12 @@ use App\Jobs\ImportMovie;
 use App\Models\MovieImport;
 use App\Models\User;
 use App\Support\MovieImportConcurrencySlots;
+use App\Support\MovieImportProcessInspector;
 use App\Support\MovieImportProcessLauncher;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Process;
 use Tests\TestCase;
 
 class QFilmConcurrentImportTest extends TestCase
@@ -36,6 +38,17 @@ class QFilmConcurrentImportTest extends TestCase
             $slots->release($first);
             $slots->release($second);
         }
+    }
+
+    public function test_process_inspection_uses_ps_and_matches_the_import_id(): void
+    {
+        Process::fake(fn () => Process::result(
+            output: '/usr/local/php83/bin/php artisan friends:movie-import 42',
+        ));
+        $inspector = app(MovieImportProcessInspector::class);
+
+        $this->assertTrue($inspector->isRunning(8172, 42));
+        $this->assertFalse($inspector->isRunning(8172, 43));
     }
 
     public function test_qfilm_search_remains_available_while_all_download_slots_are_occupied(): void

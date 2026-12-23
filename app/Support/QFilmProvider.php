@@ -94,7 +94,7 @@ class QFilmProvider
     }
 
     /** @param array<string, mixed> $selection @return array<string, mixed> */
-    public function resolveDownload(array $selection, string $sourceUrl, MediaResponseUrlValidator $validator): array
+    public function resolveDownload(array $selection, string $sourceUrl, MediaResponseUrlValidator $validator, ?int $importId = null): array
     {
         $downloadPageUrl = $selection['download_page_url'] ?? null;
         $quality = $selection['quality'] ?? null;
@@ -122,7 +122,7 @@ class QFilmProvider
             'server' => (string) parse_url($selected['download_url'], PHP_URL_HOST),
             'filename' => $this->filename((string) ($selection['title'] ?? 'Movie'), $quality),
             'referer' => $downloadPageUrl,
-        ], $sourceUrl, $hosts, true);
+        ], $sourceUrl, $hosts, true, $importId);
     }
 
     /** @return list<array{quality: string, displayed_size: string, download_url: string}> */

@@ -88,7 +88,7 @@ class ImportMovie
                 $sourceUrl = $candidate['source_url'];
                 $import->update(['phase' => 'Resolving download']);
                 try {
-                    $downloadVariant = $qfilm->resolveDownload($candidate['variant'], $sourceUrl, $mediaValidator);
+                    $downloadVariant = $qfilm->resolveDownload($candidate['variant'], $sourceUrl, $mediaValidator, $this->importId);
                 } catch (Throwable $exception) {
                     $lastError = $this->sanitizeDiagnosticText($exception->getMessage());
                     Log::notice('Movie provider media response failed preflight validation.', [

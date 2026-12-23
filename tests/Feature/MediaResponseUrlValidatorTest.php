@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Support\MediaResponseUrlValidator;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -12,10 +13,10 @@ class MediaResponseUrlValidatorTest extends TestCase
 {
     public function test_redirects_are_checked_one_hop_at_a_time_and_cookies_stay_on_their_host(): void
     {
-        config(['movie_imports.authorized_media_hosts' => ['af2.dl365s.com', 'cdn-video.xyz']]);
+        config(['movie_imports.authorized_media_hosts' => ['liiivideo.com', 'cdn-video.test']]);
         Http::fake([
-            'af2.dl365s.com/*' => Http::response('', 302, ['Location' => 'https://cdn-video.xyz/joker.mp4']),
-            'cdn-video.xyz/*' => Http::response('', 206, [
+            'liiivideo.com/*' => Http::response('', 302, ['Location' => 'https://cdn-video.test:443/joker.mp4']),
+            'cdn-video.test/*' => Http::response('', 206, [
                 'Content-Type' => 'application/octet-stream',
                 'Content-Disposition' => 'attachment; filename="joker.mp4"',
                 'Content-Length' => '1',
@@ -25,51 +26,60 @@ class MediaResponseUrlValidatorTest extends TestCase
         ]);
 
         $variant = app(MediaResponseUrlValidator::class)->validate([
-            'url' => 'https://af2.dl365s.com/start?token=temporary',
+            'url' => 'https://liiivideo.com/start?token=temporary',
             'quality' => '720p',
-            'server' => 'af2.dl365s.com',
+            'server' => 'liiivideo.com',
             'referer' => 'https://qfilm.tv/download/movie/2e4b1526d',
             'user_agent' => 'QFilm test client',
             'cookie' => 'qfilm-session=scoped',
-            'cookie_host' => 'af2.dl365s.com',
+            'cookie_host' => 'liiivideo.com',
         ], 'https://qfilm.tv/movie/2e4b1526d');
 
-        $this->assertSame('https://cdn-video.xyz/joker.mp4', $variant['url']);
-        $this->assertSame('cdn-video.xyz', $variant['server']);
+        $this->assertSame('https://cdn-video.test:443/joker.mp4', $variant['url']);
+        $this->assertSame('cdn-video.test', $variant['server']);
         $this->assertSame(822203346, $variant['content_length']);
         $this->assertTrue($variant['supports_range']);
-        Http::assertSent(fn (Request $request): bool => str_contains($request->url(), 'af2.dl365s.com')
+        Http::assertSent(fn (Request $request): bool => str_contains($request->url(), 'liiivideo.com')
             && $request->hasHeader('Cookie', 'qfilm-session=scoped')
             && $request->hasHeader('Range', 'bytes=0-0'));
-        Http::assertSent(fn (Request $request): bool => str_contains($request->url(), 'cdn-video.xyz')
+        Http::assertSent(fn (Request $request): bool => str_contains($request->url(), 'cdn-video.test')
             && ! $request->hasHeader('Cookie')
             && $request->hasHeader('Range', 'bytes=0-0'));
     }
 
     public function test_unapproved_redirect_hosts_are_rejected_before_a_request_is_sent_to_them(): void
     {
-        config(['movie_imports.authorized_media_hosts' => ['af2.dl365s.com']]);
+        config(['movie_imports.authorized_media_hosts' => ['liiivideo.com']]);
+        Log::spy();
         Http::fake([
-            'af2.dl365s.com/*' => Http::response('', 302, ['Location' => 'https://127.0.0.1/private']),
+            'liiivideo.com/*' => Http::response('', 302, ['Location' => 'https://redirect.cdn.test/private?token=temporary-secret']),
         ]);
 
         try {
             app(MediaResponseUrlValidator::class)->validate([
-                'url' => 'https://af2.dl365s.com/start',
-            ], 'https://qfilm.tv/movie/2e4b1526d');
+                'url' => 'https://liiivideo.com/start',
+            ], 'https://qfilm.tv/movie/2e4b1526d', importId: 17);
             $this->fail('Expected the private redirect to be rejected.');
         } catch (RuntimeException $exception) {
             $this->assertSame('A media redirect host is not approved.', $exception->getMessage());
         }
 
         Http::assertSentCount(1);
+        Log::shouldHaveReceived('notice')->once()->with(
+            'QFilm media redirect rejected by exact host policy.',
+            \Mockery::on(fn (array $context): bool => $context['import_id'] === 17
+                && $context['redirect_host'] === 'redirect.cdn.test'
+                && $context['redirect_status'] === 302
+                && $context['source_host'] === 'liiivideo.com'
+                && ! array_key_exists('url', $context)),
+        );
     }
 
     public function test_http_success_with_html_is_not_accepted_as_a_media_response(): void
     {
-        config(['movie_imports.authorized_media_hosts' => ['af2.dl365s.com']]);
+        config(['movie_imports.authorized_media_hosts' => ['liiivideo.com']]);
         Http::fake([
-            'af2.dl365s.com/*' => Http::response('<html>preparing download</html>', 200, [
+            'liiivideo.com/*' => Http::response('<html>preparing download</html>', 200, [
                 'Content-Type' => 'text/html',
                 'Content-Length' => '822203346',
             ]),
@@ -78,17 +88,17 @@ class MediaResponseUrlValidatorTest extends TestCase
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage('The endpoint did not return a valid movie media response.');
         app(MediaResponseUrlValidator::class)->validate([
-            'url' => 'https://af2.dl365s.com/start',
+            'url' => 'https://liiivideo.com/start',
         ], 'https://qfilm.tv/movie/2e4b1526d');
     }
 
     public function test_redirect_cycles_and_unapproved_initial_hosts_are_rejected(): void
     {
-        config(['movie_imports.authorized_media_hosts' => ['af2.dl365s.com']]);
+        config(['movie_imports.authorized_media_hosts' => ['liiivideo.com']]);
 
         $this->expectException(RuntimeException::class);
         app(MediaResponseUrlValidator::class)->validate([
-            'url' => 'http://af2.dl365s.com/start',
+            'url' => 'http://liiivideo.com/start',
         ], 'https://qfilm.tv/movie/2e4b1526d');
     }
 }
