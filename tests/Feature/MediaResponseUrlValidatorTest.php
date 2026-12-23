@@ -47,6 +47,39 @@ class MediaResponseUrlValidatorTest extends TestCase
             && $request->hasHeader('Range', 'bytes=0-0'));
     }
 
+    public function test_rotating_qfilm_cdn_hosts_match_the_observed_strict_host_pattern(): void
+    {
+        $cdnHosts = [
+            'egy45dffdvwerwe432vxcvxcvbcx321scvxv45cdsw1dfdsfsd.visitmycityfor365days.cc',
+            'egy70devssdffdvwerwe432vxcvxcvbcx321scvxv45cdsw1dfdsfsd.visitmycityfor365days.cc',
+        ];
+        $cdnHost = $cdnHosts[0];
+
+        Http::fake(function (Request $request) use (&$cdnHost) {
+            if (parse_url($request->url(), PHP_URL_HOST) === 'liiivideo.com') {
+                return Http::response('', 302, ['Location' => 'https://'.$cdnHost.'/media.mp4?token=temporary']);
+            }
+
+            return Http::response('', 206, [
+                'Content-Type' => 'video/mp4',
+                'Content-Length' => '1',
+                'Content-Range' => 'bytes 0-0/1200000000',
+                'Accept-Ranges' => 'bytes',
+            ]);
+        });
+
+        foreach ($cdnHosts as $cdnHost) {
+            $resolved = app(MediaResponseUrlValidator::class)->validate([
+                'url' => 'https://liiivideo.com/dl/fixture',
+                'quality' => '720p',
+            ], 'https://qfilm.tv/download/movie/kPVvBscE', ['liiivideo.com'], true);
+
+            $this->assertSame($cdnHost, $resolved['server']);
+            $this->assertSame(1_200_000_000, $resolved['content_length']);
+            $this->assertTrue($resolved['supports_range']);
+        }
+    }
+
     public function test_unapproved_redirect_hosts_are_rejected_before_a_request_is_sent_to_them(): void
     {
         config(['movie_imports.authorized_media_hosts' => ['liiivideo.com']]);

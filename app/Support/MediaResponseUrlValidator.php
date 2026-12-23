@@ -134,11 +134,7 @@ class MediaResponseUrlValidator
             return false;
         }
 
-        if ($exactHosts !== null) {
-            return in_array($host, array_map('strtolower', $exactHosts), true);
-        }
-
-        return collect(config('movie_imports.authorized_media_hosts', []))->contains(fn (string $allowedHost): bool => $host === strtolower($allowedHost) || str_ends_with($host, '.'.strtolower($allowedHost)));
+        return $this->isHostAllowlisted($host, $exactHosts);
     }
 
     private function resolveRedirect(string $url, string $location): string
@@ -174,10 +170,23 @@ class MediaResponseUrlValidator
     private function isHostAllowlisted(string $host, ?array $exactHosts): bool
     {
         if ($exactHosts !== null) {
-            return in_array($host, array_map('strtolower', $exactHosts), true);
+            if (in_array($host, array_map('strtolower', $exactHosts), true)) {
+                return true;
+            }
+        }
+
+        foreach (config('movie_imports.qfilm_media_host_patterns', []) as $pattern) {
+            if (is_string($pattern) && preg_match($pattern, $host) === 1) {
+                return true;
+            }
+        }
+
+        if ($exactHosts !== null) {
+            return false;
         }
 
         return collect(config('movie_imports.authorized_media_hosts', []))
-            ->contains(fn (string $allowedHost): bool => $host === strtolower($allowedHost));
+            ->contains(fn (string $allowedHost): bool => $host === strtolower($allowedHost)
+                || str_ends_with($host, '.'.strtolower($allowedHost)));
     }
 }
