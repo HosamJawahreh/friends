@@ -8,6 +8,7 @@ use App\Support\MediaResponseUrlValidator;
 use App\Support\MovieImportIdentity;
 use App\Support\MovieLibraryWriter;
 use App\Support\PosterArtworkGenerator;
+use App\Support\QFilmProvider;
 use Illuminate\Contracts\Process\InvokedProcess;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Filesystem\FilesystemAdapter;
@@ -34,7 +35,7 @@ class ImportMovie implements ShouldQueue
     /** @param array<string, mixed>|null $resolvedVariant */
     public function __construct(public int $importId, public bool $directDownload = false, public ?array $resolvedVariant = null) {}
 
-    public function handle(MovieImportIdentity $identity, MovieLibraryWriter $writer, PosterArtworkGenerator $posters, MediaResponseUrlValidator $mediaValidator, ?ExecutableFinder $executableFinder = null): void
+    public function handle(MovieImportIdentity $identity, MovieLibraryWriter $writer, PosterArtworkGenerator $posters, MediaResponseUrlValidator $mediaValidator, QFilmProvider $qfilm, ?ExecutableFinder $executableFinder = null): void
     {
         $executableFinder ??= new ExecutableFinder;
         $diagnosticId = (string) Str::uuid();
@@ -50,18 +51,27 @@ class ImportMovie implements ShouldQueue
         $import = MovieImport::query()->findOrFail($this->importId);
         $sourceUrl = $import->source_url;
         $downloadVariant = $this->resolvedVariant;
-        if ($import->source !== 'Aflaam' || ! is_array($downloadVariant)
-            || ! is_string($downloadVariant['url'] ?? null)
-            || ! $this->isApprovedMediaUrl($downloadVariant['url'])) {
+        $isAflaamPayloadValid = $import->source === 'Aflaam'
+            && is_array($downloadVariant)
+            && is_string($downloadVariant['url'] ?? null)
+            && $this->isApprovedMediaUrl($downloadVariant['url']);
+        $isQFilmPayloadValid = $import->source === 'QFilm'
+            && is_array($downloadVariant)
+            && is_string($downloadVariant['download_page_url'] ?? null)
+            && is_string($downloadVariant['quality'] ?? null)
+            && preg_match('/^\d{3,4}p$/', $downloadVariant['quality']) === 1;
+        if (! $isAflaamPayloadValid && ! $isQFilmPayloadValid) {
             $import->update([
                 'status' => 'failed',
                 'phase' => 'Source unavailable',
-                'error' => 'Oracle did not provide a validated fresh Aflaam media response.',
+                'error' => $import->source === 'Aflaam'
+                    ? 'Oracle did not provide a validated fresh Aflaam media response.'
+                    : 'The selected movie provider did not provide a valid download selection.',
             ]);
 
             return;
         }
-        $downloadCandidates = [['provider' => 'Aflaam', 'source_url' => $sourceUrl, 'variant' => $downloadVariant]];
+        $downloadCandidates = [['provider' => $import->source, 'source_url' => $sourceUrl, 'variant' => $downloadVariant]];
         $directory = 'movies/.imports/'.$import->getKey();
         $posterPath = null;
         $disk = Storage::disk('local');
@@ -81,16 +91,20 @@ class ImportMovie implements ShouldQueue
             }
 
             $temporary = $directory.'/movie.mp4';
-            $lastError = 'Oracle did not provide a validated fresh Aflaam media response.';
+            $lastError = $import->source === 'Aflaam'
+                ? 'Oracle did not provide a validated fresh Aflaam media response.'
+                : 'The selected movie provider did not provide a valid download selection.';
             $downloaded = false;
             foreach ($downloadCandidates as $candidate) {
                 $provider = $candidate['provider'];
                 $sourceUrl = $candidate['source_url'];
                 try {
-                    $downloadVariant = $mediaValidator->validate($candidate['variant'], $sourceUrl);
+                    $downloadVariant = $provider === 'QFilm'
+                        ? $qfilm->resolveDownload($candidate['variant'], $sourceUrl, $mediaValidator)
+                        : $mediaValidator->validate($candidate['variant'], $sourceUrl);
                 } catch (Throwable $exception) {
                     $lastError = $this->sanitizeDiagnosticText($exception->getMessage());
-                    Log::notice('Aflaam media response failed preflight validation.', [
+                    Log::notice('Movie provider media response failed preflight validation.', [
                         'diagnostic_id' => $diagnosticId,
                         'import_id' => $this->importId,
                         'provider' => $provider,
@@ -127,7 +141,7 @@ class ImportMovie implements ShouldQueue
                     throw $exception;
                 } catch (Throwable $exception) {
                     $lastError = $this->sanitizeDiagnosticText($exception->getMessage());
-                    Log::notice('Aflaam media download attempt failed.', [
+                    Log::notice('Movie provider media download attempt failed.', [
                         'diagnostic_id' => $diagnosticId,
                         'import_id' => $this->importId,
                         'provider' => $provider,
@@ -142,7 +156,7 @@ class ImportMovie implements ShouldQueue
                     break;
                 }
 
-                Log::notice('Aflaam media file failed verification.', [
+                Log::notice('Movie provider media file failed verification.', [
                     'diagnostic_id' => $diagnosticId,
                     'import_id' => $this->importId,
                     'provider' => $provider,
@@ -162,7 +176,12 @@ class ImportMovie implements ShouldQueue
             $posterPath = 'movies/Movie.Import.'.$import->getKey().'.poster.webp';
 
             $posterHost = strtolower((string) parse_url((string) $import->poster_url, PHP_URL_HOST));
-            if ($import->poster_url && ($posterHost === 'aflaam.com' || str_ends_with($posterHost, '.aflaam.com'))) {
+            $approvedPosterHosts = $import->source === 'QFilm'
+                ? config('movie_imports.qfilm_site_hosts', [])
+                : ['aflaam.com'];
+            $posterAllowed = collect($approvedPosterHosts)->contains(fn (string $host): bool => $posterHost === strtolower($host)
+                || ($import->source !== 'QFilm' && str_ends_with($posterHost, '.'.strtolower($host))));
+            if ($import->poster_url && $posterAllowed) {
                 try {
                     $response = Http::timeout(30)->withoutRedirecting()->get($import->poster_url);
                     if ($response->successful() && strlen($response->body()) <= 8_000_000) {

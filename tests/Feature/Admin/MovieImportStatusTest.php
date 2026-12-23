@@ -9,6 +9,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
@@ -28,6 +29,34 @@ class MovieImportStatusTest extends TestCase
         $this->assertSame($import->id, $task->request_payload['existing_import_id']);
         $this->assertSame('https://aflaam.com/movie/920/joker', $task->request_payload['source_url']);
         $this->assertSame('starting', $import->fresh()->status);
+    }
+
+    public function test_qfilm_retry_dispatches_the_existing_local_import_job_without_an_oracle_task(): void
+    {
+        Queue::fake();
+        $admin = User::factory()->create(['is_admin' => true]);
+        $import = MovieImport::query()->create([
+            'user_id' => $admin->id,
+            'title' => 'The Equalizer (2014)',
+            'source' => 'QFilm',
+            'source_url' => 'https://qfilm.tv/movie/2e4b1526d',
+            'status' => 'failed',
+            'source_metadata' => [
+                'external_id' => '2e4b1526d',
+                'selected_quality' => '720p',
+                'selected_download_page_url' => 'https://qfilm.tv/download/movie/2e4b1526d',
+            ],
+        ]);
+
+        $this->actingAs($admin)->postJson(route('admin.library.movies.imports.start', $import))
+            ->assertAccepted()->assertJsonPath('status', 'queued');
+
+        $this->assertSame('starting', $import->fresh()->status);
+        $this->assertDatabaseCount('movie_source_tasks', 0);
+        Queue::assertPushed(ImportMovie::class, fn (ImportMovie $job): bool => $job->importId === $import->id
+            && $job->directDownload
+            && $job->resolvedVariant['provider'] === 'QFilm'
+            && $job->resolvedVariant['quality'] === '720p');
     }
 
     public function test_import_job_does_not_scrape_and_does_not_publish_when_ffprobe_fails(): void

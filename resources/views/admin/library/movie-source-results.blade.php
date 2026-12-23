@@ -13,7 +13,7 @@
             <div class="source-results-heading-row">
                 <div>
                     <h1>Review <em>results.</em></h1>
-                    <p>Results for <span class="source-results-query">“{{ $query }}”</span>. Select an Aflaam movie and review its metadata and available qualities.</p>
+                    <p>Results for <span class="source-results-query">“{{ $query }}”</span>. Select a movie and review its metadata and available qualities.</p>
                 </div>
                 <a class="source-results-search-link" href="{{ route('admin.library.movies.create') }}">
                     Search another movie <span aria-hidden="true">↗</span>
@@ -54,7 +54,7 @@
                     <div class="eyebrow">SOURCE AVAILABILITY</div>
                     <h2>Search coverage</h2>
                 </div>
-                <span class="source-provider-count">Aflaam</span>
+                <span class="source-provider-count">{{ count($providerDisplayDiagnostics) }} source{{ count($providerDisplayDiagnostics) === 1 ? '' : 's' }} checked</span>
             </div>
 
             @if ($providerDisplayDiagnostics !== [])
@@ -71,13 +71,13 @@
                     @endforeach
                 </ul>
             @else
-                <p class="source-provider-empty">Aflaam did not return a result.</p>
+                <p class="source-provider-empty">No provider returned a result.</p>
             @endif
         </section>
 
         @if ($searchIncomplete && ($results !== [] || $localMovies->isNotEmpty()))
             <div class="source-results-notice" role="status">
-                <strong>Aflaam could not complete this search</strong>
+                <strong>The selected provider could not complete this search</strong>
                 <p>You can retry the search now.</p>
             </div>
         @endif
@@ -132,10 +132,10 @@
                                         Poster unavailable
                                     </span>
                                 @endif
-                                <span class="source-result-art-label">AFLAAM</span>
+                                <span class="source-result-art-label">{{ strtoupper($result['provider'] ?? 'MOVIE SOURCE') }}</span>
                             </div>
                             <div class="source-result-copy">
-                                <span class="source-result-source">Metadata from Aflaam</span>
+                                <span class="source-result-source">Metadata from {{ $result['provider'] ?? 'movie source' }}</span>
                                 <h3>{{ $result['title'] }}</h3>
                                 <p class="source-result-description">{{ $result['description'] ?: 'No short description was provided by this source.' }}</p>
                                 @if (! empty($result['year']))<small class="source-result-file">Release year: {{ $result['year'] }}</small>@endif
@@ -150,12 +150,16 @@
                                 @endif
                             </div>
                             <div class="source-result-actions">
-                                <form method="POST" action="{{ route('admin.library.movies.source-select') }}">
-                                    @csrf
-                                    <input type="hidden" name="candidate" value="{{ $result['token'] }}">
-                                    <button class="source-import-button" type="submit">Select movie <span aria-hidden="true">→</span></button>
-                                </form>
-                                <span class="source-result-duplicate">Media is checked during import</span>
+                                @if ($result['quality_options'] !== [])
+                                    <form method="POST" action="{{ route('admin.library.movies.source-select') }}">
+                                        @csrf
+                                        <input type="hidden" name="candidate" value="{{ $result['token'] }}">
+                                        <button class="source-import-button" type="submit">Select movie <span aria-hidden="true">→</span></button>
+                                    </form>
+                                    <span class="source-result-duplicate">Media is checked during import</span>
+                                @else
+                                    <span class="source-result-duplicate">No downloadable qualities are available</span>
+                                @endif
                             </div>
                         </article>
                     @endforeach
@@ -172,8 +176,8 @@
                 <div>
                     @if ($searchIncomplete)
                         <div class="eyebrow">SEARCH INCOMPLETE</div>
-                        <h2>Aflaam search is unavailable</h2>
-                        <p>The Oracle worker could not complete this request. Try the search again or add the movie manually.</p>
+                        <h2>Movie source search is unavailable</h2>
+                        <p>The selected provider could not complete this request. Try the search again or add the movie manually.</p>
                         <a href="{{ route('admin.library.movies.create') }}">Return to Movie Studio <span aria-hidden="true">→</span></a>
                     @else
                         <div class="eyebrow">NO MATCHES FOUND</div>

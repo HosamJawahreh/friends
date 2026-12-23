@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Jobs\ImportMovie;
 use App\Models\MovieImport;
 use App\Models\MovieSourceTask;
 use Illuminate\Http\JsonResponse;
@@ -29,7 +30,7 @@ class MovieImportStatusController extends Controller
                     'downloaded_bytes' => $import->downloaded_bytes,
                     'error' => $import->error,
                     'movie_url' => $import->movie_id ? route('admin.library.movies.show', $import->movie_id) : null,
-                    'can_start' => $import->source === 'Aflaam' && $import->status === 'failed',
+                    'can_start' => in_array($import->source, ['Aflaam', 'QFilm'], true) && $import->status === 'failed',
                     'start_warning' => null,
                 ];
             })]);
@@ -37,7 +38,7 @@ class MovieImportStatusController extends Controller
 
     public function start(Request $request, MovieImport $import): JsonResponse|RedirectResponse
     {
-        if ($import->source !== 'Aflaam') {
+        if (! in_array($import->source, ['Aflaam', 'QFilm'], true)) {
             $message = 'This import provider is no longer configured.';
 
             return $request->expectsJson()
@@ -60,7 +61,7 @@ class MovieImportStatusController extends Controller
                 ->where('status', 'failed')
                 ->update([
                     'status' => 'starting',
-                    'phase' => 'Requesting a fresh Aflaam download',
+                    'phase' => $import->source === 'QFilm' ? 'Preparing a fresh QFilm download' : 'Requesting a fresh Aflaam download',
                     'progress_percent' => 0,
                     'downloaded_bytes' => 0,
                     'error' => null,
@@ -75,6 +76,26 @@ class MovieImportStatusController extends Controller
             }
 
             $metadata = $import->source_metadata ?? [];
+            if ($import->source === 'QFilm') {
+                $selection = [
+                    'provider' => 'QFilm',
+                    'quality' => (string) ($metadata['selected_quality'] ?? ''),
+                    'download_page_url' => (string) ($metadata['selected_download_page_url'] ?? ''),
+                    'title' => $import->title,
+                ];
+                if ($selection['download_page_url'] === '' || $selection['quality'] === '') {
+                    $import->update(['status' => 'failed', 'phase' => 'Source unavailable', 'error' => 'The saved QFilm download selection is missing. Search again and select a quality.']);
+
+                    return response()->json(['message' => 'The saved QFilm download selection is missing. Search again and select a quality.'], 422);
+                }
+
+                ImportMovie::dispatch($import->getKey(), true, $selection)->onConnection('background');
+
+                return $request->expectsJson()
+                    ? response()->json(['status' => 'queued'], 202)
+                    : redirect()->route('admin.library.movies.create')->with('status', 'QFilm import queued for retry.');
+            }
+
             $task = MovieSourceTask::query()->create([
                 'task_id' => (string) Str::uuid(),
                 'user_id' => $request->user()->getKey(),

@@ -26,10 +26,15 @@
                         <div class="eyebrow"><span class="eyebrow-dot"></span> SOURCE SEARCH</div>
                         <h2>Find movie details</h2>
                     </div>
-                    <span class="movie-source-badges" aria-label="Movie source">Aflaam</span>
+                    <span class="movie-source-badges" aria-label="Movie sources">Aflaam · QFilm</span>
                 </div>
-                <p class="movie-source-description">Search Aflaam through the Oracle browser worker. Imported movies become playable after FFprobe and FFmpeg verify and store the media file.</p>
+                <p class="movie-source-description">Search Aflaam through the Oracle worker or QFilm directly from this server. Imported movies become playable after FFprobe and FFmpeg verify and store the media file.</p>
                 <form method="GET" action="{{ route('admin.library.movies.source-search') }}" class="movie-source-form">
+                    <label for="source-movie-provider">Movie source</label>
+                    <select id="source-movie-provider" name="provider">
+                        <option value="Aflaam">Aflaam · Oracle browser</option>
+                        <option value="QFilm">QFilm · direct server search</option>
+                    </select>
                     <label for="source-movie-title">Movie title</label>
                     <div class="movie-source-search-control">
                         <span class="movie-source-search-icon" aria-hidden="true">
@@ -46,15 +51,15 @@
                             </svg>
                         </button>
                     </div>
-                    <p class="movie-source-hint">Choose an Aflaam result and quality. Oracle resolves the download, then the library verifies and imports the video.</p>
+                    <p class="movie-source-hint">Choose a result and quality. QFilm resolves directly on this server; Aflaam uses the Oracle worker. The library verifies and imports the video.</p>
                     <div class="movie-search-loading" data-movie-search-loading role="status" aria-live="polite" aria-atomic="true" hidden>
                         <span class="video-loading-dots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>
                         <span class="movie-search-loading-copy">
                             <strong data-movie-search-title data-default-text="Searching movie sources">
-                                Searching Aflaam
+                                Searching movie source
                             </strong>
                             <small data-movie-search-detail data-default-text="Checking available sources and verifying matching movies.">
-                                Sending the search to the Oracle browser worker.
+                                Checking the selected provider.
                             </small>
                         </span>
                     </div>

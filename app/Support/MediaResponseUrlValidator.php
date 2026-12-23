@@ -15,10 +15,10 @@ class MediaResponseUrlValidator
     /** @param array<string, mixed> $variant
      * @return array<string, mixed>
      */
-    public function validate(array $variant, string $fallbackReferer): array
+    public function validate(array $variant, string $fallbackReferer, ?array $exactHosts = null, bool $requirePartialRange = false): array
     {
         $url = $variant['url'] ?? null;
-        if (! is_string($url) || ! $this->isApprovedUrl($url)) {
+        if (! is_string($url) || ! $this->isApprovedUrl($url, $exactHosts)) {
             throw new RuntimeException('The media URL host is not approved.');
         }
 
@@ -29,7 +29,7 @@ class MediaResponseUrlValidator
         $visited = [];
 
         for ($redirect = 0; $redirect <= self::MAX_REDIRECTS; $redirect++) {
-            if (! $this->isApprovedUrl($url) || isset($visited[$url])) {
+            if (! $this->isApprovedUrl($url, $exactHosts) || isset($visited[$url])) {
                 throw new RuntimeException('The media redirect chain is invalid.');
             }
             $visited[$url] = true;
@@ -64,7 +64,7 @@ class MediaResponseUrlValidator
                     }
 
                     $url = $this->resolveRedirect($url, trim($location));
-                    if (! $this->isApprovedUrl($url)) {
+                    if (! $this->isApprovedUrl($url, $exactHosts)) {
                         throw new RuntimeException('A media redirect host is not approved.');
                     }
 
@@ -83,7 +83,8 @@ class MediaResponseUrlValidator
                 $isMedia = str_starts_with($contentType, 'video/')
                     || ($contentType === 'application/octet-stream' && str_contains($contentDisposition, 'attachment'));
 
-                if (! $isMedia || $contentLength < 10_000_000 || $contentLength > self::MAX_BYTES) {
+                if (($requirePartialRange && ($response->status() !== 206 || $rangeLength === 0))
+                    || ! $isMedia || $contentLength < 10_000_000 || $contentLength > self::MAX_BYTES) {
                     throw new RuntimeException('The endpoint did not return a valid movie media response.');
                 }
 
@@ -104,7 +105,7 @@ class MediaResponseUrlValidator
         throw new RuntimeException('The media redirect chain exceeded its limit.');
     }
 
-    private function isApprovedUrl(string $url): bool
+    private function isApprovedUrl(string $url, ?array $exactHosts = null): bool
     {
         $parsed = parse_url($url);
         if (! is_array($parsed) || strtolower((string) ($parsed['scheme'] ?? '')) !== 'https'
@@ -114,8 +115,15 @@ class MediaResponseUrlValidator
 
         $host = strtolower((string) ($parsed['host'] ?? ''));
 
-        return $host !== '' && collect(config('movie_imports.authorized_media_hosts', []))->contains(fn (string $allowedHost): bool => $host === strtolower($allowedHost) || str_ends_with($host, '.'.strtolower($allowedHost))
-        );
+        if ($host === '') {
+            return false;
+        }
+
+        if ($exactHosts !== null) {
+            return in_array($host, array_map('strtolower', $exactHosts), true);
+        }
+
+        return collect(config('movie_imports.authorized_media_hosts', []))->contains(fn (string $allowedHost): bool => $host === strtolower($allowedHost) || str_ends_with($host, '.'.strtolower($allowedHost)));
     }
 
     private function resolveRedirect(string $url, string $location): string

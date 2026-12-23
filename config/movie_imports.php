@@ -3,6 +3,16 @@
 return [
     'provider' => 'Aflaam',
     'provider_hosts' => ['aflaam.com'],
+    'qfilm_site_url' => 'https://qfilm.tv',
+    'qfilm_site_hosts' => ['qfilm.tv'],
+    'qfilm_download_hosts' => ['liiivideo.com'],
+    'qfilm_media_hosts' => array_values(array_filter(array_map(
+        'trim',
+        explode(',', (string) env(
+            'QFILM_AUTHORIZED_MEDIA_HOSTS',
+            'egy70devssdffdvwerwe432vxcvxcvbcx321scvxv45cdsw1dfdsfsd.visitmycityfor365days.cc',
+        )),
+    ))),
     'authorized_media_hosts' => array_values(array_filter(array_map(
         'trim',
         explode(',', (string) env('MOVIE_AUTHORIZED_MEDIA_HOSTS', 'af2.dl365s.com')),

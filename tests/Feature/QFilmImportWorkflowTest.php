@@ -1,0 +1,170 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Jobs\ImportMovie;
+use App\Models\Movie;
+use App\Models\MovieImport;
+use App\Models\User;
+use App\Support\MovieLibraryWriter;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
+use Tests\TestCase;
+
+class QFilmImportWorkflowTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_qfilm_search_runs_directly_in_laravel_and_does_not_create_an_oracle_task(): void
+    {
+        Http::fake([
+            'qfilm.tv/browse.php*' => Http::response('<a class="title-card" href="/movie/2e4b1526d">The Equalizer</a>', 200),
+            'qfilm.tv/movie/2e4b1526d' => Http::response($this->movieHtml(), 200),
+            'qfilm.tv/download/movie/2e4b1526d' => Http::response('<a href="https://liiivideo.com/dl/real720_h">720p 1.2 GB direct</a>', 200),
+        ]);
+        $admin = User::factory()->create(['is_admin' => true]);
+
+        $response = $this->actingAs($admin)->get(route('admin.library.movies.source-search', [
+            'title' => 'The Equalizer',
+            'provider' => 'QFilm',
+        ]));
+
+        $response->assertOk()->assertSee('The Equalizer')->assertSee('Metadata from QFilm')->assertSee('QFilm');
+        $this->assertDatabaseCount('movie_source_tasks', 0);
+    }
+
+    public function test_qfilm_quality_selection_queues_existing_import_job_with_only_stable_source_data(): void
+    {
+        Queue::fake();
+        $admin = User::factory()->create(['is_admin' => true]);
+        $candidate = [
+            'provider' => 'QFilm',
+            'external_id' => '2e4b1526d',
+            'title' => 'The Equalizer',
+            'original_title' => 'The Equalizer',
+            'year' => 2014,
+            'type' => 'movie',
+            'description' => 'Robert McCall protects a young woman.',
+            'poster_url' => 'https://qfilm.tv/uploads/movies/2e4b1526d.webp',
+            'genres' => ['Action', 'Crime'],
+            'duration' => 'PT2H12M2S',
+            'source_url' => 'https://qfilm.tv/movie/2e4b1526d',
+            'quality_options' => [[
+                'quality' => '720p',
+                'displayed_size' => '1.2 GB',
+                'download_page_url' => 'https://qfilm.tv/download/movie/2e4b1526d',
+            ]],
+        ];
+        $token = Crypt::encryptString(json_encode($candidate, JSON_THROW_ON_ERROR));
+
+        $this->actingAs($admin)->post(route('admin.library.movies.source-select'), ['candidate' => $token])
+            ->assertOk()->assertSee('720p · 1.2 GB')->assertSee('QFilm movie details');
+        $this->actingAs($admin)->post(route('admin.library.movies.import'), ['candidate' => $token, 'variant' => 0])
+            ->assertRedirect(route('admin.library.movies.create'));
+
+        $import = MovieImport::query()->firstOrFail();
+        $this->assertSame('QFilm', $import->source);
+        $this->assertSame('The Equalizer (2014)', $import->title);
+        $this->assertSame('2e4b1526d', $import->source_metadata['external_id']);
+        $this->assertSame('720p', $import->source_metadata['selected_quality']);
+        $this->assertSame('https://qfilm.tv/download/movie/2e4b1526d', $import->source_metadata['selected_download_page_url']);
+        $this->assertSame('https://qfilm.tv/movie/2e4b1526d', $import->source_url);
+        $this->assertStringNotContainsString('liiivideo.com', json_encode($import->source_metadata, JSON_THROW_ON_ERROR));
+        $this->assertDatabaseCount('movie_source_tasks', 0);
+        Queue::assertPushed(ImportMovie::class, fn (ImportMovie $job): bool => $job->importId === $import->id
+            && $job->resolvedVariant['provider'] === 'QFilm'
+            && $job->resolvedVariant['quality'] === '720p');
+    }
+
+    public function test_qfilm_import_job_resolves_fresh_media_and_uses_existing_ffprobe_ffmpeg_pipeline(): void
+    {
+        Storage::fake('local');
+        Process::preventStrayProcesses();
+        $caFile = '/etc/ssl/certs/ca-certificates.crt';
+        $this->assertFileExists($caFile);
+        config([
+            'services.ffmpeg_binary' => '/usr/bin/true',
+            'services.ffprobe_binary' => '/usr/bin/true',
+            'services.ffmpeg_ca_file' => $caFile,
+        ]);
+        $cdnHost = config('movie_imports.qfilm_media_hosts.0');
+        Http::fake([
+            'qfilm.tv/download/movie/2e4b1526d' => Http::response('<a href="https://liiivideo.com/dl/fresh720_h">720p 1.2 GB direct</a>', 200),
+            'liiivideo.com/dl/fresh720_h' => Http::response('', 302, ['Location' => 'https://'.$cdnHost.'/media.mp4?fresh=secret']),
+            $cdnHost.'/media.mp4*' => Http::response('', 206, [
+                'Content-Type' => 'video/mp4',
+                'Content-Range' => 'bytes 0-0/1313400520',
+                'Content-Length' => '1',
+                'Accept-Ranges' => 'bytes',
+            ]),
+        ]);
+        Process::fake(function ($process) {
+            $command = implode(' ', $process->command);
+            if (str_contains($command, '-progress pipe:1')) {
+                $outputPath = trim((string) $process->command[array_key_last($process->command)], '"');
+                $handle = fopen($outputPath, 'wb');
+                ftruncate($handle, 10_000_000);
+                fclose($handle);
+
+                return Process::result(output: "out_time_us=7923000000\ntotal_size=10000000\nprogress=end\n");
+            }
+
+            return Process::result(output: "7923\n");
+        });
+
+        $admin = User::factory()->create(['is_admin' => true]);
+        $import = MovieImport::query()->create([
+            'user_id' => $admin->id,
+            'title' => 'The Equalizer (2014)',
+            'description' => 'A former intelligence officer.',
+            'source' => 'QFilm',
+            'source_url' => 'https://qfilm.tv/movie/2e4b1526d',
+            'status' => 'queued',
+            'source_metadata' => ['external_id' => '2e4b1526d', 'year' => 2014, 'selected_quality' => '720p'],
+        ]);
+        $writer = \Mockery::mock(MovieLibraryWriter::class);
+        $writer->shouldReceive('store')->once()->andReturnUsing(function (string $path, string $filename, int $size, string $title, string $description, string $posterPath): array {
+            return [
+                'movie' => Movie::query()->create([
+                    'title' => $title,
+                    'description' => $description,
+                    'filename' => $filename,
+                    'disk_path' => $path,
+                    'poster_path' => $posterPath,
+                    'file_size_bytes' => $size,
+                    'is_available' => true,
+                ]),
+                'poster' => ['path' => null, 'source' => null, 'error' => null, 'warning' => null],
+            ];
+        });
+        $this->app->instance(MovieLibraryWriter::class, $writer);
+
+        app()->call([new ImportMovie($import->id, false, [
+            'provider' => 'QFilm',
+            'quality' => '720p',
+            'download_page_url' => 'https://qfilm.tv/download/movie/2e4b1526d',
+            'title' => $import->title,
+        ]), 'handle']);
+
+        $this->assertSame('complete', $import->fresh()->status, (string) $import->fresh()->error);
+        $this->assertSame('QFilm', $import->fresh()->source_metadata['selected_provider']);
+        $this->assertSame('720p', $import->fresh()->source_metadata['selected_quality']);
+        $this->assertSame($cdnHost, $import->fresh()->source_metadata['selected_server']);
+        $this->assertArrayNotHasKey('selected_media_url', $import->fresh()->source_metadata);
+        $this->assertStringNotContainsString('fresh=secret', json_encode($import->fresh()->source_metadata, JSON_THROW_ON_ERROR));
+        Process::assertRan(fn ($process): bool => in_array('-tls_verify', $process->command, true)
+            && in_array('-ca_file', $process->command, true)
+            && in_array($caFile, $process->command, true));
+    }
+
+    private function movieHtml(): string
+    {
+        return <<<'HTML'
+<script type="application/ld+json">{"@type":"Movie","name":"The Equalizer","dateCreated":"2014","image":"https://qfilm.tv/uploads/movies/2e4b1526d.webp","genre":["Action","Crime"]}</script>
+HTML;
+    }
+}
