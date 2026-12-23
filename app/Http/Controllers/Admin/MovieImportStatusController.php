@@ -3,15 +3,14 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
-use App\Jobs\ImportMovie;
 use App\Models\MovieImport;
-use App\Models\MovieSourceTask;
+use App\Support\MovieImportProcessLauncher;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
+use Illuminate\Support\Facades\Log;
 
 class MovieImportStatusController extends Controller
 {
@@ -19,6 +18,8 @@ class MovieImportStatusController extends Controller
 
     public function index(): JsonResponse
     {
+        $this->markExitedProcessesAsFailed();
+
         return response()->json(['imports' => MovieImport::query()->visibleInRecentDownloads()->latest()->get()
             ->map(function (MovieImport $import): array {
 
@@ -28,9 +29,11 @@ class MovieImportStatusController extends Controller
                     'phase' => $import->phase,
                     'progress_percent' => $import->progress_percent,
                     'downloaded_bytes' => $import->downloaded_bytes,
+                    'total_bytes' => $import->total_bytes,
+                    'quality' => $import->source_metadata['selected_quality'] ?? null,
                     'error' => $import->error,
                     'movie_url' => $import->movie_id ? route('admin.library.movies.show', $import->movie_id) : null,
-                    'can_start' => in_array($import->source, ['Aflaam', 'QFilm'], true) && $import->status === 'failed',
+                    'can_start' => $import->source === 'QFilm' && $import->status === 'failed',
                     'start_warning' => null,
                 ];
             })]);
@@ -38,7 +41,7 @@ class MovieImportStatusController extends Controller
 
     public function start(Request $request, MovieImport $import): JsonResponse|RedirectResponse
     {
-        if (! in_array($import->source, ['Aflaam', 'QFilm'], true)) {
+        if ($import->source !== 'QFilm') {
             $message = 'This import provider is no longer configured.';
 
             return $request->expectsJson()
@@ -60,10 +63,12 @@ class MovieImportStatusController extends Controller
                 ->whereKey($import->getKey())
                 ->where('status', 'failed')
                 ->update([
-                    'status' => 'starting',
-                    'phase' => $import->source === 'QFilm' ? 'Preparing a fresh QFilm download' : 'Requesting a fresh Aflaam download',
+                    'status' => 'queued',
+                    'phase' => 'Queued',
                     'progress_percent' => 0,
                     'downloaded_bytes' => 0,
+                    'total_bytes' => null,
+                    'process_id' => null,
                     'error' => null,
                 ]);
 
@@ -75,66 +80,26 @@ class MovieImportStatusController extends Controller
                     : redirect()->route('admin.library.movies.create')->with('status', $message);
             }
 
-            $metadata = $import->source_metadata ?? [];
-            if ($import->source === 'QFilm') {
-                $selection = [
-                    'provider' => 'QFilm',
-                    'quality' => (string) ($metadata['selected_quality'] ?? ''),
-                    'download_page_url' => (string) ($metadata['selected_download_page_url'] ?? ''),
-                    'title' => $import->title,
-                ];
-                if ($selection['download_page_url'] === '' || $selection['quality'] === '') {
-                    $import->update(['status' => 'failed', 'phase' => 'Source unavailable', 'error' => 'The saved QFilm download selection is missing. Search again and select a quality.']);
+            try {
+                app(MovieImportProcessLauncher::class)->launch($import->fresh());
+            } catch (\Throwable $exception) {
+                Log::error('QFilm import retry process launch failed.', [
+                    'import_id' => $import->getKey(),
+                    'exception' => $exception::class,
+                ]);
+                $import->update([
+                    'status' => 'failed',
+                    'phase' => 'Launch failed',
+                    'process_id' => null,
+                    'error' => 'The independent QFilm import process could not be started.',
+                ]);
 
-                    return response()->json(['message' => 'The saved QFilm download selection is missing. Search again and select a quality.'], 422);
-                }
-
-                ImportMovie::dispatch($import->getKey(), true, $selection)->onConnection('background');
-
-                return $request->expectsJson()
-                    ? response()->json(['status' => 'queued'], 202)
-                    : redirect()->route('admin.library.movies.create')->with('status', 'QFilm import queued for retry.');
+                return response()->json(['message' => 'The movie import process could not be started.'], 500);
             }
 
-            $task = MovieSourceTask::query()->create([
-                'task_id' => (string) Str::uuid(),
-                'user_id' => $request->user()->getKey(),
-                'operation' => 'resolve',
-                'status' => 'queued',
-                'request_payload' => [
-                    'provider' => 'Aflaam',
-                    'external_id' => (string) ($metadata['external_id'] ?? ''),
-                    'source_url' => $import->source_url,
-                    'title' => preg_replace('/\s*\(\d{4}\)$/u', '', $import->title) ?: $import->title,
-                    'original_title' => (string) ($metadata['original_title'] ?? $import->title),
-                    'year' => isset($metadata['year']) ? (int) $metadata['year'] : null,
-                    'description' => $import->description ?? '',
-                    'poster_url' => $import->poster_url,
-                    'genres' => $metadata['genres'] ?? [],
-                    'director' => $metadata['director'] ?? [],
-                    'writers' => $metadata['writers'] ?? [],
-                    'cast' => $metadata['cast'] ?? [],
-                    'imdb_rating' => $metadata['imdb_rating'] ?? null,
-                    'original_language' => $metadata['original_language'] ?? null,
-                    'subtitle_languages' => $metadata['subtitle_languages'] ?? [],
-                    'preferred_quality' => $metadata['selected_quality'] ?? '720p',
-                    'idempotency_key' => $import->idempotency_key,
-                    'existing_import_id' => $import->getKey(),
-                ],
-            ]);
-            $statusUrl = route('admin.library.movies.source-tasks.show', $task->task_id);
-            $successUrl = route('admin.library.movies.create');
-            if ($request->expectsJson()) {
-                return response()->json(['status' => 'resolving', 'task_id' => $task->task_id], 202);
-            }
-
-            return response()->view('admin.library.movie-source-pending', [
-                'task' => $task,
-                'query' => $import->title,
-                'statusUrl' => $statusUrl,
-                'searchUrl' => $successUrl,
-                'successUrl' => $successUrl,
-            ]);
+            return $request->expectsJson()
+                ? response()->json(['status' => 'queued', 'import_id' => $import->getKey()], 202)
+                : redirect()->route('admin.library.movies.create')->with('status', 'QFilm import queued for retry.');
         } finally {
             $importLock->release();
         }
@@ -149,7 +114,11 @@ class MovieImportStatusController extends Controller
             }
 
             $status = $currentImport->status;
-            $currentImport->delete();
+            if (in_array($status, ['queued', 'starting', 'running'], true)) {
+                $currentImport->update(['status' => 'cancelled', 'phase' => 'Cancelled', 'error' => null]);
+            } else {
+                $currentImport->delete();
+            }
 
             return $status;
         });
@@ -159,8 +128,40 @@ class MovieImportStatusController extends Controller
                 ->withErrors(['import' => 'Only queued, running, or failed imports can be removed.']);
         }
 
-        $message = $removedStatus === 'failed' ? 'Failed import removed.' : 'Import cancelled and removed.';
+        $message = $removedStatus === 'failed' ? 'Failed import removed.' : 'Import cancellation requested.';
 
         return redirect()->route('admin.library.movies.create')->with('status', $message);
+    }
+
+    private function markExitedProcessesAsFailed(): void
+    {
+        MovieImport::query()->whereIn('status', ['starting', 'running', 'publishing'])
+            ->whereNotNull('process_id')->get(['id', 'process_id', 'status'])->each(function (MovieImport $import): void {
+                $processCommandPath = '/proc/'.$import->process_id.'/cmdline';
+                if (! is_dir('/proc')) {
+                    return;
+                }
+                if (! is_file($processCommandPath)) {
+                    $commandLine = null;
+                } else {
+                    $commandLine = @file_get_contents($processCommandPath);
+                }
+                if ($commandLine === false) {
+                    return;
+                }
+                if (is_string($commandLine) && str_contains($commandLine, "friends:movie-import\0".$import->getKey()."\0")) {
+                    return;
+                }
+
+                MovieImport::query()->whereKey($import->getKey())
+                    ->where('status', $import->status)
+                    ->where('process_id', $import->process_id)
+                    ->update([
+                        'status' => 'failed',
+                        'phase' => 'Failed',
+                        'process_id' => null,
+                        'error' => 'The QFilm import process exited unexpectedly. Retry this import.',
+                    ]);
+            });
     }
 }

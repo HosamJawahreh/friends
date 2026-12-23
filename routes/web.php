@@ -6,7 +6,6 @@ use App\Http\Controllers\Admin\MovieAdminController;
 use App\Http\Controllers\Admin\MovieImportController;
 use App\Http\Controllers\Admin\MovieImportStatusController;
 use App\Http\Controllers\Admin\MoviePreparationController;
-use App\Http\Controllers\Admin\MovieSourceTaskStatusController;
 use App\Http\Controllers\Admin\MovieUploadController;
 use App\Http\Controllers\Admin\MovieUploadSessionController;
 use App\Http\Controllers\Admin\SeriesEpisodeUploadSessionController;
@@ -19,7 +18,6 @@ use App\Http\Controllers\MovieProgressController;
 use App\Http\Controllers\PlayerController;
 use App\Http\Controllers\SeriesController;
 use App\Http\Controllers\WatchProgressController;
-use App\Http\Middleware\EnsureSingleMovieSearch;
 use App\Http\Middleware\EnsureUserDeviceSession;
 use Illuminate\Support\Facades\Route;
 
@@ -61,10 +59,8 @@ Route::middleware(['auth', EnsureUserDeviceSession::class])->group(function (): 
         Route::get('/', [LibraryController::class, 'index'])->name('index');
         Route::get('/movies/create', [LibraryController::class, 'createMovie'])->name('movies.create');
         Route::get('/movies/source-search', [MovieImportController::class, 'search'])
-            ->middleware([EnsureSingleMovieSearch::class, 'throttle:30,1'])
+            ->middleware('throttle:30,1')
             ->name('movies.source-search');
-        Route::get('/movies/source-tasks/{taskId}', MovieSourceTaskStatusController::class)
-            ->whereUuid('taskId')->middleware('throttle:120,1')->name('movies.source-tasks.show');
         Route::post('/movies/source-select', [MovieImportController::class, 'select'])->middleware('throttle:30,1')->name('movies.source-select');
         Route::post('/movies/import', [MovieImportController::class, 'store'])->middleware('throttle:10,1')->name('movies.import');
         Route::get('/movies/imports/status', [MovieImportStatusController::class, 'index'])->middleware('throttle:60,1')->name('movies.imports.status');

@@ -28,18 +28,18 @@ class MediaResponseUrlValidatorTest extends TestCase
             'url' => 'https://af2.dl365s.com/start?token=temporary',
             'quality' => '720p',
             'server' => 'af2.dl365s.com',
-            'referer' => 'https://aflaam.com/download/6120/920/joker',
-            'user_agent' => 'Oracle test browser',
-            'cookie' => 'aflaam-session=scoped',
+            'referer' => 'https://qfilm.tv/download/movie/2e4b1526d',
+            'user_agent' => 'QFilm test client',
+            'cookie' => 'qfilm-session=scoped',
             'cookie_host' => 'af2.dl365s.com',
-        ], 'https://aflaam.com/movie/920/joker');
+        ], 'https://qfilm.tv/movie/2e4b1526d');
 
         $this->assertSame('https://cdn-video.xyz/joker.mp4', $variant['url']);
         $this->assertSame('cdn-video.xyz', $variant['server']);
         $this->assertSame(822203346, $variant['content_length']);
         $this->assertTrue($variant['supports_range']);
         Http::assertSent(fn (Request $request): bool => str_contains($request->url(), 'af2.dl365s.com')
-            && $request->hasHeader('Cookie', 'aflaam-session=scoped')
+            && $request->hasHeader('Cookie', 'qfilm-session=scoped')
             && $request->hasHeader('Range', 'bytes=0-0'));
         Http::assertSent(fn (Request $request): bool => str_contains($request->url(), 'cdn-video.xyz')
             && ! $request->hasHeader('Cookie')
@@ -56,7 +56,7 @@ class MediaResponseUrlValidatorTest extends TestCase
         try {
             app(MediaResponseUrlValidator::class)->validate([
                 'url' => 'https://af2.dl365s.com/start',
-            ], 'https://aflaam.com/movie/920/joker');
+            ], 'https://qfilm.tv/movie/2e4b1526d');
             $this->fail('Expected the private redirect to be rejected.');
         } catch (RuntimeException $exception) {
             $this->assertSame('A media redirect host is not approved.', $exception->getMessage());
@@ -79,7 +79,7 @@ class MediaResponseUrlValidatorTest extends TestCase
         $this->expectExceptionMessage('The endpoint did not return a valid movie media response.');
         app(MediaResponseUrlValidator::class)->validate([
             'url' => 'https://af2.dl365s.com/start',
-        ], 'https://aflaam.com/movie/920/joker');
+        ], 'https://qfilm.tv/movie/2e4b1526d');
     }
 
     public function test_redirect_cycles_and_unapproved_initial_hosts_are_rejected(): void
@@ -89,6 +89,6 @@ class MediaResponseUrlValidatorTest extends TestCase
         $this->expectException(RuntimeException::class);
         app(MediaResponseUrlValidator::class)->validate([
             'url' => 'http://af2.dl365s.com/start',
-        ], 'https://aflaam.com/movie/920/joker');
+        ], 'https://qfilm.tv/movie/2e4b1526d');
     }
 }

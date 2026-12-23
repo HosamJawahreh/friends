@@ -10,9 +10,7 @@ use App\Support\MovieLibraryWriter;
 use App\Support\PosterArtworkGenerator;
 use App\Support\QFilmProvider;
 use Illuminate\Contracts\Process\InvokedProcess;
-use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Filesystem\FilesystemAdapter;
-use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
@@ -22,26 +20,18 @@ use RuntimeException;
 use Symfony\Component\Process\ExecutableFinder;
 use Throwable;
 
-class ImportMovie implements ShouldQueue
+class ImportMovie
 {
-    use Queueable;
-
-    public int $timeout = 7200;
-
-    public int $tries = 1;
-
     private const MAX_BYTES = 2_147_483_648;
 
-    /** @param array<string, mixed>|null $resolvedVariant */
-    public function __construct(public int $importId, public bool $directDownload = false, public ?array $resolvedVariant = null) {}
+    public function __construct(public int $importId) {}
 
     public function handle(MovieImportIdentity $identity, MovieLibraryWriter $writer, PosterArtworkGenerator $posters, MediaResponseUrlValidator $mediaValidator, QFilmProvider $qfilm, ?ExecutableFinder $executableFinder = null): void
     {
         $executableFinder ??= new ExecutableFinder;
         $diagnosticId = (string) Str::uuid();
-        $claimableStatuses = $this->directDownload ? ['starting'] : ['queued'];
-        $claimed = MovieImport::query()->whereKey($this->importId)->whereIn('status', $claimableStatuses)->update([
-            'status' => 'running', 'phase' => 'Finding source', 'progress_percent' => 0,
+        $claimed = MovieImport::query()->whereKey($this->importId)->where('status', 'starting')->where('process_id', getmypid())->update([
+            'status' => 'running', 'phase' => 'Validating media', 'progress_percent' => 0,
             'downloaded_bytes' => 0, 'error' => null,
         ]);
         if ($claimed === 0) {
@@ -50,28 +40,28 @@ class ImportMovie implements ShouldQueue
 
         $import = MovieImport::query()->findOrFail($this->importId);
         $sourceUrl = $import->source_url;
-        $downloadVariant = $this->resolvedVariant;
-        $isAflaamPayloadValid = $import->source === 'Aflaam'
-            && is_array($downloadVariant)
-            && is_string($downloadVariant['url'] ?? null)
-            && $this->isApprovedMediaUrl($downloadVariant['url']);
+        $metadata = $import->source_metadata ?? [];
+        $downloadVariant = [
+            'provider' => 'QFilm',
+            'quality' => (string) ($metadata['selected_quality'] ?? ''),
+            'download_page_url' => (string) ($metadata['selected_download_page_url'] ?? ''),
+            'title' => $import->title,
+        ];
         $isQFilmPayloadValid = $import->source === 'QFilm'
             && is_array($downloadVariant)
             && is_string($downloadVariant['download_page_url'] ?? null)
             && is_string($downloadVariant['quality'] ?? null)
             && preg_match('/^\d{3,4}p$/', $downloadVariant['quality']) === 1;
-        if (! $isAflaamPayloadValid && ! $isQFilmPayloadValid) {
+        if (! $isQFilmPayloadValid) {
             $import->update([
                 'status' => 'failed',
                 'phase' => 'Source unavailable',
-                'error' => $import->source === 'Aflaam'
-                    ? 'Oracle did not provide a validated fresh Aflaam media response.'
-                    : 'The selected movie provider did not provide a valid download selection.',
+                'error' => 'The selected QFilm movie did not provide a valid download selection.',
             ]);
 
             return;
         }
-        $downloadCandidates = [['provider' => $import->source, 'source_url' => $sourceUrl, 'variant' => $downloadVariant]];
+        $downloadCandidates = [['provider' => 'QFilm', 'source_url' => $sourceUrl, 'variant' => $downloadVariant]];
         $directory = 'movies/.imports/'.$import->getKey();
         $posterPath = null;
         $disk = Storage::disk('local');
@@ -91,17 +81,14 @@ class ImportMovie implements ShouldQueue
             }
 
             $temporary = $directory.'/movie.mp4';
-            $lastError = $import->source === 'Aflaam'
-                ? 'Oracle did not provide a validated fresh Aflaam media response.'
-                : 'The selected movie provider did not provide a valid download selection.';
+            $lastError = 'The selected QFilm movie did not provide a valid download selection.';
             $downloaded = false;
             foreach ($downloadCandidates as $candidate) {
                 $provider = $candidate['provider'];
                 $sourceUrl = $candidate['source_url'];
+                $import->update(['phase' => 'Resolving download']);
                 try {
-                    $downloadVariant = $provider === 'QFilm'
-                        ? $qfilm->resolveDownload($candidate['variant'], $sourceUrl, $mediaValidator)
-                        : $mediaValidator->validate($candidate['variant'], $sourceUrl);
+                    $downloadVariant = $qfilm->resolveDownload($candidate['variant'], $sourceUrl, $mediaValidator);
                 } catch (Throwable $exception) {
                     $lastError = $this->sanitizeDiagnosticText($exception->getMessage());
                     Log::notice('Movie provider media response failed preflight validation.', [
@@ -124,6 +111,7 @@ class ImportMovie implements ShouldQueue
                     'selected_server' => $downloadVariant['server'] ?? parse_url($downloadVariant['url'], PHP_URL_HOST),
                     'selected_filename' => $downloadVariant['filename'] ?? '',
                 ]);
+                $import->total_bytes = (int) ($downloadVariant['content_length'] ?? 0) ?: null;
                 $import->save();
 
                 $this->ensureImportIsRunning();
@@ -176,11 +164,8 @@ class ImportMovie implements ShouldQueue
             $posterPath = 'movies/Movie.Import.'.$import->getKey().'.poster.webp';
 
             $posterHost = strtolower((string) parse_url((string) $import->poster_url, PHP_URL_HOST));
-            $approvedPosterHosts = $import->source === 'QFilm'
-                ? config('movie_imports.qfilm_site_hosts', [])
-                : ['aflaam.com'];
-            $posterAllowed = collect($approvedPosterHosts)->contains(fn (string $host): bool => $posterHost === strtolower($host)
-                || ($import->source !== 'QFilm' && str_ends_with($posterHost, '.'.strtolower($host))));
+            $approvedPosterHosts = config('movie_imports.qfilm_site_hosts', []);
+            $posterAllowed = collect($approvedPosterHosts)->contains(fn (string $host): bool => $posterHost === strtolower($host));
             if ($import->poster_url && $posterAllowed) {
                 try {
                     $response = Http::timeout(30)->withoutRedirecting()->get($import->poster_url);
@@ -195,7 +180,7 @@ class ImportMovie implements ShouldQueue
 
             $publishing = MovieImport::query()->whereKey($this->importId)->where('status', 'running')->update([
                 'status' => 'publishing',
-                'phase' => 'Saving movie',
+                'phase' => 'Finalizing',
                 'progress_percent' => 97,
             ]);
             if ($publishing === 0) {
@@ -338,7 +323,7 @@ class ImportMovie implements ShouldQueue
             $process = null;
             $cancelled = false;
             $terminationSignal = defined('SIGTERM') ? (int) constant('SIGTERM') : 15;
-            $process = Process::timeout(6800)->start($ffmpegCommand, function (string $type, string $output) use ($import, $sourceDuration, &$buffer, &$outTimeMicroseconds, &$downloadedBytes, &$lastSavedAt, &$ffmpegErrorOutput, &$process, &$cancelled, $terminationSignal): void {
+            $process = Process::timeout(6800)->start($ffmpegCommand, function (string $type, string $output) use ($import, &$buffer, &$outTimeMicroseconds, &$downloadedBytes, &$lastSavedAt, &$ffmpegErrorOutput, &$process, &$cancelled, $terminationSignal): void {
                 if (! $this->isImportRunning()) {
                     $cancelled = true;
                     if ($process instanceof InvokedProcess && $process->running()) {
@@ -370,8 +355,15 @@ class ImportMovie implements ShouldQueue
                         if (microtime(true) - $lastSavedAt < 2 && $line !== 'progress=end') {
                             continue;
                         }
-                        $percent = min(95, (int) floor($outTimeMicroseconds / ($sourceDuration * 1_000_000) * 95));
-                        $import->update(['progress_percent' => max(0, $percent), 'downloaded_bytes' => $downloadedBytes]);
+                        $totalBytes = (int) ($variant['content_length'] ?? 0);
+                        $percent = $totalBytes > 0
+                            ? min(95, (int) floor($downloadedBytes / $totalBytes * 95))
+                            : 0;
+                        $import->update([
+                            'progress_percent' => max(0, $percent),
+                            'downloaded_bytes' => $downloadedBytes,
+                            'total_bytes' => $totalBytes ?: null,
+                        ]);
                         $lastSavedAt = microtime(true);
                     }
                 }
@@ -424,7 +416,12 @@ class ImportMovie implements ShouldQueue
                 continue;
             }
 
-            $import->update(['phase' => 'Verifying movie', 'progress_percent' => 96, 'downloaded_bytes' => $bytes]);
+            $import->update([
+                'phase' => 'Verifying media',
+                'progress_percent' => 96,
+                'downloaded_bytes' => $bytes,
+                'total_bytes' => $bytes,
+            ]);
 
             $probe = Process::timeout((int) config('movie_imports.timeouts.media_inspection_seconds', 45))->run([
                 $ffprobeBinary, '-v', 'error', '-show_entries', 'format=duration',

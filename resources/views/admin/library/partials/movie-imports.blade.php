@@ -10,10 +10,10 @@
                 <li class="library-managed-row" data-source-import-id="{{ $import->id }}" data-import-status="{{ $import->status }}">
                     <span class="library-managed-copy">
                         <strong>{{ $import->title }}</strong>
-                        <small>{{ $import->source === 'Aflaam' ? 'Aflaam import' : 'Existing library import' }} · <span data-import-phase>{{ $import->phase ?? ucfirst($import->status) }}</span></small>
+                                <small>{{ $import->source }} · {{ $import->source_metadata['selected_quality'] ?? 'Selected quality' }} · <span data-import-phase>{{ $import->phase ?? ucfirst($import->status) }}</span></small>
                         <span class="upload-overall" style="display:block;margin-top:8px">
                             <span class="upload-overall-heading">
-                                <span data-import-bytes>{{ $import->downloaded_bytes ? number_format($import->downloaded_bytes / 1048576, 1).' MB downloaded' : match ($import->status) { 'starting' => 'Starting direct download...', 'queued' => 'Waiting to start', 'failed' => 'Download failed', 'complete' => 'Download complete', 'publishing' => 'Saving to library', default => 'Preparing download' } }}</span>
+                                <span data-import-bytes>{{ number_format(($import->downloaded_bytes ?? 0) / 1048576, 1) }} MB / {{ $import->total_bytes ? number_format($import->total_bytes / 1048576, 1).' MB' : 'unknown' }}</span>
                                 <strong data-import-percent>{{ $import->progress_percent ?? 0 }}%</strong>
                             </span>
                             <span class="upload-progress-track" role="progressbar" aria-label="Import progress for {{ $import->title }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ $import->progress_percent ?? 0 }}"><span style="width:{{ $import->progress_percent ?? 0 }}%" data-import-bar></span></span>
@@ -21,8 +21,8 @@
                         <small data-import-error>{{ $import->error }}</small>
                     </span>
                     <span class="movie-import-actions">
-                        @if ($import->source === 'Aflaam' && $import->status === 'failed')
-                            <form method="POST" action="{{ route('admin.library.movies.imports.start', $import) }}">
+                        @if ($import->source === 'QFilm')
+                            <form method="POST" action="{{ route('admin.library.movies.imports.start', $import) }}" data-import-retry-form @if ($import->status !== 'failed') hidden @endif>
                                 @csrf
                                 <button class="text-button" type="submit">Retry download →</button>
                             </form>

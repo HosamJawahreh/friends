@@ -26,15 +26,10 @@
                         <div class="eyebrow"><span class="eyebrow-dot"></span> SOURCE SEARCH</div>
                         <h2>Find movie details</h2>
                     </div>
-                    <span class="movie-source-badges" aria-label="Movie sources">Aflaam · QFilm</span>
+                    <span class="movie-source-badges" aria-label="Movie source">QFilm</span>
                 </div>
-                <p class="movie-source-description">Search Aflaam through the Oracle worker or QFilm directly from this server. Imported movies become playable after FFprobe and FFmpeg verify and store the media file.</p>
+                <p class="movie-source-description">Search QFilm directly from this server. Imports run independently and become playable after FFprobe and FFmpeg verify and store the media file.</p>
                 <form method="GET" action="{{ route('admin.library.movies.source-search') }}" class="movie-source-form">
-                    <label for="source-movie-provider">Movie source</label>
-                    <select id="source-movie-provider" name="provider">
-                        <option value="Aflaam">Aflaam · Oracle browser</option>
-                        <option value="QFilm">QFilm · direct server search</option>
-                    </select>
                     <label for="source-movie-title">Movie title</label>
                     <div class="movie-source-search-control">
                         <span class="movie-source-search-icon" aria-hidden="true">
@@ -51,7 +46,7 @@
                             </svg>
                         </button>
                     </div>
-                    <p class="movie-source-hint">Choose a result and quality. QFilm resolves directly on this server; Aflaam uses the Oracle worker. The library verifies and imports the video.</p>
+                    <p class="movie-source-hint">Choose a QFilm result and quality. The library resolves and imports the video directly on this server.</p>
                     <div class="movie-search-loading" data-movie-search-loading role="status" aria-live="polite" aria-atomic="true" hidden>
                         <span class="video-loading-dots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>
                         <span class="movie-search-loading-copy">

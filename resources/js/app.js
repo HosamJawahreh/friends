@@ -2545,9 +2545,10 @@ if (sourceImports) {
                     publishing: 'Saving to library',
                     failed: 'Download failed',
                     complete: 'Download complete',
+                    cancelled: 'Cancelled',
                 };
                 row.querySelector('[data-import-bytes]').textContent = item.downloaded_bytes > 0
-                    ? `${(item.downloaded_bytes / 1048576).toFixed(1)} MB downloaded`
+                    ? `${(item.downloaded_bytes / 1048576).toFixed(1)} MB / ${item.total_bytes ? (item.total_bytes / 1048576).toFixed(1) + ' MB' : 'unknown'}`
                     : (statusMessages[item.status] || 'Preparing download');
                 const bar = row.querySelector('[data-import-bar]');
                 bar.style.width = `${item.progress_percent}%`;
@@ -2555,6 +2556,10 @@ if (sourceImports) {
                 row.querySelector('[data-import-error]').textContent = item.error || '';
                 const cancelForm = row.querySelector('[data-import-cancel-form]');
                 if (cancelForm) cancelForm.hidden = !['queued', 'starting', 'running', 'failed'].includes(item.status);
+                const cancelButton = cancelForm?.querySelector('button[type="submit"]');
+                if (cancelButton) cancelButton.textContent = item.status === 'failed' ? 'Remove failed import' : 'Cancel import';
+                const retryForm = row.querySelector('[data-import-retry-form]');
+                if (retryForm) retryForm.hidden = !item.can_start;
                 const link = row.querySelector('[data-import-movie-link]');
                 if (item.movie_url) { link.href = item.movie_url; link.hidden = false; }
             }

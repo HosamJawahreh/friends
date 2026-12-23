@@ -6,12 +6,12 @@ use App\Jobs\ImportMovie;
 use App\Models\Movie;
 use App\Models\MovieImport;
 use App\Models\User;
+use App\Support\MovieImportProcessLauncher;
 use App\Support\MovieLibraryWriter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
-use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
@@ -19,7 +19,7 @@ class QFilmImportWorkflowTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_qfilm_search_runs_directly_in_laravel_and_does_not_create_an_oracle_task(): void
+    public function test_qfilm_search_runs_directly_in_laravel_while_imports_are_independent(): void
     {
         Http::fake([
             'qfilm.tv/browse.php*' => Http::response('<a class="title-card" href="/movie/2e4b1526d">The Equalizer</a>', 200),
@@ -30,16 +30,16 @@ class QFilmImportWorkflowTest extends TestCase
 
         $response = $this->actingAs($admin)->get(route('admin.library.movies.source-search', [
             'title' => 'The Equalizer',
-            'provider' => 'QFilm',
         ]));
 
         $response->assertOk()->assertSee('The Equalizer')->assertSee('Metadata from QFilm')->assertSee('QFilm');
-        $this->assertDatabaseCount('movie_source_tasks', 0);
     }
 
-    public function test_qfilm_quality_selection_queues_existing_import_job_with_only_stable_source_data(): void
+    public function test_qfilm_quality_selection_starts_one_independent_import_with_only_stable_source_data(): void
     {
-        Queue::fake();
+        $launcher = \Mockery::mock(MovieImportProcessLauncher::class);
+        $launcher->shouldReceive('launch')->once()->andReturn(8172);
+        $this->app->instance(MovieImportProcessLauncher::class, $launcher);
         $admin = User::factory()->create(['is_admin' => true]);
         $candidate = [
             'provider' => 'QFilm',
@@ -53,6 +53,7 @@ class QFilmImportWorkflowTest extends TestCase
             'genres' => ['Action', 'Crime'],
             'duration' => 'PT2H12M2S',
             'source_url' => 'https://qfilm.tv/movie/2e4b1526d',
+            'idempotency_key' => 'qfilm-equalizer-idempotency-test',
             'quality_options' => [[
                 'quality' => '720p',
                 'displayed_size' => '1.2 GB',
@@ -65,8 +66,11 @@ class QFilmImportWorkflowTest extends TestCase
             ->assertOk()->assertSee('720p · 1.2 GB')->assertSee('QFilm movie details');
         $this->actingAs($admin)->post(route('admin.library.movies.import'), ['candidate' => $token, 'variant' => 0])
             ->assertRedirect(route('admin.library.movies.create'));
+        $this->actingAs($admin)->post(route('admin.library.movies.import'), ['candidate' => $token, 'variant' => 0])
+            ->assertRedirect(route('admin.library.movies.create'));
 
         $import = MovieImport::query()->firstOrFail();
+        $this->assertSame(1, MovieImport::query()->count());
         $this->assertSame('QFilm', $import->source);
         $this->assertSame('The Equalizer (2014)', $import->title);
         $this->assertSame('2e4b1526d', $import->source_metadata['external_id']);
@@ -74,10 +78,8 @@ class QFilmImportWorkflowTest extends TestCase
         $this->assertSame('https://qfilm.tv/download/movie/2e4b1526d', $import->source_metadata['selected_download_page_url']);
         $this->assertSame('https://qfilm.tv/movie/2e4b1526d', $import->source_url);
         $this->assertStringNotContainsString('liiivideo.com', json_encode($import->source_metadata, JSON_THROW_ON_ERROR));
-        $this->assertDatabaseCount('movie_source_tasks', 0);
-        Queue::assertPushed(ImportMovie::class, fn (ImportMovie $job): bool => $job->importId === $import->id
-            && $job->resolvedVariant['provider'] === 'QFilm'
-            && $job->resolvedVariant['quality'] === '720p');
+        $this->assertSame('queued', $import->fresh()->status);
+        $this->assertNull($import->fresh()->process_id);
     }
 
     public function test_qfilm_import_job_resolves_fresh_media_and_uses_existing_ffprobe_ffmpeg_pipeline(): void
@@ -123,8 +125,14 @@ class QFilmImportWorkflowTest extends TestCase
             'description' => 'A former intelligence officer.',
             'source' => 'QFilm',
             'source_url' => 'https://qfilm.tv/movie/2e4b1526d',
-            'status' => 'queued',
-            'source_metadata' => ['external_id' => '2e4b1526d', 'year' => 2014, 'selected_quality' => '720p'],
+            'status' => 'starting',
+            'process_id' => getmypid(),
+            'source_metadata' => [
+                'external_id' => '2e4b1526d',
+                'year' => 2014,
+                'selected_quality' => '720p',
+                'selected_download_page_url' => 'https://qfilm.tv/download/movie/2e4b1526d',
+            ],
         ]);
         $writer = \Mockery::mock(MovieLibraryWriter::class);
         $writer->shouldReceive('store')->once()->andReturnUsing(function (string $path, string $filename, int $size, string $title, string $description, string $posterPath): array {
@@ -143,12 +151,7 @@ class QFilmImportWorkflowTest extends TestCase
         });
         $this->app->instance(MovieLibraryWriter::class, $writer);
 
-        app()->call([new ImportMovie($import->id, false, [
-            'provider' => 'QFilm',
-            'quality' => '720p',
-            'download_page_url' => 'https://qfilm.tv/download/movie/2e4b1526d',
-            'title' => $import->title,
-        ]), 'handle']);
+        app()->call([new ImportMovie($import->id), 'handle']);
 
         $this->assertSame('complete', $import->fresh()->status, (string) $import->fresh()->error);
         $this->assertSame('QFilm', $import->fresh()->source_metadata['selected_provider']);
