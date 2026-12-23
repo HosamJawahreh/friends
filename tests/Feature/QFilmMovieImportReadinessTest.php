@@ -15,7 +15,7 @@ class QFilmMovieImportReadinessTest extends TestCase
             'movie_imports.setsid_binary' => '/usr/bin/setsid',
             'services.ffmpeg_binary' => '/usr/bin/true',
             'services.ffprobe_binary' => '/usr/bin/true',
-            'services.ffmpeg_ca_file' => null,
+            'services.ffmpeg_ca_file' => '/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem',
         ]);
 
         $readiness = app(MovieImportReadiness::class)->check();
@@ -42,14 +42,14 @@ class QFilmMovieImportReadinessTest extends TestCase
         );
     }
 
-    public function test_cli_path_outside_open_basedir_is_checked_by_execution_not_filesystem_probe(): void
+    public function test_external_cli_and_ca_paths_are_not_probed_from_the_web_process(): void
     {
         config([
             'movie_imports.php_binary' => '/usr/local/php83/bin/php',
             'movie_imports.setsid_binary' => '/usr/bin/setsid',
             'services.ffmpeg_binary' => '/usr/bin/true',
             'services.ffprobe_binary' => '/usr/bin/true',
-            'services.ffmpeg_ca_file' => null,
+            'services.ffmpeg_ca_file' => '/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem',
         ]);
         Process::fake(fn ($process) => Process::result(
             output: ($process->command[1] ?? null) === '-r' ? 'cli' : '',

@@ -41,11 +41,6 @@ class MovieImportReadiness
             $missing[] = 'Laravel storage/framework and storage/logs must be writable by the web process.';
         }
 
-        $caFile = config('services.ffmpeg_ca_file');
-        if (is_string($caFile) && $caFile !== '' && ! is_readable($caFile)) {
-            $missing[] = 'ffmpeg_ca_file';
-        }
-
         return ['missing' => $missing, 'browser_mode' => 'QFilm direct HTTP'];
     }
 
