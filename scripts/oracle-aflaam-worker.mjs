@@ -15,9 +15,11 @@ const taskToken = process.env.ORACLE_WORKER_TOKEN || '';
 const importEndpoint = process.env.ORACLE_MOVIE_IMPORT_ENDPOINT || '';
 const importToken = process.env.ORACLE_MOVIE_IMPORT_TOKEN || '';
 const cdpEndpoint = process.env.ORACLE_CHROMIUM_CDP_URL || 'http://127.0.0.1:9222';
-const pollIntervalMs = Math.max(500, Number(process.env.ORACLE_TASK_POLL_INTERVAL_MS || 2000));
+const pollIntervalMs = Math.max(100, Number(process.env.ORACLE_TASK_POLL_INTERVAL_MS || 250));
 const taskTimeoutMs = Math.max(30000, Number(process.env.ORACLE_TASK_TIMEOUT_MS || 180000));
 let stopping = false;
+let activeTask = null;
+let currentPhase = 'idle';
 
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.on(signal, () => {
@@ -38,6 +40,13 @@ function taskEndpoint(taskId, action) {
 
 async function claimTask() {
   return postOracleJson(`${taskApiBase}/claim`, taskToken, undefined);
+}
+
+async function sendHeartbeat() {
+  return postOracleJson(`${taskApiBase}/heartbeat`, taskToken, {
+    task_id: activeTask?.task_id,
+    phase: activeTask ? currentPhase : 'idle',
+  });
 }
 
 async function completeTask(task, payload) {
@@ -85,6 +94,7 @@ function searchResultJson(task, outcome) {
 }
 
 async function processSearchTask(browser, task) {
+  currentPhase = 'searching_aflaam';
   if (typeof task.request?.query !== 'string' || task.request.query.trim() === '') {
     throw new Error('The Aflaam search task has no query.');
   }
@@ -104,10 +114,12 @@ async function processSearchTask(browser, task) {
     new Set(),
     'Aflaam search',
   );
+  currentPhase = 'returning_results';
   await completeTask(task, searchResultJson(task, outcome));
 }
 
 async function processResolveTask(browser, task) {
+  currentPhase = 'resolving_download';
   const request = task.request || {};
   const variants = await withIsolatedContext(
     browser,
@@ -142,15 +154,17 @@ async function processResolveTask(browser, task) {
 }
 
 async function processTask(browser, task) {
+  const startedAt = Date.now();
+  activeTask = task;
   try {
     if (task.operation === 'search') {
       await processSearchTask(browser, task);
-      process.stdout.write(`task=${task.task_id} operation=search status=completed\n`);
+      process.stdout.write(`task=${task.task_id} operation=search status=completed duration_ms=${Date.now() - startedAt}\n`);
       return;
     }
     if (task.operation === 'resolve') {
       await processResolveTask(browser, task);
-      process.stdout.write(`task=${task.task_id} operation=resolve status=accepted\n`);
+      process.stdout.write(`task=${task.task_id} operation=resolve status=accepted duration_ms=${Date.now() - startedAt}\n`);
       return;
     }
     throw new Error('The Oracle task operation is not supported.');
@@ -166,6 +180,9 @@ async function processTask(browser, task) {
     } catch {
       process.stderr.write(`task=${task.task_id} status=callback_pending\n`);
     }
+  } finally {
+    activeTask = null;
+    currentPhase = 'idle';
   }
 }
 
@@ -179,21 +196,34 @@ async function runWorker() {
     cdpEndpoint,
     Number(process.env.ORACLE_CDP_CONNECT_TIMEOUT_MS || 10000),
   );
+  process.stdout.write('status=worker_connected cdp=localhost\n');
+  const heartbeatTimer = setInterval(() => {
+    void sendHeartbeat().catch(error => {
+      process.stderr.write(`status=heartbeat_retry reason=${safeMessage(error)}\n`);
+    });
+  }, 5000);
 
   try {
+    await sendHeartbeat();
     while (!stopping) {
+      currentPhase = activeTask ? currentPhase : 'claiming';
       try {
         const task = await claimTask();
         if (task?.task_id) {
+          activeTask = task;
+          currentPhase = 'claiming';
+          await sendHeartbeat().catch(() => {});
           await processTask(browser, task);
           continue;
         }
       } catch (error) {
         process.stderr.write(`status=poll_retry reason=${safeMessage(error)}\n`);
       }
+      if (!activeTask) currentPhase = 'idle';
       await new Promise(resolve => setTimeout(resolve, pollIntervalMs));
     }
   } finally {
+    clearInterval(heartbeatTimer);
     disconnectFromCdp(browser);
   }
 }

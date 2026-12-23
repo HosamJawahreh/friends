@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\MovieSourceTask;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Str;
 use Tests\TestCase;
@@ -101,6 +102,23 @@ class MovieImportTest extends TestCase
         ]);
 
         $this->actingAs($other)->getJson(route('admin.library.movies.source-tasks.show', $task->task_id))->assertNotFound();
+    }
+
+    public function test_task_status_reports_oracle_worker_offline_without_failing_the_queued_task(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        $task = MovieSourceTask::query()->create([
+            'task_id' => (string) Str::uuid(),
+            'user_id' => $admin->getKey(),
+            'operation' => 'search',
+            'status' => 'queued',
+            'request_payload' => ['query' => 'joker 2019'],
+        ]);
+        Cache::forget('movie-source:oracle-worker-heartbeat');
+
+        $this->actingAs($admin)->getJson(route('admin.library.movies.source-tasks.show', $task->task_id))
+            ->assertOk()->assertJsonPath('status', 'queued')->assertJsonPath('worker_online', false);
+        $this->assertSame('queued', $task->fresh()->status);
     }
 
     private function completedSearchTask(User $user, string $query = 'joker 2019', string $status = 'completed'): MovieSourceTask

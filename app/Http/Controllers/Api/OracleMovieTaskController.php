@@ -8,11 +8,37 @@ use App\Models\MovieSourceTask;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class OracleMovieTaskController extends Controller
 {
+    public function heartbeat(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'task_id' => ['nullable', 'uuid'],
+            'phase' => ['nullable', 'string', 'in:idle,claiming,searching_aflaam,resolving_download,returning_results'],
+        ]);
+        $taskId = $data['task_id'] ?? null;
+        if ($taskId !== null) {
+            $task = MovieSourceTask::query()->where('task_id', $taskId)->where('status', 'running')->first();
+            if (! $task) {
+                return response()->json(['message' => 'Task lease is no longer active.'], 409);
+            }
+            $task->update(['phase' => $data['phase'] ?? 'working']);
+        }
+
+        Cache::put('movie-source:oracle-worker-heartbeat', [
+            'seen_at' => now()->toIso8601String(),
+            'task_id' => $taskId,
+            'phase' => $data['phase'] ?? 'idle',
+        ], now()->addSeconds(45));
+
+        return response()->json(['acknowledged' => true, 'seen_at' => now()->toIso8601String()])
+            ->header('Cache-Control', 'no-store, private');
+    }
+
     public function claim(): JsonResponse
     {
         $claimLock = Cache::lock('oracle-aflaam:task-claim', 5);

@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 
 #[Fillable([
     'task_id', 'user_id', 'operation', 'status', 'request_payload', 'result_payload',
-    'error_code', 'error_message', 'attempts', 'claimed_at', 'lease_expires_at', 'completed_at',
+    'error_code', 'error_message', 'phase', 'attempts', 'claimed_at', 'lease_expires_at', 'completed_at',
 ])]
 class MovieSourceTask extends Model
 {

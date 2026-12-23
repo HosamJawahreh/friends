@@ -10,9 +10,10 @@ Route::post('/internal/oracle/v1/movie-imports', OracleMovieImportController::cl
     ->middleware([AuthenticateOracleMovieResolver::class, 'throttle:30,1'])
     ->name('api.internal.oracle.movie-imports.store');
 
-Route::prefix('/internal/oracle/v1/tasks')->middleware([AuthenticateOracleWorker::class, 'throttle:120,1'])
+Route::prefix('/internal/oracle/v1/tasks')->middleware([AuthenticateOracleWorker::class, 'throttle:600,1'])
     ->name('api.internal.oracle.tasks.')->group(function (): void {
         Route::post('/claim', [OracleMovieTaskController::class, 'claim'])->name('claim');
+        Route::post('/heartbeat', [OracleMovieTaskController::class, 'heartbeat'])->name('heartbeat');
         Route::post('/{taskId}/complete', [OracleMovieTaskController::class, 'complete'])
             ->whereUuid('taskId')->name('complete');
         Route::post('/{taskId}/fail', [OracleMovieTaskController::class, 'fail'])

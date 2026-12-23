@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\MovieSourceTask;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -160,6 +161,19 @@ class OracleMovieTaskEndpointTest extends TestCase
     {
         $this->postJson($this->endpoint('/claim'))->assertUnauthorized();
         $this->withToken('invalid')->postJson($this->endpoint('/claim'))->assertUnauthorized();
+    }
+
+    public function test_worker_heartbeat_reports_active_aflaam_phase_and_updates_task(): void
+    {
+        $task = $this->runningSearchTask();
+
+        $this->withToken($this->token)->postJson($this->endpoint('/heartbeat'), [
+            'task_id' => $task->task_id,
+            'phase' => 'searching_aflaam',
+        ])->assertOk()->assertJsonPath('acknowledged', true);
+
+        $this->assertSame('searching_aflaam', $task->fresh()->phase);
+        $this->assertNotNull(Cache::get('movie-source:oracle-worker-heartbeat'));
     }
 
     private function queuedSearchTask(string $query = 'joker 2019'): MovieSourceTask
