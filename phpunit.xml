@@ -32,6 +32,5 @@
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
-        <env name="MOVIE_SOURCE_CDP_URL" value="http://127.0.0.1:9222"/>
     </php>
 </phpunit>

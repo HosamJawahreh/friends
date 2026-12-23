@@ -7,7 +7,6 @@ use App\Models\MovieImport;
 use App\Support\MediaResponseUrlValidator;
 use App\Support\MovieImportIdentity;
 use App\Support\MovieLibraryWriter;
-use App\Support\MovieSourceBrowser;
 use App\Support\PosterArtworkGenerator;
 use Illuminate\Contracts\Process\InvokedProcess;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -35,7 +34,7 @@ class ImportMovie implements ShouldQueue
     /** @param array<string, mixed>|null $resolvedVariant */
     public function __construct(public int $importId, public bool $directDownload = false, public ?array $resolvedVariant = null) {}
 
-    public function handle(MovieImportIdentity $identity, MovieLibraryWriter $writer, PosterArtworkGenerator $posters, MovieSourceBrowser $browser, MediaResponseUrlValidator $mediaValidator, ?ExecutableFinder $executableFinder = null): void
+    public function handle(MovieImportIdentity $identity, MovieLibraryWriter $writer, PosterArtworkGenerator $posters, MediaResponseUrlValidator $mediaValidator, ?ExecutableFinder $executableFinder = null): void
     {
         $executableFinder ??= new ExecutableFinder;
         $diagnosticId = (string) Str::uuid();
@@ -49,50 +48,20 @@ class ImportMovie implements ShouldQueue
         }
 
         $import = MovieImport::query()->findOrFail($this->importId);
-        $sourceUrls = $import->source_metadata['sources'] ?? [$import->source => $import->source_url];
-        $downloadCandidates = [];
-        foreach (config('movie_imports.providers') as $provider) {
-            $sourceUrl = $sourceUrls[$provider] ?? null;
-            if (! is_string($sourceUrl)) {
-                continue;
-            }
-
-            if ($provider === $import->source && is_array($this->resolvedVariant)) {
-                $downloadCandidates[] = ['provider' => $provider, 'source_url' => $sourceUrl, 'variant' => $this->resolvedVariant];
-            }
-
-            try {
-                $resolved = $browser->run('resolve', $sourceUrl, $provider);
-            } catch (Throwable $exception) {
-                Log::notice('Movie provider could not resolve a fresh download URL.', [
-                    'import_id' => $this->importId,
-                    'provider' => $provider,
-                    'error' => $this->sanitizeDiagnosticText($exception->getMessage()),
-                ]);
-
-                continue;
-            }
-            $resolvedVariants = $resolved['variants'] ?? [];
-            $preferredQuality = $import->source_metadata['selected_quality'] ?? null;
-            $downloadVariant = collect($resolvedVariants)->first(
-                fn (mixed $variant): bool => is_array($variant) && ($variant['quality'] ?? null) === $preferredQuality,
-            ) ?? ($resolvedVariants[0] ?? null);
-            if (is_array($downloadVariant)) {
-                $downloadCandidates[] = ['provider' => $provider, 'source_url' => $sourceUrl, 'variant' => $downloadVariant];
-            }
-        }
-        $downloadCandidates = array_values(array_filter($downloadCandidates, fn (array $candidate): bool => is_string($candidate['variant']['url'] ?? null)
-            && $this->isApprovedMediaUrl($candidate['variant']['url'])
-        ));
-        if ($downloadCandidates === []) {
+        $sourceUrl = $import->source_url;
+        $downloadVariant = $this->resolvedVariant;
+        if ($import->source !== 'Aflaam' || ! is_array($downloadVariant)
+            || ! is_string($downloadVariant['url'] ?? null)
+            || ! $this->isApprovedMediaUrl($downloadVariant['url'])) {
             $import->update([
                 'status' => 'failed',
                 'phase' => 'Source unavailable',
-                'error' => 'No provider returned a validated downloadable movie file.',
+                'error' => 'Oracle did not provide a validated fresh Aflaam media response.',
             ]);
 
             return;
         }
+        $downloadCandidates = [['provider' => 'Aflaam', 'source_url' => $sourceUrl, 'variant' => $downloadVariant]];
         $directory = 'movies/.imports/'.$import->getKey();
         $posterPath = null;
         $disk = Storage::disk('local');
@@ -112,7 +81,7 @@ class ImportMovie implements ShouldQueue
             }
 
             $temporary = $directory.'/movie.mp4';
-            $lastError = 'No provider returned a validated downloadable movie file.';
+            $lastError = 'Oracle did not provide a validated fresh Aflaam media response.';
             $downloaded = false;
             foreach ($downloadCandidates as $candidate) {
                 $provider = $candidate['provider'];
@@ -121,7 +90,7 @@ class ImportMovie implements ShouldQueue
                     $downloadVariant = $mediaValidator->validate($candidate['variant'], $sourceUrl);
                 } catch (Throwable $exception) {
                     $lastError = $this->sanitizeDiagnosticText($exception->getMessage());
-                    Log::notice('Movie provider media preflight failed; trying the next provider.', [
+                    Log::notice('Aflaam media response failed preflight validation.', [
                         'diagnostic_id' => $diagnosticId,
                         'import_id' => $this->importId,
                         'provider' => $provider,
@@ -158,7 +127,7 @@ class ImportMovie implements ShouldQueue
                     throw $exception;
                 } catch (Throwable $exception) {
                     $lastError = $this->sanitizeDiagnosticText($exception->getMessage());
-                    Log::notice('Movie provider download attempt failed; trying the next provider.', [
+                    Log::notice('Aflaam media download attempt failed.', [
                         'diagnostic_id' => $diagnosticId,
                         'import_id' => $this->importId,
                         'provider' => $provider,
@@ -173,7 +142,7 @@ class ImportMovie implements ShouldQueue
                     break;
                 }
 
-                Log::notice('Movie provider file failed verification; trying the next provider.', [
+                Log::notice('Aflaam media file failed verification.', [
                     'diagnostic_id' => $diagnosticId,
                     'import_id' => $this->importId,
                     'provider' => $provider,
@@ -192,7 +161,8 @@ class ImportMovie implements ShouldQueue
             $destination = 'movies/'.$name;
             $posterPath = 'movies/Movie.Import.'.$import->getKey().'.poster.webp';
 
-            if ($import->poster_url && in_array(parse_url($import->poster_url, PHP_URL_HOST), ['images.aflaam.com', 'aflaam.com', 'web6.topcinema.fan', 'topcineema.guru', 'mycima.fly', 'image.tmdb.org'], true)) {
+            $posterHost = strtolower((string) parse_url((string) $import->poster_url, PHP_URL_HOST));
+            if ($import->poster_url && ($posterHost === 'aflaam.com' || str_ends_with($posterHost, '.aflaam.com'))) {
                 try {
                     $response = Http::timeout(30)->withoutRedirecting()->get($import->poster_url);
                     if ($response->successful() && strlen($response->body()) <= 8_000_000) {

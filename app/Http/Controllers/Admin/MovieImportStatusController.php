@@ -3,18 +3,18 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
-use App\Jobs\ImportMovie;
 use App\Models\MovieImport;
-use Illuminate\Database\Eloquent\Builder;
+use App\Models\MovieSourceTask;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class MovieImportStatusController extends Controller
 {
-    private const DIRECT_DOWNLOAD_LOCK_SECONDS = 7300;
+    private const RETRY_TASK_LOCK_SECONDS = 60;
 
     public function index(): JsonResponse
     {
@@ -29,7 +29,7 @@ class MovieImportStatusController extends Controller
                     'downloaded_bytes' => $import->downloaded_bytes,
                     'error' => $import->error,
                     'movie_url' => $import->movie_id ? route('admin.library.movies.show', $import->movie_id) : null,
-                    'can_start' => in_array($import->source, config('movie_imports.providers'), true) && in_array($import->status, ['queued', 'failed'], true),
+                    'can_start' => $import->source === 'Aflaam' && $import->status === 'failed',
                     'start_warning' => null,
                 ];
             })]);
@@ -37,7 +37,7 @@ class MovieImportStatusController extends Controller
 
     public function start(Request $request, MovieImport $import): JsonResponse|RedirectResponse
     {
-        if (! in_array($import->source, config('movie_imports.providers'), true)) {
+        if ($import->source !== 'Aflaam') {
             $message = 'This import provider is no longer configured.';
 
             return $request->expectsJson()
@@ -45,7 +45,7 @@ class MovieImportStatusController extends Controller
                 : redirect()->route('admin.library.movies.create')->withErrors(['import' => $message]);
         }
 
-        $importLock = Cache::lock('movie-import-start:'.$import->getKey(), self::DIRECT_DOWNLOAD_LOCK_SECONDS);
+        $importLock = Cache::lock('movie-import-start:'.$import->getKey(), self::RETRY_TASK_LOCK_SECONDS);
         if (! $importLock->get()) {
             $message = 'This import is already being started.';
 
@@ -57,16 +57,10 @@ class MovieImportStatusController extends Controller
         try {
             $started = MovieImport::query()
                 ->whereKey($import->getKey())
-                ->where(function (Builder $query): void {
-                    $query->whereIn('status', ['queued', 'failed'])
-                        ->orWhere(function (Builder $query): void {
-                            $query->where('status', 'starting')
-                                ->where('updated_at', '<=', now()->subMinutes(2));
-                        });
-                })
+                ->where('status', 'failed')
                 ->update([
                     'status' => 'starting',
-                    'phase' => 'Starting direct download',
+                    'phase' => 'Requesting a fresh Aflaam download',
                     'progress_percent' => 0,
                     'downloaded_bytes' => 0,
                     'error' => null,
@@ -80,32 +74,46 @@ class MovieImportStatusController extends Controller
                     : redirect()->route('admin.library.movies.create')->with('status', $message);
             }
 
-            set_time_limit(0);
-            ignore_user_abort(true);
-            $importId = $import->getKey();
-            ImportMovie::dispatchSync($importId, true);
-            $completedImport = MovieImport::query()->find($importId);
-            if ($completedImport === null) {
-                $message = 'Import was cancelled and removed.';
-
-                return $request->expectsJson()
-                    ? response()->json(['status' => 'cancelled', 'message' => $message])
-                    : redirect()->route('admin.library.movies.create')->with('status', $message);
+            $metadata = $import->source_metadata ?? [];
+            $task = MovieSourceTask::query()->create([
+                'task_id' => (string) Str::uuid(),
+                'user_id' => $request->user()->getKey(),
+                'operation' => 'resolve',
+                'status' => 'queued',
+                'request_payload' => [
+                    'provider' => 'Aflaam',
+                    'external_id' => (string) ($metadata['external_id'] ?? ''),
+                    'source_url' => $import->source_url,
+                    'title' => preg_replace('/\s*\(\d{4}\)$/u', '', $import->title) ?: $import->title,
+                    'original_title' => (string) ($metadata['original_title'] ?? $import->title),
+                    'year' => isset($metadata['year']) ? (int) $metadata['year'] : null,
+                    'description' => $import->description ?? '',
+                    'poster_url' => $import->poster_url,
+                    'genres' => $metadata['genres'] ?? [],
+                    'director' => $metadata['director'] ?? [],
+                    'writers' => $metadata['writers'] ?? [],
+                    'cast' => $metadata['cast'] ?? [],
+                    'imdb_rating' => $metadata['imdb_rating'] ?? null,
+                    'original_language' => $metadata['original_language'] ?? null,
+                    'subtitle_languages' => $metadata['subtitle_languages'] ?? [],
+                    'preferred_quality' => $metadata['selected_quality'] ?? '720p',
+                    'idempotency_key' => $import->idempotency_key,
+                    'existing_import_id' => $import->getKey(),
+                ],
+            ]);
+            $statusUrl = route('admin.library.movies.source-tasks.show', $task->task_id);
+            $successUrl = route('admin.library.movies.create');
+            if ($request->expectsJson()) {
+                return response()->json(['status' => 'resolving', 'task_id' => $task->task_id], 202);
             }
 
-            $message = $completedImport->status === 'complete'
-                ? 'Movie downloaded and added to your library.'
-                : 'Download finished. Check the import details below.';
-
-            return $request->expectsJson()
-                ? response()->json([
-                    'status' => $completedImport->status,
-                    'phase' => $completedImport->phase,
-                    'progress_percent' => $completedImport->progress_percent,
-                    'error' => $completedImport->error,
-                    'message' => $message,
-                ])
-                : redirect()->route('admin.library.movies.create')->with('status', $message);
+            return response()->view('admin.library.movie-source-pending', [
+                'task' => $task,
+                'query' => $import->title,
+                'statusUrl' => $statusUrl,
+                'searchUrl' => $successUrl,
+                'successUrl' => $successUrl,
+            ]);
         } finally {
             $importLock->release();
         }

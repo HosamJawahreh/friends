@@ -10,7 +10,7 @@
                 <li class="library-managed-row" data-source-import-id="{{ $import->id }}" data-import-status="{{ $import->status }}">
                     <span class="library-managed-copy">
                         <strong>{{ $import->title }}</strong>
-                        <small>Legacy import · <span data-import-phase>{{ $import->phase ?? ucfirst($import->status) }}</span></small>
+                        <small>{{ $import->source === 'Aflaam' ? 'Aflaam import' : 'Existing library import' }} · <span data-import-phase>{{ $import->phase ?? ucfirst($import->status) }}</span></small>
                         <span class="upload-overall" style="display:block;margin-top:8px">
                             <span class="upload-overall-heading">
                                 <span data-import-bytes>{{ $import->downloaded_bytes ? number_format($import->downloaded_bytes / 1048576, 1).' MB downloaded' : match ($import->status) { 'starting' => 'Starting direct download...', 'queued' => 'Waiting to start', 'failed' => 'Download failed', 'complete' => 'Download complete', 'publishing' => 'Saving to library', default => 'Preparing download' } }}</span>
@@ -21,7 +21,7 @@
                         <small data-import-error>{{ $import->error }}</small>
                     </span>
                     <span class="movie-import-actions">
-                        @if (in_array($import->source, config('movie_imports.providers'), true) && $import->status === 'failed')
+                        @if ($import->source === 'Aflaam' && $import->status === 'failed')
                             <form method="POST" action="{{ route('admin.library.movies.imports.start', $import) }}">
                                 @csrf
                                 <button class="text-button" type="submit">Retry download →</button>

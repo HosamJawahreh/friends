@@ -26,13 +26,9 @@
                         <div class="eyebrow"><span class="eyebrow-dot"></span> SOURCE SEARCH</div>
                         <h2>Find movie details</h2>
                     </div>
-                    <ul class="movie-source-badges" aria-label="Available movie sources">
-                        <li>Aflaam (primary)</li>
-                        <li>MyCima (fallback)</li>
-                        <li>TopCinema (final fallback)</li>
-                    </ul>
+                    <span class="movie-source-badges" aria-label="Movie source">Aflaam</span>
                 </div>
-                <p class="movie-source-description">Search Aflaam first, with MyCima and TopCinema as fallbacks. A movie becomes playable only after its video is verified.</p>
+                <p class="movie-source-description">Search Aflaam through the Oracle browser worker. Imported movies become playable after FFprobe and FFmpeg verify and store the media file.</p>
                 <form method="GET" action="{{ route('admin.library.movies.source-search') }}" class="movie-source-form">
                     <label for="source-movie-title">Movie title</label>
                     <div class="movie-source-search-control">
@@ -50,15 +46,15 @@
                             </svg>
                         </button>
                     </div>
-                    <p class="movie-source-hint">Search results provide movie details only; video playback requires a local upload.</p>
+                    <p class="movie-source-hint">Choose an Aflaam result and quality. Oracle resolves the download, then the library verifies and imports the video.</p>
                     <div class="movie-search-loading" data-movie-search-loading role="status" aria-live="polite" aria-atomic="true" hidden>
                         <span class="video-loading-dots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>
                         <span class="movie-search-loading-copy">
                             <strong data-movie-search-title data-default-text="Searching movie sources">
-                                Searching movie sources
+                                Searching Aflaam
                             </strong>
                             <small data-movie-search-detail data-default-text="Checking available sources and verifying matching movies.">
-                                Checking available sources and verifying matching movies.
+                                Sending the search to the Oracle browser worker.
                             </small>
                         </span>
                     </div>

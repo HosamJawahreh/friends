@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { extractAflaamCards, normalizeAflaamDetail, searchAflaam } from './aflaam.mjs';
+import { extractAflaamCards, extractAflaamQualityOptions, normalizeAflaamDetail, searchAflaam } from './aflaam.mjs';
 
 const jokerCard = {
   title: 'Joker',
@@ -78,6 +78,9 @@ test('Aflaam searches the full query, retries without the year, and filters the 
             : []),
         };
       }
+      if (selector === 'a.link-download[href]') {
+        return { evaluateAll: async () => [] };
+      }
       return { waitFor: async () => {} };
     },
     async evaluate() {
@@ -93,4 +96,18 @@ test('Aflaam searches the full query, retries without the year, and filters the 
   assert.equal(outcome.status, 'MATCH_FOUND');
   assert.equal(outcome.results.length, 1);
   assert.equal(outcome.results[0].title, 'Joker (2019)');
+});
+
+test('Aflaam search JSON quality options read quality from the parent group and omit media URLs', () => {
+  const options = extractAflaamQualityOptions([
+    { url: 'https://aflaam.com/download/6119/920/joker', quality_group: '1.4 GB 1080p' },
+    { url: 'https://aflaam.com/download/6120/920/joker', quality_group: '784.1 MB 720p' },
+    { url: 'https://aflaam.com/download/6118/920/joker', quality_group: '566.6 MB 480p' },
+    { url: 'https://cdn.aflaam.com/video.mp4', quality_group: '1080p' },
+  ]);
+
+  assert.deepEqual(options.map(option => [option.quality, option.displayed_size]), [
+    ['720p', '784.1 MB'], ['1080p', '1.4 GB'], ['480p', '566.6 MB'],
+  ]);
+  assert.equal('media_url' in options[0], false);
 });

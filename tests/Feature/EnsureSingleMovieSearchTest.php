@@ -25,8 +25,6 @@ class EnsureSingleMovieSearchTest extends TestCase
 
         config([
             'cache.default' => 'array',
-            'movie_imports.providers' => [],
-            'movie_imports.catalog_enabled' => false,
         ]);
     }
 
@@ -89,17 +87,12 @@ class EnsureSingleMovieSearchTest extends TestCase
 
         $this->actingAs($admin)
             ->get(route('admin.library.movies.source-search', ['title' => 'Arrival']))
-            ->assertOk();
+            ->assertRedirect();
     }
 
-    public function test_search_lock_lease_exceeds_the_browser_search_budget(): void
+    public function test_search_lock_has_a_minimum_lease_for_concurrent_http_requests(): void
     {
-        $this->assertSame(1, config('movie_imports.browser_sessions.limit'));
-        $this->assertSame(0, config('movie_imports.browser_sessions.queue_timeout_seconds'));
-        $this->assertGreaterThanOrEqual(
-            config('movie_imports.timeouts.overall_search_seconds') + 30,
-            config('movie_imports.search_lock_seconds'),
-        );
+        $this->assertGreaterThanOrEqual(60, config('movie_imports.search_lock_seconds'));
     }
 
     private function assertLockReleasedAfterFailure(RuntimeException $failure): void

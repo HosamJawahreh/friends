@@ -13,7 +13,7 @@
             <div class="source-results-heading-row">
                 <div>
                     <h1>Review <em>results.</em></h1>
-                    <p>Results for <span class="source-results-query">“{{ $query }}”</span>. Select a movie to review merged details and video availability.</p>
+                    <p>Results for <span class="source-results-query">“{{ $query }}”</span>. Select an Aflaam movie and review its metadata and available qualities.</p>
                 </div>
                 <a class="source-results-search-link" href="{{ route('admin.library.movies.create') }}">
                     Search another movie <span aria-hidden="true">↗</span>
@@ -54,7 +54,7 @@
                     <div class="eyebrow">SOURCE AVAILABILITY</div>
                     <h2>Search coverage</h2>
                 </div>
-                <span class="source-provider-count">{{ count($providerDisplayDiagnostics) }} {{ \Illuminate\Support\Str::plural('source', count($providerDisplayDiagnostics)) }} checked</span>
+                <span class="source-provider-count">Aflaam</span>
             </div>
 
             @if ($providerDisplayDiagnostics !== [])
@@ -71,14 +71,14 @@
                     @endforeach
                 </ul>
             @else
-                <p class="source-provider-empty">No movie sources could be checked.</p>
+                <p class="source-provider-empty">Aflaam did not return a result.</p>
             @endif
         </section>
 
         @if ($searchIncomplete && ($results !== [] || $localMovies->isNotEmpty()))
             <div class="source-results-notice" role="status">
-                <strong>One or more movie providers were unavailable</strong>
-                <p>Movie details may be incomplete. You can retry the search now.</p>
+                <strong>Aflaam could not complete this search</strong>
+                <p>You can retry the search now.</p>
             </div>
         @endif
 
@@ -121,8 +121,8 @@
                     @foreach ($results as $result)
                         <article class="source-result-card">
                             <div class="source-result-art">
-                                @if (! empty($result['poster']))
-                                    <img src="{{ $result['poster'] }}" alt="Poster for {{ $result['title'] }}" loading="lazy" referrerpolicy="no-referrer">
+                                @if (! empty($result['poster_url']))
+                                    <img src="{{ $result['poster_url'] }}" alt="Poster for {{ $result['title'] }}" loading="lazy" referrerpolicy="no-referrer">
                                 @else
                                     <span class="source-result-no-poster">
                                         <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -132,22 +132,22 @@
                                         Poster unavailable
                                     </span>
                                 @endif
-                                <span class="source-result-art-label">{{ $result['download_provider'] ?? $result['site'] }} PRIORITY</span>
+                                <span class="source-result-art-label">AFLAAM</span>
                             </div>
                             <div class="source-result-copy">
-                                <span class="source-result-source">Metadata from {{ implode(' + ', $result['metadata_providers'] ?? array_keys($result['sources'])) }}</span>
+                                <span class="source-result-source">Metadata from Aflaam</span>
                                 <h3>{{ $result['title'] }}</h3>
                                 <p class="source-result-description">{{ $result['description'] ?: 'No short description was provided by this source.' }}</p>
-                                <small class="source-result-file">Download resolution starts with {{ $result['download_provider'] ?? $result['site'] }}; configured fallbacks follow if needed.</small>
                                 @if (! empty($result['year']))<small class="source-result-file">Release year: {{ $result['year'] }}</small>@endif
                                 @if (! empty($result['genres']))<small class="source-result-file">Genres: {{ implode(', ', $result['genres']) }}</small>@endif
                                 @if (! empty($result['director']))<small class="source-result-file">Director: {{ implode(', ', $result['director']) }}</small>@endif
                                 @if (! empty($result['writers']))<small class="source-result-file">Writers: {{ implode(', ', $result['writers']) }}</small>@endif
                                 @if (! empty($result['cast']))<small class="source-result-file">Cast: {{ implode(', ', $result['cast']) }}</small>@endif
                                 @if (! empty($result['imdb_rating']))<small class="source-result-file">Displayed IMDb rating: {{ $result['imdb_rating'] }}</small>@endif
-                                @foreach ($result['sources'] as $source => $sourceUrl)
-                                    <a class="source-result-file" href="{{ $sourceUrl }}" target="_blank" rel="noopener noreferrer">{{ $source }} details</a>
-                                @endforeach
+                                @if (! empty($result['subtitle_languages']))<small class="source-result-file">Subtitles: {{ implode(', ', $result['subtitle_languages']) }}</small>@endif
+                                @if (! empty($result['quality_options']))
+                                    <small class="source-result-file">Available qualities: {{ implode(', ', array_map(fn (array $quality): string => trim($quality['quality'].' '.($quality['displayed_size'] ?? '')), $result['quality_options'])) }}</small>
+                                @endif
                             </div>
                             <div class="source-result-actions">
                                 <form method="POST" action="{{ route('admin.library.movies.source-select') }}">
@@ -155,7 +155,7 @@
                                     <input type="hidden" name="candidate" value="{{ $result['token'] }}">
                                     <button class="source-import-button" type="submit">Select movie <span aria-hidden="true">→</span></button>
                                 </form>
-                                <span class="source-result-duplicate">Video availability unverified</span>
+                                <span class="source-result-duplicate">Media is checked during import</span>
                             </div>
                         </article>
                     @endforeach
@@ -172,8 +172,8 @@
                 <div>
                     @if ($searchIncomplete)
                         <div class="eyebrow">SEARCH INCOMPLETE</div>
-                        <h2>We could not check every source</h2>
-                        <p>Some sources may have denied access, and available sources returned no matches. Try the search again or add the movie manually.</p>
+                        <h2>Aflaam search is unavailable</h2>
+                        <p>The Oracle worker could not complete this request. Try the search again or add the movie manually.</p>
                         <a href="{{ route('admin.library.movies.create') }}">Return to Movie Studio <span aria-hidden="true">→</span></a>
                     @else
                         <div class="eyebrow">NO MATCHES FOUND</div>

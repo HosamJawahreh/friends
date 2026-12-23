@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Jobs\ImportMovie;
 use App\Models\MovieImport;
+use App\Models\MovieSourceTask;
 use App\Models\User;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
@@ -14,17 +15,14 @@ use Illuminate\Validation\ValidationException;
 
 class OracleMovieImportController extends Controller
 {
-    /** @var list<string> */
-    private const POSTER_HOSTS = [
-        'images.aflaam.com', 'aflaam.com', 'web6.topcinema.fan', 'topcineema.com',
-        'web.topcineema.com', 'topcineema.guru', 'mycima.fly', 'image.tmdb.org',
-    ];
-
     public function __invoke(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'provider' => ['required', 'string', 'in:Aflaam,MyCima,TopCinema'],
-            'external_id' => ['required', 'string', 'max:255'],
+            'task_id' => ['required', 'uuid'],
+            'attempt' => ['required', 'integer', 'min:1'],
+            'existing_import_id' => ['nullable', 'integer', 'min:1'],
+            'provider' => ['required', 'string', 'in:Aflaam'],
+            'external_id' => ['required', 'string', 'max:100'],
             'source_url' => ['required', 'string', 'url', 'max:2048'],
             'title' => ['required', 'string', 'min:1', 'max:255'],
             'original_title' => ['nullable', 'string', 'max:255'],
@@ -40,64 +38,54 @@ class OracleMovieImportController extends Controller
             'cast' => ['sometimes', 'array', 'max:100'],
             'cast.*' => ['string', 'max:255'],
             'imdb_rating' => ['nullable', 'numeric', 'min:0', 'max:10'],
-            'displayed_rating' => ['nullable', 'numeric', 'min:0', 'max:10'],
             'original_language' => ['nullable', 'string', 'max:100'],
-            'subtitle_language' => ['nullable', 'string', 'max:100'],
-            'metadata_providers' => ['sometimes', 'array', 'max:3'],
-            'metadata_providers.*' => ['string', 'in:Aflaam,MyCima,TopCinema'],
-            'metadata_provenance' => ['sometimes', 'array', 'max:20'],
-            'metadata_provenance.*' => ['array', 'max:3'],
-            'metadata_provenance.*.*' => ['string', 'in:Aflaam,MyCima,TopCinema'],
-            'quality' => ['required', 'string', 'regex:/^\d{3,4}p$/'],
+            'subtitle_languages' => ['sometimes', 'array', 'max:10'],
+            'subtitle_languages.*' => ['string', 'max:100'],
+            'selected_quality' => ['required', 'string', 'regex:/^\d{3,4}p$/'],
             'server' => ['required', 'string', 'max:253', 'regex:/^[A-Za-z0-9.-]+$/'],
-            'filename' => ['required', 'string', 'max:255', 'not_regex:~[\\\\/\x00-\x1F]~u'],
-            'media_url' => ['required', 'string', 'url', 'max:4096'],
+            'filename' => ['required', 'string', 'max:255', 'not_regex:~[\\/\x00-\x1F]~u'],
+            'fresh_media_url' => ['required', 'string', 'url', 'max:4096'],
             'download_referer' => ['required', 'string', 'url', 'max:2048'],
-            'user_agent' => ['required', 'string', 'max:1024'],
+            'user_agent' => ['required', 'string', 'max:1024', 'not_regex:/[\r\n]/'],
             'content_length' => ['required', 'integer', 'min:10000000', 'max:2147483648'],
             'supports_range' => ['required', 'accepted'],
             'idempotency_key' => ['required', 'string', 'min:16', 'max:128', 'regex:/^[A-Za-z0-9._:-]+$/'],
             'cookie' => ['nullable', 'string', 'max:4096', 'not_regex:/[\r\n]/'],
             'cookie_host' => ['nullable', 'string', 'max:253'],
-            'fallback_sources' => ['sometimes', 'array'],
         ]);
 
-        $providerHosts = config('movie_imports.provider_hosts.'.$data['provider'], []);
-        $this->assertAllowedUrl($data['source_url'], $providerHosts, 'source_url');
-
-        $mediaHost = $this->assertAllowedUrl(
-            $data['media_url'],
-            config('movie_imports.authorized_media_hosts', []),
-            'media_url',
-        );
-        if (isset($data['poster_url'])) {
-            $this->assertAllowedUrl($data['poster_url'], self::POSTER_HOSTS, 'poster_url');
-        }
-        $refererHosts = [
-            ...array_merge(...array_values(config('movie_imports.provider_hosts', []))),
-            ...config('movie_imports.download_server_hosts', []),
+        $this->assertAllowedUrl($data['source_url'], config('movie_imports.provider_hosts', []), 'source_url', '/^\/movie\/\d+\/[a-z0-9-]+\/?$/iu');
+        $mediaHost = $this->assertAllowedUrl($data['fresh_media_url'], config('movie_imports.authorized_media_hosts', []), 'fresh_media_url');
+        $refererHost = $this->assertAllowedUrl($data['download_referer'], [
+            ...config('movie_imports.provider_hosts', []),
             ...config('movie_imports.authorized_media_hosts', []),
-        ];
-        $this->assertAllowedUrl($data['download_referer'], $refererHosts, 'download_referer');
-
+        ], 'download_referer');
+        if (strtolower($data['server']) !== $mediaHost) {
+            throw ValidationException::withMessages(['server' => 'The selected download server does not match the media URL host.']);
+        }
+        if (isset($data['poster_url'])) {
+            $this->assertAllowedUrl($data['poster_url'], ['aflaam.com'], 'poster_url');
+        }
         if (isset($data['cookie']) && $data['cookie'] !== '') {
             if (($data['cookie_host'] ?? null) !== $mediaHost) {
-                throw ValidationException::withMessages([
-                    'cookie_host' => 'Cookies must be scoped to the media destination host.',
-                ]);
+                throw ValidationException::withMessages(['cookie_host' => 'Cookies must be scoped to the media destination host.']);
             }
         } elseif (isset($data['cookie_host'])) {
-            throw ValidationException::withMessages([
-                'cookie_host' => 'A cookie destination is only valid when cookies are provided.',
-            ]);
+            throw ValidationException::withMessages(['cookie_host' => 'A cookie destination is only valid when cookies are provided.']);
+        }
+        if (! in_array($refererHost, ['aflaam.com', ...config('movie_imports.authorized_media_hosts', [])], true)) {
+            throw ValidationException::withMessages(['download_referer' => 'The Aflaam download referer is not approved.']);
         }
 
-        $fallbackSources = $data['fallback_sources'] ?? [];
-        foreach ($fallbackSources as $provider => $url) {
-            if (! in_array($provider, config('movie_imports.providers'), true) || ! is_string($url)) {
-                throw ValidationException::withMessages(['fallback_sources' => 'Fallback provider data is invalid.']);
-            }
-            $this->assertAllowedUrl($url, config('movie_imports.provider_hosts.'.$provider, []), 'fallback_sources');
+        $task = MovieSourceTask::query()->where('task_id', $data['task_id'])
+            ->where('operation', 'resolve')->where('status', 'running')->firstOrFail();
+        if ($task->attempts !== (int) $data['attempt'] || $task->lease_expires_at?->isPast()
+            || ($task->request_payload['source_url'] ?? null) !== $data['source_url']) {
+            abort(409, 'This Oracle import-resolution lease has expired or was replaced.');
+        }
+        if (isset($data['existing_import_id'])
+            && (int) ($task->request_payload['existing_import_id'] ?? 0) !== (int) $data['existing_import_id']) {
+            abort(409, 'This Oracle import task does not match the requested library import.');
         }
 
         $userId = config('movie_imports.oracle_import_user_id');
@@ -109,8 +97,8 @@ class OracleMovieImportController extends Controller
         if (isset($data['year']) && ! preg_match('/\b'.preg_quote((string) $data['year'], '/').'\b/u', $displayTitle)) {
             $displayTitle .= ' ('.$data['year'].')';
         }
-        $sources = [$data['provider'] => $data['source_url']] + $fallbackSources;
         $sourceMetadata = array_filter([
+            'oracle_task_id' => $data['task_id'],
             'external_id' => $data['external_id'],
             'original_title' => trim($data['original_title'] ?? $data['title']),
             'year' => isset($data['year']) ? (string) $data['year'] : null,
@@ -119,15 +107,11 @@ class OracleMovieImportController extends Controller
             'writers' => $data['writers'] ?? [],
             'cast' => $data['cast'] ?? [],
             'imdb_rating' => $data['imdb_rating'] ?? null,
-            'displayed_rating' => $data['displayed_rating'] ?? null,
             'original_language' => $data['original_language'] ?? null,
-            'subtitle_language' => $data['subtitle_language'] ?? null,
-            'sources' => $sources,
-            'metadata_providers' => $data['metadata_providers'] ?? [$data['provider']],
-            'metadata_provenance' => $data['metadata_provenance'] ?? [],
-            'selected_provider' => $data['provider'],
-            'selected_quality' => $data['quality'],
-            'selected_server' => $data['server'],
+            'subtitle_languages' => $data['subtitle_languages'] ?? [],
+            'selected_provider' => 'Aflaam',
+            'selected_quality' => $data['selected_quality'],
+            'selected_server' => $mediaHost,
             'selected_filename' => $data['filename'],
         ], static fn (mixed $value): bool => $value !== null);
 
@@ -135,6 +119,27 @@ class OracleMovieImportController extends Controller
             [$import, $created] = DB::transaction(function () use ($data, $displayTitle, $sourceMetadata, $userId): array {
                 $existing = MovieImport::query()->where('idempotency_key', $data['idempotency_key'])->first();
                 if ($existing) {
+                    if (isset($data['existing_import_id']) && $existing->getKey() !== (int) $data['existing_import_id']) {
+                        abort(409, 'The retry payload does not match the existing import.');
+                    }
+                    if (in_array($existing->status, ['failed', 'starting'], true)) {
+                        $existing->update([
+                            'title' => $displayTitle,
+                            'description' => trim(strip_tags((string) ($data['description'] ?? ''))),
+                            'source' => 'Aflaam',
+                            'source_url' => $data['source_url'],
+                            'poster_url' => $data['poster_url'] ?? null,
+                            'source_metadata' => $sourceMetadata,
+                            'status' => 'queued',
+                            'phase' => 'Queued',
+                            'progress_percent' => 0,
+                            'downloaded_bytes' => 0,
+                            'error' => null,
+                        ]);
+
+                        return [$existing, true];
+                    }
+
                     return [$existing, false];
                 }
 
@@ -142,7 +147,7 @@ class OracleMovieImportController extends Controller
                     'user_id' => (int) $userId,
                     'title' => $displayTitle,
                     'description' => trim(strip_tags((string) ($data['description'] ?? ''))),
-                    'source' => $data['provider'],
+                    'source' => 'Aflaam',
                     'source_url' => $data['source_url'],
                     'poster_url' => $data['poster_url'] ?? null,
                     'source_metadata' => $sourceMetadata,
@@ -162,9 +167,9 @@ class OracleMovieImportController extends Controller
 
         if ($created) {
             ImportMovie::dispatch($import->getKey(), false, [
-                'url' => $data['media_url'],
-                'quality' => $data['quality'],
-                'server' => $data['server'],
+                'url' => $data['fresh_media_url'],
+                'quality' => $data['selected_quality'],
+                'server' => $mediaHost,
                 'filename' => $data['filename'],
                 'referer' => $data['download_referer'],
                 'user_agent' => $data['user_agent'],
@@ -178,6 +183,7 @@ class OracleMovieImportController extends Controller
         }
 
         return response()->json([
+            'task_id' => $data['task_id'],
             'import_id' => $import->getKey(),
             'accepted' => true,
             'queue_status' => $import->status,
@@ -186,7 +192,7 @@ class OracleMovieImportController extends Controller
     }
 
     /** @param list<string> $allowedHosts */
-    private function assertAllowedUrl(string $value, array $allowedHosts, string $field): string
+    private function assertAllowedUrl(string $value, array $allowedHosts, string $field, ?string $pathPattern = null): string
     {
         $url = parse_url($value);
         $host = strtolower((string) ($url['host'] ?? ''));
@@ -195,8 +201,9 @@ class OracleMovieImportController extends Controller
             && ! isset($url['user'])
             && ! isset($url['pass'])
             && ! isset($url['port'])
-            && collect($allowedHosts)->contains(fn (string $allowedHost): bool => $host === strtolower($allowedHost) || str_ends_with($host, '.'.strtolower($allowedHost))
-            );
+            && collect($allowedHosts)->contains(fn (string $allowedHost): bool => $host === strtolower($allowedHost)
+                || str_ends_with($host, '.'.strtolower($allowedHost)))
+            && ($pathPattern === null || preg_match($pathPattern, (string) ($url['path'] ?? '')) === 1);
 
         if (! $allowed) {
             throw ValidationException::withMessages([$field => 'The URL host is not approved.']);

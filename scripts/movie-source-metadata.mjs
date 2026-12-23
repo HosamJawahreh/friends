@@ -2,7 +2,7 @@ const normalize = value => value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').
 
 export function cleanTitle(value) {
   return String(value ?? '')
-    .replace(/\s*(?:\||–|—| - )\s*TopCinema\b.*$/iu, '')
+    .replace(/\s*(?:\||–|—| - )\s*Aflaam\b.*$/iu, '')
     .replace(/^(?:(?:watch|stream|download|مشاهدة|تحميل)\s+)*(?:(?:movie|film|فيلم)\s+)/iu, '')
     .replace(/\s+(?:مترجم|مدبلج|كامل|اونلاين|online|full movie|watch online|1080p|720p)(?=\s|$).*$/iu, '')
     .trim();

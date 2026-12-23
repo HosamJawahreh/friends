@@ -95,8 +95,46 @@ export function normalizeAflaamDetail(result, detail, requestedTitle) {
     original_language_label: plainText(detail.original_language),
     subtitle_language: languageCode(detail.subtitle_language),
     subtitle_language_label: plainText(detail.subtitle_language),
+    subtitle_languages: languageCode(detail.subtitle_language) ? [languageCode(detail.subtitle_language)] : [],
     available: false,
   };
+}
+
+export function extractAflaamQualityOptions(anchors) {
+  const uniqueOptions = new Map();
+  for (const anchor of anchors) {
+    let url;
+    try {
+      url = new URL(anchor.url);
+    } catch {
+      continue;
+    }
+    const qualityGroup = plainText(anchor.quality_group);
+    const quality = qualityGroup.match(/\b(\d{3,4})\s*p\b/iu)?.[1];
+    if (url.protocol !== 'https:' || url.hostname !== 'aflaam.com'
+      || !/^\/download\/\d+\/\d+\/[a-z0-9-]+\/?$/iu.test(url.pathname) || !quality) {
+      continue;
+    }
+    const displayedSize = qualityGroup.replace(new RegExp(`\\b${quality}\\s*p\\b`, 'iu'), '').replace(/\s+/gu, ' ').trim();
+    uniqueOptions.set(url.href, {
+      quality: `${quality}p`,
+      displayed_size: displayedSize,
+      download_page_url: url.href,
+    });
+  }
+
+  return [...uniqueOptions.values()].sort((left, right) => {
+    const leftQuality = Number(left.quality.replace('p', ''));
+    const rightQuality = Number(right.quality.replace('p', ''));
+    return Number(rightQuality === 720) - Number(leftQuality === 720) || rightQuality - leftQuality;
+  });
+}
+
+function qualityOptions(page) {
+  return page.locator('a.link-download[href]').evaluateAll(anchors => anchors.map(anchor => ({
+    url: anchor.href,
+    quality_group: anchor.closest('.qualities')?.innerText || '',
+  })));
 }
 
 async function extractPageCards(page) {
@@ -159,7 +197,7 @@ export async function searchAflaam(query, page, origin = defaultOrigin) {
     searchUrl.searchParams.set('q', searchQuery);
     const response = await page.goto(searchUrl.href, {
       waitUntil: 'domcontentloaded',
-      timeout: Number(process.env.MOVIE_SOURCE_NAVIGATION_TIMEOUT_MS || 12000),
+      timeout: Number(process.env.ORACLE_PAGE_NAVIGATION_TIMEOUT_MS || 12000),
     });
     const actualUrl = new URL(page.url());
     if (!response?.ok() || !aflaamHosts.includes(actualUrl.hostname) || actualUrl.pathname !== '/search') {
@@ -175,7 +213,7 @@ export async function searchAflaam(query, page, origin = defaultOrigin) {
     for (const card of [...cards.values()].slice(0, 20)) {
       const detailResponse = await page.goto(card.url, {
         waitUntil: 'commit',
-        timeout: Number(process.env.MOVIE_SOURCE_NAVIGATION_TIMEOUT_MS || 12000),
+        timeout: Number(process.env.ORACLE_PAGE_NAVIGATION_TIMEOUT_MS || 12000),
       });
       const detailUrl = new URL(page.url());
       if (!detailResponse?.ok() || !aflaamHosts.includes(detailUrl.hostname)
@@ -187,6 +225,7 @@ export async function searchAflaam(query, page, origin = defaultOrigin) {
       const detail = await extractPageDetail(page);
       const normalized = normalizeAflaamDetail(card, detail, query);
       if (normalized && (!requestedYear || normalized.year === requestedYear)) {
+        normalized.quality_options = extractAflaamQualityOptions(await qualityOptions(page));
         results.push(normalized);
       }
     }

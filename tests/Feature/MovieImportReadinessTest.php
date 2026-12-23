@@ -3,51 +3,40 @@
 namespace Tests\Feature;
 
 use App\Support\MovieImportReadiness;
-use App\Support\MovieSourceBrowser;
 use Illuminate\Support\Facades\Process;
-use Mockery;
 use Symfony\Component\Process\ExecutableFinder;
 use Tests\TestCase;
 
 class MovieImportReadinessTest extends TestCase
 {
-    public function test_remote_cdp_is_recognized_and_failed_ffprobe_is_reported(): void
+    public function test_readiness_checks_only_interserver_ffmpeg_and_ffprobe(): void
     {
-        config(['movie_imports.cdp_url' => 'http://127.0.0.1:9222']);
-        $browser = Mockery::mock(MovieSourceBrowser::class);
-        $browser->shouldReceive('nodeExecutablePath')->once()->andReturn('/usr/bin/node');
-        $browser->shouldReceive('runtimeEnvironment')->once()->andReturn([]);
-        $finder = Mockery::mock(ExecutableFinder::class);
-        $finder->shouldReceive('find')->once()->with('ffmpeg')->andReturn('/usr/bin/ffmpeg');
-        $finder->shouldReceive('find')->once()->with('ffprobe')->andReturn('/usr/bin/ffprobe');
-        Process::fake(fn ($process) => Process::result(exitCode: $process->command[0] === '/usr/bin/ffprobe' ? 1 : 0));
+        $finder = $this->mock(ExecutableFinder::class);
+        $finder->shouldReceive('find')->once()->with('ffmpeg')->andReturn(PHP_BINARY);
+        $finder->shouldReceive('find')->once()->with('ffprobe')->andReturn('/missing/ffprobe');
+        Process::fake(fn ($process) => Process::result(exitCode: $process->command[0] === PHP_BINARY ? 0 : 1));
 
-        $readiness = new MovieImportReadiness($browser, $finder);
-        $result = $readiness->check();
+        $result = (new MovieImportReadiness($finder))->check();
 
-        $this->assertSame('Remote Chromium CDP configured', $result['browser_mode']);
+        $this->assertSame('Oracle Aflaam worker', $result['browser_mode']);
         $this->assertSame([
             'FFprobe executable is unavailable to PHP. Set FFPROBE_BINARY to its full server path.',
         ], $result['missing']);
     }
 
-    public function test_configured_ffmpeg_paths_are_used_even_when_not_found_on_path(): void
+    public function test_configured_ffmpeg_paths_are_used_without_checking_node_or_chromium(): void
     {
         config([
-            'movie_imports.cdp_url' => 'http://127.0.0.1:9222',
             'services.ffmpeg_binary' => PHP_BINARY,
             'services.ffprobe_binary' => PHP_BINARY,
         ]);
-        $browser = Mockery::mock(MovieSourceBrowser::class);
-        $browser->shouldReceive('nodeExecutablePath')->once()->andReturn(PHP_BINARY);
-        $browser->shouldReceive('runtimeEnvironment')->once()->andReturn([]);
-        $finder = Mockery::mock(ExecutableFinder::class);
+        $finder = $this->mock(ExecutableFinder::class);
         $finder->shouldNotReceive('find');
         Process::fake(fn () => Process::result(exitCode: 0));
 
-        $result = (new MovieImportReadiness($browser, $finder))->check();
+        $result = (new MovieImportReadiness($finder))->check();
 
-        $this->assertFalse(collect($result['missing'])->contains(fn (string $message): bool => str_contains($message, 'FFmpeg')));
-        $this->assertFalse(collect($result['missing'])->contains(fn (string $message): bool => str_contains($message, 'FFprobe')));
+        $this->assertSame([], $result['missing']);
+        $this->assertSame('Oracle Aflaam worker', $result['browser_mode']);
     }
 }

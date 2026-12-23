@@ -6,6 +6,7 @@ use App\Http\Controllers\Admin\MovieAdminController;
 use App\Http\Controllers\Admin\MovieImportController;
 use App\Http\Controllers\Admin\MovieImportStatusController;
 use App\Http\Controllers\Admin\MoviePreparationController;
+use App\Http\Controllers\Admin\MovieSourceTaskStatusController;
 use App\Http\Controllers\Admin\MovieUploadController;
 use App\Http\Controllers\Admin\MovieUploadSessionController;
 use App\Http\Controllers\Admin\SeriesEpisodeUploadSessionController;
@@ -20,7 +21,6 @@ use App\Http\Controllers\SeriesController;
 use App\Http\Controllers\WatchProgressController;
 use App\Http\Middleware\EnsureSingleMovieSearch;
 use App\Http\Middleware\EnsureUserDeviceSession;
-use App\Support\MovieSourceBrowser;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('guest')->group(function (): void {
@@ -63,20 +63,13 @@ Route::middleware(['auth', EnsureUserDeviceSession::class])->group(function (): 
         Route::get('/movies/source-search', [MovieImportController::class, 'search'])
             ->middleware([EnsureSingleMovieSearch::class, 'throttle:30,1'])
             ->name('movies.source-search');
+        Route::get('/movies/source-tasks/{taskId}', MovieSourceTaskStatusController::class)
+            ->whereUuid('taskId')->middleware('throttle:120,1')->name('movies.source-tasks.show');
         Route::post('/movies/source-select', [MovieImportController::class, 'select'])->middleware('throttle:30,1')->name('movies.source-select');
         Route::post('/movies/import', [MovieImportController::class, 'store'])->middleware('throttle:10,1')->name('movies.import');
         Route::get('/movies/imports/status', [MovieImportStatusController::class, 'index'])->middleware('throttle:60,1')->name('movies.imports.status');
         Route::post('/movies/imports/{import}/start', [MovieImportStatusController::class, 'start'])->middleware('throttle:30,1')->name('movies.imports.start');
         Route::delete('/movies/imports/{import}', [MovieImportStatusController::class, 'destroy'])->middleware('throttle:10,1')->name('movies.imports.destroy');
-        // Temporary LSAPI/Undici/Chromium diagnostic; remove after the live probe is complete.
-        Route::get('/diagnostics/node-undici', fn (MovieSourceBrowser $browser) => response()
-            ->json([
-                ...$browser->runUndiciDiagnostic(),
-                'chromium' => $browser->runChromiumDiagnostic(),
-            ])
-            ->header('Cache-Control', 'no-store, private'))
-            ->middleware('throttle:3,1')
-            ->name('diagnostics.node-undici');
         Route::get('/series/create', [LibraryController::class, 'createSeries'])->name('series.create');
         Route::post('/movies', [MovieUploadController::class, 'store'])
             ->middleware('throttle:10,1')

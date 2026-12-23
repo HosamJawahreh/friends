@@ -2,237 +2,142 @@
 
 namespace Tests\Feature;
 
-use App\Models\Movie;
+use App\Models\MovieSourceTask;
 use App\Models\User;
-use App\Support\MovieSourceBrowser;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Crypt;
-use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class MovieImportTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_aflaam_is_primary_followed_by_mycima_and_topcinema(): void
+    public function test_aflaam_is_the_only_registered_provider(): void
     {
-        $this->assertSame(['Aflaam', 'MyCima', 'TopCinema'], config('movie_imports.providers'));
+        $this->assertSame('Aflaam', config('movie_imports.provider'));
+        $this->assertSame(['aflaam.com'], config('movie_imports.provider_hosts'));
     }
 
-    public function test_search_displays_metadata_without_an_import_action(): void
+    public function test_search_queues_an_oracle_task_and_does_not_run_local_browser_code(): void
     {
         $admin = User::factory()->create(['is_admin' => true]);
-        $browser = $this->mock(MovieSourceBrowser::class);
-        $browser->shouldReceive('run')->once()->with('search', 'Joker (2019)', 'Aflaam,MyCima,TopCinema')->andReturn([
-            'results' => [[
-                'site' => 'TopCinema', 'post_id' => 114379, 'title' => 'Joker (2019)',
-                'url' => 'https://web6.topcinema.fan/joker-2019/',
-                'poster' => 'https://web6.topcinema.fan/joker-poster.jpg',
-                'description' => 'Arthur Fleck becomes Joker.', 'year' => '2019',
-                'director' => ['Todd Phillips'], 'cast' => ['Joaquin Phoenix'],
-                'genres' => ['Crime', 'Drama'], 'available' => false,
-            ]],
-            'providers' => [
-                ['name' => 'MyCima', 'status' => 'NO_MATCH', 'raw_count' => 1],
-                ['name' => 'TopCinema', 'status' => 'SUCCESS'],
-            ],
+        $response = $this->actingAs($admin)->get(route('admin.library.movies.source-search', ['title' => 'joker 2019']));
+
+        $response->assertRedirect();
+        $task = MovieSourceTask::query()->firstOrFail();
+        $this->assertSame('search', $task->operation);
+        $this->assertSame('queued', $task->status);
+        $this->assertSame(['query' => 'joker 2019'], $task->request_payload);
+        $this->assertStringContainsString($task->task_id, $response->headers->get('Location'));
+    }
+
+    public function test_completed_aflaam_search_json_is_shown_in_the_review_results_page(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        $task = $this->completedSearchTask($admin);
+
+        $response = $this->actingAs($admin)->get(route('admin.library.movies.source-search', [
+            'title' => 'joker 2019', 'task_id' => $task->task_id,
+        ]));
+
+        $response->assertOk()->assertSee('Joker (2019)')->assertSee('Metadata from Aflaam')
+            ->assertSee('720p 784.1 MB')->assertSee('Subtitles: ar')->assertSee('Media is checked during import')
+            ->assertSee('AFLAAM');
+    }
+
+    public function test_select_shows_aflaam_quality_and_store_queues_oracle_resolution_without_media_url(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        $candidate = $this->candidate();
+        $token = Crypt::encryptString(json_encode($candidate, JSON_THROW_ON_ERROR));
+
+        $this->actingAs($admin)->post(route('admin.library.movies.source-select'), ['candidate' => $token])
+            ->assertOk()->assertSee('720p · 784.1 MB')->assertSee('Aflaam movie details');
+        $response = $this->actingAs($admin)->from(route('admin.library.movies.create'))
+            ->post(route('admin.library.movies.import'), ['candidate' => $token, 'variant' => 0]);
+
+        $response->assertOk();
+        $task = MovieSourceTask::query()->where('operation', 'resolve')->firstOrFail();
+        $this->assertSame('queued', $task->status);
+        $this->assertSame('Aflaam', $task->request_payload['provider']);
+        $this->assertSame('720p', $task->request_payload['preferred_quality']);
+        $this->assertSame('https://aflaam.com/movie/920/joker', $task->request_payload['source_url']);
+        $this->assertArrayNotHasKey('fresh_media_url', $task->request_payload);
+        $this->assertArrayNotHasKey('cookie', $task->request_payload);
+    }
+
+    public function test_global_single_search_lock_rejects_another_search_while_oracle_task_is_active(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        $this->completedSearchTask($admin, 'Arrival', 'failed');
+        $this->actingAs($admin)->get(route('admin.library.movies.source-search', ['title' => 'joker 2019']))->assertRedirect();
+        $this->actingAs($admin)->get(route('admin.library.movies.source-search', ['title' => 'Arrival']))->assertStatus(409);
+        $this->assertDatabaseCount('movie_source_tasks', 2);
+    }
+
+    public function test_failed_search_releases_the_global_lock_for_the_next_search_immediately(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        $failed = $this->completedSearchTask($admin, 'Arrival', 'failed');
+        $next = $this->actingAs($admin)->get(route('admin.library.movies.source-search', ['title' => 'joker 2019']))
+            ->assertRedirect();
+
+        $this->assertSame('failed', $failed->status);
+        $this->assertStringContainsString('task_id=', $next->headers->get('Location'));
+        $this->assertDatabaseCount('movie_source_tasks', 2);
+    }
+
+    public function test_task_status_is_private_to_its_owner(): void
+    {
+        $owner = User::factory()->create(['is_admin' => true]);
+        $other = User::factory()->create(['is_admin' => true]);
+        $task = MovieSourceTask::query()->create([
+            'task_id' => (string) Str::uuid(),
+            'user_id' => $owner->getKey(),
+            'operation' => 'search',
+            'status' => 'queued',
+            'request_payload' => ['query' => 'joker'],
         ]);
 
-        $this->actingAs($admin)->get(route('admin.library.movies.source-search', ['title' => 'Joker (2019)']))
-            ->assertOk()
-            ->assertSee('Joker (2019)')
-            ->assertSee('Todd Phillips')
-            ->assertSee('Joaquin Phoenix')
-            ->assertSee('Metadata available')
-            ->assertSee('No matching title/year')
-            ->assertSee('none matched the requested title and release year')
-            ->assertSee('Video availability unverified')
-            ->assertSee('Select movie')
-            ->assertDontSee('Download to library');
+        $this->actingAs($other)->getJson(route('admin.library.movies.source-tasks.show', $task->task_id))->assertNotFound();
     }
 
-    public function test_metadata_preview_cannot_be_queued_for_download(): void
+    private function completedSearchTask(User $user, string $query = 'joker 2019', string $status = 'completed'): MovieSourceTask
     {
-        $admin = User::factory()->create(['is_admin' => true]);
-        $token = Crypt::encryptString(json_encode([
-            'title' => 'Joker (2019)',
-            'sources' => ['TopCinema' => 'https://web6.topcinema.fan/joker/'],
-            'download_variants' => [['quality' => '1080p', 'label' => '2.3 GB', 'url' => 'https://evil.example/joker.mp4']],
-        ], JSON_THROW_ON_ERROR));
-        $this->actingAs($admin)->from(route('admin.library.movies.create'))
-            ->post(route('admin.library.movies.import'), [
-                'candidate' => $token, 'variant' => 0,
-            ])
-            ->assertRedirect(route('admin.library.movies.create'))
-            ->assertSessionHasErrors('variant');
-        $this->assertDatabaseCount('movie_imports', 0);
-    }
-
-    public function test_aflaam_joker_match_is_the_primary_download_choice_and_topcinema_metadata_supplements_it(): void
-    {
-        $admin = User::factory()->create(['is_admin' => true]);
-        $browser = $this->mock(MovieSourceBrowser::class);
-        $browser->shouldReceive('run')->once()->with('search', 'joker 2019', 'Aflaam,MyCima,TopCinema')->andReturn([
-            'results' => [
-                [
-                    'site' => 'TopCinema', 'post_id' => 114379, 'title' => 'Joker (2019)',
-                    'url' => 'https://web6.topcinema.fan/joker-2019/', 'poster' => 'https://web6.topcinema.fan/joker.jpg',
-                    'description' => 'TopCinema synopsis.', 'year' => '2019', 'genres' => ['Crime', 'Drama'],
-                    'director' => ['Todd Phillips'], 'cast' => ['Joaquin Phoenix'], 'available' => false,
-                ],
-                [
-                    'site' => 'Aflaam', 'external_id' => '920', 'original_title' => 'Joker', 'title' => 'Joker (2019)',
-                    'url' => 'https://aflaam.com/movie/920/joker', 'poster' => 'https://images.aflaam.com/joker.jpg',
-                    'description' => 'Aflaam synopsis.', 'year' => '2019', 'genres' => ['Crime'],
-                    'available' => false,
-                ],
-            ],
-            'providers' => [
-                ['name' => 'Aflaam', 'status' => 'MATCH_FOUND'],
-                ['name' => 'MyCima', 'status' => 'NO_MATCH', 'raw_count' => 2],
-                ['name' => 'TopCinema', 'status' => 'SUCCESS'],
-            ],
+        return MovieSourceTask::query()->create([
+            'task_id' => (string) Str::uuid(),
+            'user_id' => $user->getKey(),
+            'operation' => 'search',
+            'status' => $status,
+            'request_payload' => ['query' => $query],
+            'result_payload' => $status === 'completed' ? [
+                'provider' => 'Aflaam', 'query' => $query, 'search_status' => 'MATCH_FOUND', 'raw_count' => 1,
+                'results' => [$this->candidate()],
+            ] : null,
         ]);
-        $search = $this->actingAs($admin)->get(route('admin.library.movies.source-search', ['title' => 'joker 2019']))
-            ->assertOk()->assertSee('Aflaam PRIORITY')->assertSee('Metadata from Aflaam + TopCinema')
-            ->assertSee('Download resolution starts with Aflaam');
-        $result = $search->viewData('results')[0];
-        $this->assertSame('Aflaam', $result['site']);
-        $this->assertSame('Aflaam', $result['download_provider']);
-        $this->assertSame(['Aflaam', 'TopCinema'], array_keys($result['sources']));
-        $this->assertSame(['Todd Phillips'], $result['director']);
-        $this->assertSame(['TopCinema'], $result['metadata_provenance']['director']);
-
-        $browser->shouldReceive('run')->once()->with('resolve', 'https://aflaam.com/movie/920/joker', 'Aflaam')
-            ->andReturn(['variants' => [
-                ['quality' => '720p', 'label' => '822 MB', 'server' => 'af2.dl365s.com', 'url' => 'https://af2.dl365s.com/joker.mp4?temporary=preview'],
-            ]]);
-        $selected = $this->actingAs($admin)->post(route('admin.library.movies.source-select'), [
-            'candidate' => $result['token'],
-        ])->assertOk()->assertSee('Metadata from Aflaam and TopCinema')
-            ->assertSee('Download preview resolved through Aflaam')
-            ->assertSee('fresh URL will be resolved when you import');
-        $selectedMovie = $selected->viewData('movie');
-        $this->assertSame('Aflaam', $selectedMovie['selected_provider']);
-        $this->assertSame(['Aflaam', 'TopCinema'], array_keys($selectedMovie['sources']));
-        $this->assertSame(['TopCinema'], $selectedMovie['metadata_provenance']['director']);
     }
 
-    public function test_import_form_invokes_oracle_handoff_with_sources_and_quality_but_not_preview_media_url(): void
+    /** @return array<string, mixed> */
+    private function candidate(): array
     {
-        $admin = User::factory()->create(['is_admin' => true]);
-        $token = Crypt::encryptString(json_encode([
-            'title' => 'Joker (2019)', 'original_title' => 'Joker', 'year' => '2019',
-            'sources' => [
-                'Aflaam' => 'https://aflaam.com/movie/920/joker',
-                'TopCinema' => 'https://web6.topcinema.fan/joker-2019/',
-            ],
-            'metadata_providers' => ['Aflaam', 'TopCinema'],
-            'metadata_provenance' => ['director' => ['TopCinema']],
-            'download_variants' => [[
-                'quality' => '720p', 'server' => 'af2.dl365s.com',
-                'url' => 'https://af2.dl365s.com/joker.mp4?temporary=preview',
-            ]],
-        ], JSON_THROW_ON_ERROR));
-        $browser = $this->mock(MovieSourceBrowser::class);
-        $browser->shouldReceive('run')->once()->withArgs(function (string $action, string $input): bool {
-            $payload = json_decode($input, true);
-
-            return $action === 'handoff'
-                && $payload['preferred_quality'] === '720p'
-                && $payload['sources']['Aflaam'] === 'https://aflaam.com/movie/920/joker'
-                && $payload['sources']['TopCinema'] === 'https://web6.topcinema.fan/joker-2019/'
-                && $payload['metadata_provenance']['director'] === ['TopCinema']
-                && ! array_key_exists('media_url', $payload)
-                && ! array_key_exists('download_variants', $payload)
-                && ! str_contains($input, 'temporary=preview');
-        })->andReturn([
-            'accepted' => true,
-            'import_id' => 74,
-            'queue_status' => 'queued',
+        return [
             'provider' => 'Aflaam',
-            'quality' => '720p',
-        ]);
-
-        $this->actingAs($admin)->post(route('admin.library.movies.import'), [
-            'candidate' => $token,
-            'variant' => 0,
-        ])->assertRedirect(route('admin.library.movies.create'))
-            ->assertSessionHas('status', 'Movie import accepted. It will be playable after the downloaded file is verified.');
-
-        $this->assertDatabaseCount('movie_imports', 0);
-        $this->assertDatabaseCount('movies', 0);
-    }
-
-    public function test_search_keeps_existing_local_movie_visible(): void
-    {
-        $admin = User::factory()->create(['is_admin' => true]);
-        $movie = Movie::query()->create([
-            'title' => 'Joker (2019)', 'filename' => 'joker.mp4',
-            'disk_path' => 'movies/joker.mp4', 'file_size_bytes' => 10,
-            'is_available' => true,
-        ]);
-        $browser = $this->mock(MovieSourceBrowser::class);
-        $browser->shouldReceive('run')->once()->with('search', 'Joker', 'Aflaam,MyCima,TopCinema')
-            ->andReturn(['results' => [], 'providers' => [
-                ['name' => 'TopCinema', 'status' => 'NO_RESULTS'],
-            ]]);
-
-        $this->actingAs($admin)->get(route('admin.library.movies.source-search', ['title' => 'Joker']))
-            ->assertOk()->assertSee('YOUR LIBRARY')->assertSee(route('admin.library.movies.show', $movie));
-    }
-
-    public function test_provider_failures_are_included_in_search_diagnostics(): void
-    {
-        $admin = User::factory()->create(['is_admin' => true]);
-        Log::spy();
-        $browser = $this->mock(MovieSourceBrowser::class);
-        $browser->shouldReceive('run')->once()->with('search', 'Joker 2019', 'Aflaam,MyCima,TopCinema')->andReturn([
-            'results' => [],
-            'providers' => [
-                ['name' => 'TopCinema', 'status' => 'PROVIDER_ERROR', 'message' => 'Provider API returned HTTP 503.'],
-            ],
-        ]);
-
-        $this->actingAs($admin)
-            ->get(route('admin.library.movies.source-search', ['title' => 'Joker 2019']))
-            ->assertOk()
-            ->assertSee('Provider error details')
-            ->assertSee('TopCinema: Provider API returned HTTP 503.', false);
-
-        Log::shouldHaveReceived('warning')->once()->withArgs(fn (string $message, array $context): bool => $message === 'Movie metadata providers were unavailable.'
-                && count($context['provider_errors'] ?? []) === 1
-                && is_string($context['diagnostic_id'] ?? null));
-    }
-
-    public function test_no_result_diagnostic_names_the_provider_that_returned_no_cards(): void
-    {
-        $admin = User::factory()->create(['is_admin' => true]);
-        $browser = $this->mock(MovieSourceBrowser::class);
-        $browser->shouldReceive('run')->once()->with('search', 'Ride Along', 'Aflaam,MyCima,TopCinema')->andReturn([
-            'results' => [],
-            'providers' => [
-                ['name' => 'MyCima', 'status' => 'NO_RESULTS_RETURNED'],
-                ['name' => 'TopCinema', 'status' => 'NO_RESULTS'],
-            ],
-        ]);
-
-        $this->actingAs($admin)
-            ->get(route('admin.library.movies.source-search', ['title' => 'Ride Along']))
-            ->assertOk()
-            ->assertSee('MyCima returned no movie result cards for this search.')
-            ->assertSee('TopCinema returned no movie result cards for this search.');
-    }
-
-    public function test_search_explains_when_the_required_oracle_tunnel_is_missing(): void
-    {
-        config(['movie_imports.cdp_url' => null]);
-        $admin = User::factory()->create(['is_admin' => true]);
-
-        $this->actingAs($admin)
-            ->get(route('admin.library.movies.source-search', ['title' => 'Joker 2019']))
-            ->assertOk()
-            ->assertSee('not connected to the Oracle browser service')
-            ->assertSee('MOVIE_SOURCE_CDP_URL');
+            'external_id' => '920',
+            'title' => 'Joker (2019)',
+            'original_title' => 'Joker',
+            'year' => 2019,
+            'type' => 'movie',
+            'description' => 'Arthur Fleck story.',
+            'poster_url' => 'https://images.aflaam.com/thumb/830x506/uploads/zQJOr.jpeg',
+            'original_language' => 'en',
+            'subtitle_languages' => ['ar'],
+            'source_url' => 'https://aflaam.com/movie/920/joker',
+            'quality_options' => [[
+                'quality' => '720p',
+                'displayed_size' => '784.1 MB',
+                'download_page_url' => 'https://aflaam.com/download/6120/920/joker',
+            ]],
+        ];
     }
 }

@@ -91,7 +91,7 @@ function downloadFilename(contentDisposition, fallbackUrl) {
   return new URL(fallbackUrl).pathname.split('/').filter(Boolean).at(-1) || 'movie-download';
 }
 
-export async function resolveAflaamDownloads(context, movieUrl) {
+export async function resolveAflaamDownloads(context, movieUrl, preferredQuality = '720p') {
   let source;
   try {
     source = new URL(movieUrl);
@@ -118,6 +118,9 @@ export async function resolveAflaamDownloads(context, movieUrl) {
       quality: anchor.closest('.qualities')?.innerText.replace(/\s+/g, ' ').trim() || '',
     })));
     const options = extractAflaamDownloadOptions(rawOptions);
+    options.sort((left, right) => Number(right.quality === preferredQuality) - Number(left.quality === preferredQuality)
+      || Number(right.quality === '720p') - Number(left.quality === '720p')
+      || Number(right.quality.replace('p', '')) - Number(left.quality.replace('p', '')));
     if (options.length === 0) {
       throw new Error('Aflaam did not list a supported download quality.');
     }

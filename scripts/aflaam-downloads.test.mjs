@@ -153,6 +153,23 @@ test('Aflaam chooses the highest alternative when 720p does not return a valid R
   assert.equal(context.pages.every(page => page.closed), true);
 });
 
+test('Aflaam resolves the requested quality first when the user selects another available quality', async () => {
+  const download1080 = 'https://aflaam.com/download/6119/920/joker';
+  const download720 = 'https://aflaam.com/download/6120/920/joker';
+  const media1080 = 'https://af2.dl365s.com/dl/joker-1080.mp4';
+  const media720 = 'https://af2.dl365s.com/dl/joker-720.mp4';
+  const context = createContext({
+    mediaByDownload: new Map([[download1080, media1080], [download720, media720]]),
+    rangeResponses: new Map([[media1080, rangeResponse(media1080)], [media720, rangeResponse(media720)]]),
+  });
+
+  const variants = await resolveAflaamDownloads(context, 'https://aflaam.com/movie/920/joker', '1080p');
+
+  assert.equal(variants[0].quality, '1080p');
+  assert.equal(variants[0].url, media1080);
+  assert.equal(context.pages.every(page => page.closed), true);
+});
+
 test('Aflaam rejects unapproved media hosts and closes pages after resolver failure', async () => {
   const download720 = 'https://aflaam.com/download/6120/920/joker';
   const foreignMedia = 'https://private.example/movie.mp4';
