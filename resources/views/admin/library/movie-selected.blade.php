@@ -28,8 +28,8 @@
                 <form method="POST" action="{{ route('admin.library.movies.import') }}">
                     @csrf
                     <input type="hidden" name="candidate" value="{{ $token }}">
-                    <label for="topcinema-download-variant">Download server and quality</label>
-                    <select id="topcinema-download-variant" name="variant" required>
+                    <label for="movie-download-variant">Download server and actual quality</label>
+                    <select id="movie-download-variant" name="variant" required>
                         @foreach ($movie['download_variants'] as $index => $variant)
                             <option value="{{ $index }}">{{ $variant['quality'] }} · {{ $variant['label'] }}</option>
                         @endforeach
@@ -38,7 +38,7 @@
                     <button class="source-import-button" type="submit">Download and verify movie →</button>
                 </form>
             @else
-                <p role="status">TopCinema did not return a usable download server for this movie.</p>
+                <p role="status">Neither MyCima nor TopCinema returned a valid downloadable file. The metadata cannot be imported as playable media.</p>
             @endif
             <a href="{{ route('admin.library.movies.create') }}">Upload a video you own to your private library →</a>
         </section>

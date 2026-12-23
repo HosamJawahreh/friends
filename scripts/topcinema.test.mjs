@@ -22,8 +22,8 @@ const microdata = {
   imdbRating: '8.4', aggregateRating: { ratingValue: '9.9' }, duration: 'PT45M',
 };
 
-test('TopCinema is the sole registered site and rejects lookalike or redirected hosts', () => {
-  assert.deepEqual(sites.map(site => site.name), ['TopCinema']);
+test('MyCima is primary and TopCinema is the fallback site', () => {
+  assert.deepEqual(sites.map(site => site.name), ['MyCima', 'TopCinema']);
   assert.equal(allowedMovieUrl(joker.url), true);
   assert.equal(allowedMovieUrl('https://topcineema.guru/joker-2019/'), true);
   assert.equal(allowedMovieUrl('https://web6.topcinema.fan.evil.example/joker/'), false);

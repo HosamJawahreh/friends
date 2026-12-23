@@ -32,7 +32,7 @@ class MovieImportController extends Controller
         $providerDiagnostics = [];
 
         try {
-            $response = $browser->run('search', $query, 'TopCinema');
+            $response = $browser->run('search', $query, implode(',', config('movie_imports.providers')));
             $providerDiagnostics = $response['providers'] ?? [];
             foreach ($response['results'] ?? [] as $result) {
                 if (! is_array($result) || ! in_array($result['site'] ?? null, config('movie_imports.providers'), true)
@@ -157,15 +157,15 @@ class MovieImportController extends Controller
             'user_id' => $request->user()->getKey(),
             'title' => $title,
             'description' => Str::limit(trim(strip_tags((string) ($movie['description'] ?? ''))), 2000, ''),
-            'source' => 'TopCinema',
-            'source_url' => $movie['sources']['TopCinema'] ?? '',
+            'source' => $movie['selected_provider'] ?? array_key_first($movie['sources']),
+            'source_url' => $movie['selected_source_url'] ?? $movie['sources'][$movie['selected_provider'] ?? array_key_first($movie['sources'])] ?? '',
             'poster_url' => is_string($movie['poster'] ?? null) && str_starts_with($movie['poster'], 'https://') ? $movie['poster'] : null,
             'source_metadata' => array_intersect_key($movie, array_flip([
                 'original_title', 'year', 'genres', 'director', 'writers', 'cast',
                 'imdb_rating', 'displayed_rating', 'sources',
             ])) + [
-                'download_url' => $url,
-                'download_referer' => $variant['referer'] ?? ($movie['sources']['TopCinema'] ?? ''),
+                'selected_provider' => $movie['selected_provider'] ?? array_key_first($movie['sources']),
+                'selected_source_url' => $movie['selected_source_url'] ?? $movie['sources'][$movie['selected_provider'] ?? array_key_first($movie['sources'])] ?? '',
                 'selected_quality' => $variant['quality'] ?? '',
             ],
             'status' => 'queued',
@@ -190,17 +190,23 @@ class MovieImportController extends Controller
         }
 
         try {
-            $topCinemaUrl = $movie['sources']['TopCinema'] ?? null;
-            if (! is_string($topCinemaUrl)) {
-                throw new RuntimeException('This result does not have a TopCinema movie page.');
+            $movie['download_variants'] = [];
+            foreach (config('movie_imports.providers') as $provider) {
+                $sourceUrl = $movie['sources'][$provider] ?? null;
+                if (! is_string($sourceUrl)) {
+                    continue;
+                }
+                $downloads = $browser->run('resolve', $sourceUrl, $provider);
+                $variants = array_values(array_filter($downloads['variants'] ?? [],
+                    fn (mixed $variant): bool => is_array($variant) && is_string($variant['url'] ?? null)
+                        && str_starts_with($variant['url'], 'https://')));
+                if ($variants !== []) {
+                    $movie['selected_provider'] = $provider;
+                    $movie['selected_source_url'] = $sourceUrl;
+                    $movie['download_variants'] = $variants;
+                    break;
+                }
             }
-            $downloads = $browser->run('resolve', $topCinemaUrl);
-            $movie['download_variants'] = array_values(array_filter(
-                $downloads['variants'] ?? [],
-                fn (mixed $variant): bool => is_array($variant)
-                    && is_string($variant['url'] ?? null)
-                    && str_starts_with($variant['url'], 'https://'),
-            ));
         } catch (Throwable $exception) {
             $movie['download_variants'] = [];
             Log::warning('TopCinema download-server lookup failed.', ['error' => $exception->getMessage()]);

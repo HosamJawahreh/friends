@@ -14,9 +14,9 @@ function createPage({ finalUrl, statusOk = true, downloadHref = '/download/', an
     },
     locator(selector) {
       if (selector === 'a.download[href]') {
-        return { first: () => ({ getAttribute: async () => downloadHref }) };
+        return { first: () => ({ getAttribute: async () => downloadHref, waitFor: async () => {} }) };
       }
-      return { evaluateAll: async callback => callback(anchors) };
+      return { first: () => ({ waitFor: async () => {} }), evaluateAll: async callback => callback(anchors) };
     },
     async route() {},
     on() {},
@@ -29,7 +29,7 @@ function createPage({ finalUrl, statusOk = true, downloadHref = '/download/', an
 test('TopCinema server pages resolve only approved direct CDN variants', async () => {
   const moviePage = createPage({ finalUrl: 'https://web6.topcinema.fan/joker/' });
   moviePage.locator = selector => selector === 'a.download[href]'
-    ? { first: () => ({ getAttribute: async () => '/download/' }) }
+    ? { first: () => ({ getAttribute: async () => '/download/', waitFor: async () => {} }) }
     : { evaluateAll: async callback => callback([
       { innerText: '1080p FHD · 2.3 GB', href: 'https://down.vidtube.one/d/abc' },
       { innerText: 'foreign', href: 'https://evil.example/d/abc' },

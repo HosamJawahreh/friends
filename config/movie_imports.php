@@ -1,10 +1,10 @@
 <?php
 
 return [
-    'providers' => ['TopCinema'],
+    'providers' => ['MyCima', 'TopCinema'],
     'authorized_media_hosts' => array_values(array_filter(array_map(
         'trim',
-        explode(',', (string) env('MOVIE_AUTHORIZED_MEDIA_HOSTS', 'cdn-video.xyz')),
+        explode(',', (string) env('MOVIE_AUTHORIZED_MEDIA_HOSTS', 'cdn-video.xyz,azrak.cddn.space')),
     ))),
     'node' => env('MOVIE_SOURCE_NODE', 'node'),
     'cdp_url' => env('MOVIE_SOURCE_CDP_URL'),
@@ -22,7 +22,7 @@ return [
         'lock_seconds' => max(60, (int) env('MOVIE_SOURCE_SESSION_LOCK_SECONDS', 240)),
     ],
     'timeouts' => [
-        'cdp_connect_ms' => max(1000, (int) env('MOVIE_SOURCE_CDP_CONNECT_TIMEOUT_MS', 10000)),
+        'cdp_connect_ms' => max(30000, (int) env('MOVIE_SOURCE_CDP_CONNECT_TIMEOUT_MS', 30000)),
         'context_creation_ms' => max(1000, (int) env('MOVIE_SOURCE_CONTEXT_TIMEOUT_MS', 10000)),
         'page_navigation_ms' => max(1000, (int) env('MOVIE_SOURCE_NAVIGATION_TIMEOUT_MS', 12000)),
         'challenge_wait_ms' => max(1000, (int) env('MOVIE_SOURCE_CHALLENGE_WAIT_MS', 20000)),

@@ -5,6 +5,7 @@ namespace Tests\Feature\Admin;
 use App\Jobs\ImportMovie;
 use App\Models\MovieImport;
 use App\Models\User;
+use App\Support\MovieSourceBrowser;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Storage;
@@ -64,11 +65,14 @@ class MovieImportStatusTest extends TestCase
             'source' => 'TopCinema',
             'source_url' => 'https://web6.topcinema.fan/joker/',
             'status' => 'queued',
-            'source_metadata' => [
-                'year' => '2019', 'director' => ['Todd Phillips'],
-                'download_url' => 'https://serv-stream.cdn-video.xyz/joker.mp4?token=short',
-            ],
+            'source_metadata' => ['year' => '2019', 'director' => ['Todd Phillips']],
         ]);
+        $this->mock(MovieSourceBrowser::class)->shouldReceive('run')->once()
+            ->with('resolve', 'https://web6.topcinema.fan/joker/', 'TopCinema')
+            ->andReturn(['variants' => [[
+                'quality' => '720p', 'url' => 'https://serv-stream.cdn-video.xyz/joker.mp4?token=short',
+                'referer' => 'https://down.vidtube.one/d/joker',
+            ]]]);
 
         app()->call([new ImportMovie($import->id), 'handle']);
 

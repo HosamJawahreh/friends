@@ -6,6 +6,7 @@ use App\Exceptions\MovieImportCancelledException;
 use App\Models\MovieImport;
 use App\Support\MovieImportIdentity;
 use App\Support\MovieLibraryWriter;
+use App\Support\MovieSourceBrowser;
 use App\Support\PosterArtworkGenerator;
 use Illuminate\Contracts\Process\InvokedProcess;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -32,7 +33,7 @@ class ImportMovie implements ShouldQueue
 
     public function __construct(public int $importId, public bool $directDownload = false) {}
 
-    public function handle(MovieImportIdentity $identity, MovieLibraryWriter $writer, PosterArtworkGenerator $posters, ?ExecutableFinder $executableFinder = null): void
+    public function handle(MovieImportIdentity $identity, MovieLibraryWriter $writer, PosterArtworkGenerator $posters, MovieSourceBrowser $browser, ?ExecutableFinder $executableFinder = null): void
     {
         $executableFinder ??= new ExecutableFinder;
         $diagnosticId = (string) Str::uuid();
@@ -46,11 +47,41 @@ class ImportMovie implements ShouldQueue
         }
 
         $import = MovieImport::query()->findOrFail($this->importId);
-        $mediaUrl = $import->source_metadata['download_url'] ?? null;
+        $mediaUrl = null;
+        $downloadVariant = null;
+        $sourceUrls = $import->source_metadata['sources'] ?? [$import->source => $import->source_url];
+        foreach (array_values(array_unique([$import->source, ...config('movie_imports.providers')])) as $provider) {
+            $sourceUrl = $sourceUrls[$provider] ?? null;
+            if (! is_string($sourceUrl)) {
+                continue;
+            }
+            try {
+                $resolved = $browser->run('resolve', $sourceUrl, $provider);
+            } catch (Throwable $exception) {
+                Log::notice('Movie provider could not resolve a fresh download URL.', [
+                    'import_id' => $this->importId, 'provider' => $provider, 'error' => $exception->getMessage(),
+                ]);
+
+                continue;
+            }
+            $resolvedVariants = $resolved['variants'] ?? [];
+            $preferredQuality = $import->source_metadata['selected_quality'] ?? null;
+            $downloadVariant = collect($resolvedVariants)->first(
+                fn (mixed $variant): bool => is_array($variant) && ($variant['quality'] ?? null) === $preferredQuality,
+            ) ?? ($resolvedVariants[0] ?? null);
+            if (is_array($downloadVariant) && is_string($downloadVariant['url'] ?? null)) {
+                $mediaUrl = $downloadVariant['url'];
+                if ($provider !== $import->source) {
+                    $import->source = $provider;
+                    $import->source_url = $sourceUrl;
+                }
+                break;
+            }
+        }
         $mediaHost = is_string($mediaUrl) ? parse_url($mediaUrl, PHP_URL_HOST) : null;
         $approvedMediaHost = collect(config('movie_imports.authorized_media_hosts', []))
             ->contains(fn (string $host): bool => $mediaHost === $host || (is_string($mediaHost) && str_ends_with($mediaHost, '.'.$host)));
-        if ($import->source !== 'TopCinema'
+        if (! in_array($import->source, config('movie_imports.providers'), true)
             || ! is_string($mediaUrl)
             || parse_url($mediaUrl, PHP_URL_SCHEME) !== 'https'
             || ! $approvedMediaHost) {
@@ -62,6 +93,10 @@ class ImportMovie implements ShouldQueue
 
             return;
         }
+        $import->source_metadata = array_merge($import->source_metadata ?? [], [
+            'selected_quality' => $downloadVariant['quality'] ?? '',
+        ]);
+        $import->save();
         $directory = 'movies/.imports/'.$import->getKey();
         $posterPath = null;
         $disk = Storage::disk('local');
@@ -84,8 +119,8 @@ class ImportMovie implements ShouldQueue
             $this->ensureImportIsRunning();
 
             $temporary = $directory.'/movie.mp4';
-            $referer = $import->source_metadata['download_referer'] ?? $import->source_url;
-            $lastError = $this->download($import, $variants, $referer, $temporary, $disk, $diagnosticId, $executableFinder);
+            $referer = $downloadVariant['referer'] ?? $import->source_url;
+            $lastError = $this->download($import, [$downloadVariant], $referer, $temporary, $disk, $diagnosticId, $executableFinder);
 
             if ($lastError !== null) {
                 throw new RuntimeException(mb_substr($lastError, 0, 500));
@@ -97,7 +132,7 @@ class ImportMovie implements ShouldQueue
             $destination = 'movies/'.$name;
             $posterPath = 'movies/Movie.Import.'.$import->getKey().'.poster.webp';
 
-            if ($import->poster_url && in_array(parse_url($import->poster_url, PHP_URL_HOST), ['web6.topcinema.fan', 'topcineema.guru', 'image.tmdb.org'], true)) {
+            if ($import->poster_url && in_array(parse_url($import->poster_url, PHP_URL_HOST), ['web6.topcinema.fan', 'topcineema.guru', 'mycima.fly', 'image.tmdb.org'], true)) {
                 try {
                     $response = Http::timeout(30)->get($import->poster_url);
                     if ($response->successful() && strlen($response->body()) <= 8_000_000) {

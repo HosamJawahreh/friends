@@ -13,12 +13,15 @@ function createFakePage(evaluate) {
   let currentUrl = '';
   return {
     closed: false,
+    navigations: [],
     async goto(url) {
       currentUrl = url;
+      this.navigations.push(url);
       return { ok: () => true };
     },
     url: () => currentUrl,
     evaluate,
+    locator: () => ({ waitFor: async () => {} }),
     async route() {},
     on() {},
     async close() {
@@ -40,12 +43,13 @@ test('TopCinema provider page remains open until metadata lookups settle', async
     }
     return Promise.resolve({ name: 'Joker (2019)' });
   });
-  const search = searchProvider({ newPage: async () => page }, sites[0], 'Joker (2019)');
+  const search = searchProvider({ newPage: async () => page }, sites[1], 'Joker (2019)');
   await new Promise(resolve => setImmediate(resolve));
 
   assert.equal(page.closed, false);
   initialSearch.resolve([{ id: 114379, title: 'Joker (2019)', url: jokerUrl }]);
   const results = await search;
   assert.equal(results[0].post_id, 114379);
+  assert.equal(page.navigations[0], 'https://web6.topcinema.fan/wp-json/');
   assert.equal(page.closed, true);
 });

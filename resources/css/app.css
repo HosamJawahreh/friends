@@ -643,6 +643,9 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .source-results-error strong { color: #ffd2ca; font-size: 12px; }
 .source-results-error p { margin: 5px 0; overflow-wrap: anywhere; }
 .source-results-error small { color: #b28a83; font-size: 9px; }
+.source-results-error-details { margin-top: 8px; color: #d6aaa2; font-size: 10px; }
+.source-results-error-details summary { cursor: pointer; color: #f0b4aa; }
+.source-results-error-details code { display: block; margin-top: 5px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .source-provider-panel { margin-bottom: 27px; padding: clamp(17px, 2.4vw, 23px); border-color: rgba(247,201,72,.17); background: radial-gradient(ellipse at 98% 0, rgba(247,201,72,.055), transparent 38%), linear-gradient(145deg, #1d1b18, #171615 72%); }
 .source-provider-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 14px; }
 .source-provider-heading h2 { margin: 6px 0 0; font-family: Georgia, serif; font-size: 21px; font-weight: 400; }

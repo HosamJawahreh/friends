@@ -2,17 +2,20 @@ import { chromium } from 'playwright-core';
 import { connectOverCdpWithRetry, withDefaultContext, withIsolatedContext } from './movie-source-browser-session.mjs';
 import { searchProvider } from './movie-source-provider.mjs';
 import { resolveTopCinemaDownloads } from './topcinema-downloads.mjs';
+import { resolveMyCimaDownloads } from './mycima-downloads.mjs';
 import { sites } from './movie-source-sites.mjs';
 
 const action = process.argv[2];
 const query = (process.argv[3] || '').trim();
-const requested = new Set((process.argv[4] || 'TopCinema').split(',').map(value => value.trim()));
+const requested = new Set((process.argv[4] || 'MyCima,TopCinema').split(',').map(value => value.trim()));
 const cdp = process.env.MOVIE_SOURCE_CDP_URL;
 let browser;
 
 async function run() {
   if (action === 'resolve') {
-    if (!cdp) throw new Error('The Oracle Chromium CDP tunnel is required for TopCinema downloads.');
+    const provider = process.argv[4] || 'MyCima';
+    if (!sites.some(site => site.name === provider)) throw new Error('Movie provider is not configured.');
+    if (!cdp) throw new Error('The Oracle Chromium CDP tunnel is required for movie downloads.');
     browser = await connectOverCdpWithRetry(
       (endpoint, options) => chromium.connectOverCDP(endpoint, options),
       cdp, Number(process.env.MOVIE_SOURCE_CDP_CONNECT_TIMEOUT_MS || 10000),
@@ -22,8 +25,10 @@ async function run() {
       const downloads = await inContext(browser,
         Number(process.env.MOVIE_SOURCE_CONTEXT_TIMEOUT_MS || 10000),
         Number(process.env.MOVIE_SOURCE_RESOLVE_TIMEOUT_MS || 120000),
-        context => resolveTopCinemaDownloads(context, process.argv[3] || ''), new Set(), 'TopCinema download lookup');
-      console.log(JSON.stringify({ site: 'TopCinema', variants: downloads }));
+        context => provider === 'MyCima'
+          ? resolveMyCimaDownloads(context, process.argv[3] || '')
+          : resolveTopCinemaDownloads(context, process.argv[3] || ''), new Set(), `${provider} download lookup`);
+      console.log(JSON.stringify({ site: provider, status: downloads.length ? 'SUCCESS' : 'NO_VALID_DOWNLOAD', variants: downloads }));
     } finally {
       await browser?.close().catch(() => {});
     }
@@ -46,7 +51,7 @@ async function run() {
       async context => {
         const outcomes = await Promise.all(selected.map(async site => {
           try {
-            const matches = await searchProvider(context, site);
+            const matches = await searchProvider(context, site, query);
             return {
               results: matches,
               provider: { name: site.name, status: matches.length ? 'SUCCESS' : 'NO_RESULTS', count: matches.length },

@@ -27,7 +27,8 @@
                         <h2>Find movie details</h2>
                     </div>
                     <ul class="movie-source-badges" aria-label="Available movie sources">
-                        <li>TopCinema</li>
+                        <li>MyCima (primary)</li>
+                        <li>TopCinema (fallback)</li>
                     </ul>
                 </div>
                 <p class="movie-source-description">Search TopCinema, select a movie, then review its details and download availability. A movie becomes playable only after its video is verified.</p>

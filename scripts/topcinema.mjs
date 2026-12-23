@@ -1,7 +1,7 @@
 import { allowedMovieUrl, sites } from './movie-source-sites.mjs';
 import { cleanTitle, isMatchingMovieTitle, movieListingQuery } from './movie-source-metadata.mjs';
 
-const defaultOrigin = sites[0].origin;
+const defaultOrigin = sites.find(site => site.name === 'TopCinema').origin;
 const text = value => String(value ?? '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
 const yearFrom = value => String(value ?? '').match(/\b((?:19|20)\d{2})\b/)?.[1] || '';
 const names = value => (Array.isArray(value) ? value : value ? [value] : [])

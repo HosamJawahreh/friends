@@ -88,6 +88,23 @@ class MovieSourceBrowserTest extends TestCase
         ] && ($process->environment['MOVIE_SOURCE_CDP_URL'] ?? null) === 'http://127.0.0.1:9222');
     }
 
+    public function test_mycima_download_resolution_uses_the_oracle_cdp_route(): void
+    {
+        config([
+            'movie_imports.node' => '/opt/alt/alt-nodejs22/root/usr/bin/node',
+            'movie_imports.cdp_url' => 'http://127.0.0.1:9222',
+        ]);
+        Process::preventStrayProcesses();
+        Process::fake(['*' => Process::result(output: '{"site":"MyCima","variants":[]}')]);
+
+        $result = app(MovieSourceBrowser::class)->run('resolve', 'https://mycima.fly/film/', 'MyCima');
+
+        $this->assertSame(['site' => 'MyCima', 'variants' => []], $result);
+        Process::assertRan(fn ($process): bool => in_array('https://mycima.fly/film/', $process->command, true)
+            && in_array('MyCima', $process->command, true)
+            && ($process->environment['MOVIE_SOURCE_CDP_URL'] ?? null) === 'http://127.0.0.1:9222');
+    }
+
     public function test_topcinema_download_resolution_rejects_foreign_hosts_before_starting_node(): void
     {
         Process::preventStrayProcesses();
@@ -118,6 +135,7 @@ class MovieSourceBrowserTest extends TestCase
 
         Process::assertRan(fn ($process): bool => ($process->environment['MOVIE_SOURCE_USE_DEFAULT_CONTEXT'] ?? null) === '1'
             && ($process->environment['MOVIE_SOURCE_CDP_URL'] ?? null) === 'http://127.0.0.1:9222'
+            && ($process->environment['MOVIE_SOURCE_CDP_CONNECT_TIMEOUT_MS'] ?? null) === '30000'
             && ($process->environment['MOVIE_SOURCE_CHALLENGE_WAIT_MS'] ?? null) === '20000');
     }
 

@@ -19,14 +19,14 @@ class MovieImportTest extends TestCase
 
     public function test_topcinema_is_the_only_registered_provider_for_search(): void
     {
-        $this->assertSame(['TopCinema'], config('movie_imports.providers'));
+        $this->assertSame(['MyCima', 'TopCinema'], config('movie_imports.providers'));
     }
 
     public function test_search_displays_metadata_without_an_import_action(): void
     {
         $admin = User::factory()->create(['is_admin' => true]);
         $browser = $this->mock(MovieSourceBrowser::class);
-        $browser->shouldReceive('run')->once()->with('search', 'Joker (2019)', 'TopCinema')->andReturn([
+        $browser->shouldReceive('run')->once()->with('search', 'Joker (2019)', 'MyCima,TopCinema')->andReturn([
             'results' => [[
                 'site' => 'TopCinema', 'post_id' => 114379, 'title' => 'Joker (2019)',
                 'url' => 'https://web6.topcinema.fan/joker-2019/',
@@ -78,6 +78,7 @@ class MovieImportTest extends TestCase
             'poster' => 'https://web6.topcinema.fan/joker.jpg',
             'year' => '2019', 'director' => ['Todd Phillips'],
             'sources' => [
+                'MyCima' => 'https://mycima.fly/joker/',
                 'TopCinema' => 'https://web6.topcinema.fan/joker/',
             ],
             'download_variants' => [[
@@ -86,19 +87,22 @@ class MovieImportTest extends TestCase
             ]],
         ], JSON_THROW_ON_ERROR));
         $browser = $this->mock(MovieSourceBrowser::class);
-        $browser->shouldReceive('run')->once()->with('resolve', 'https://web6.topcinema.fan/joker/')
+        $browser->shouldReceive('run')->once()->with('resolve', 'https://mycima.fly/joker/', 'MyCima')
+            ->andReturn(['variants' => []]);
+        $browser->shouldReceive('run')->once()->with('resolve', 'https://web6.topcinema.fan/joker/', 'TopCinema')
             ->andReturn(['variants' => [
                 ['quality' => '1080p', 'label' => '2.3 GB', 'url' => 'https://serv-stream.cdn-video.xyz/joker.mp4?token=short'],
             ]]);
 
-        $this->actingAs($admin)->post(route('admin.library.movies.source-select'), ['candidate' => $token])
+        $selected = $this->actingAs($admin)->post(route('admin.library.movies.source-select'), ['candidate' => $token])
             ->assertOk()->assertSee('Joker (2019)')->assertSee('Download and verify movie');
         $this->actingAs($admin)->post(route('admin.library.movies.import'), [
-            'candidate' => $token, 'variant' => 0,
+            'candidate' => $selected->viewData('token'), 'variant' => 0,
         ])->assertRedirect(route('admin.library.movies.create'));
 
         $this->assertDatabaseHas('movie_imports', ['title' => 'Joker (2019)', 'source' => 'TopCinema', 'status' => 'queued']);
         $this->assertSame(['Todd Phillips'], MovieImport::query()->firstOrFail()->source_metadata['director']);
+        $this->assertArrayNotHasKey('download_url', MovieImport::query()->firstOrFail()->source_metadata);
         Queue::assertPushed(ImportMovie::class, 1);
         $this->assertDatabaseCount('movies', 0);
     }
@@ -112,7 +116,7 @@ class MovieImportTest extends TestCase
             'is_available' => true,
         ]);
         $browser = $this->mock(MovieSourceBrowser::class);
-        $browser->shouldReceive('run')->once()->with('search', 'Joker', 'TopCinema')
+        $browser->shouldReceive('run')->once()->with('search', 'Joker', 'MyCima,TopCinema')
             ->andReturn(['results' => [], 'providers' => [
                 ['name' => 'TopCinema', 'status' => 'NO_RESULTS'],
             ]]);
@@ -126,7 +130,7 @@ class MovieImportTest extends TestCase
         $admin = User::factory()->create(['is_admin' => true]);
         Log::spy();
         $browser = $this->mock(MovieSourceBrowser::class);
-        $browser->shouldReceive('run')->once()->with('search', 'Joker 2019', 'TopCinema')->andReturn([
+        $browser->shouldReceive('run')->once()->with('search', 'Joker 2019', 'MyCima,TopCinema')->andReturn([
             'results' => [],
             'providers' => [
                 ['name' => 'TopCinema', 'status' => 'PROVIDER_ERROR', 'message' => 'Provider API returned HTTP 503.'],
@@ -136,6 +140,7 @@ class MovieImportTest extends TestCase
         $this->actingAs($admin)
             ->get(route('admin.library.movies.source-search', ['title' => 'Joker 2019']))
             ->assertOk()
+            ->assertSee('Provider error details')
             ->assertSee('TopCinema: Provider API returned HTTP 503.', false);
 
         Log::shouldHaveReceived('warning')->once()->withArgs(fn (string $message, array $context): bool => $message === 'Movie metadata providers were unavailable.'

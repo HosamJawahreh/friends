@@ -27,6 +27,12 @@
                     <strong>Search temporarily unavailable</strong>
                     <p>{{ $error }}</p>
                     <small>Diagnostic reference: {{ $diagnosticId }}</small>
+                    @if ($technicalError)
+                        <details class="source-results-error-details" open>
+                            <summary>Provider error details</summary>
+                            <code>{{ \Illuminate\Support\Str::limit(strip_tags($technicalError), 1000) }}</code>
+                        </details>
+                    @endif
                 </div>
             </div>
             <script>
