@@ -772,19 +772,19 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .movie-import-main { min-width: 0; }
 .movie-import-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .movie-import-title-group { display: grid; min-width: 0; gap: 4px; }
-.movie-import-title-group > strong { overflow: hidden; color: #f0e9df; font-size: 10px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
-.movie-import-title-group > small { color: #867e75; font-size: 8px; }
+.movie-import-title-group > strong { overflow: hidden; color: #f0e9df; font-size: 13px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.movie-import-title-group > small { color: #a49b90; font-size: 10px; }
 .movie-import-state { display: inline-flex; max-width: 45%; min-height: 24px; align-items: center; padding: 0 8px; border: 1px solid rgba(247,201,72,.18); border-radius: 999px; color: #d4bd78; font-size: 7px; font-weight: 650; letter-spacing: .04em; text-align: center; }
 .movie-import-row[data-import-status="running"] .movie-import-state, .movie-import-row[data-import-status="starting"] .movie-import-state, .movie-import-row[data-import-status="queued"] .movie-import-state { border-color: rgba(111,190,161,.2); color: #9acdb4; }
 .movie-import-row[data-import-status="complete"] .movie-import-state { border-color: rgba(111,190,161,.28); color: #a7d7bd; }
 .movie-import-row[data-import-status="failed"] .movie-import-state { border-color: rgba(226,111,99,.3); color: #e7aaa1; }
 .movie-import-progress { margin-top: 12px; }
-.movie-import-progress-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 7px; color: #9d958c; font-size: 8px; }
-.movie-import-progress-heading strong { flex: 0 0 auto; color: #d9c57f; font-size: 8px; font-weight: 650; }
-.movie-import-progress-track { height: 5px; background: rgba(255,255,255,.085); }
+.movie-import-progress-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 7px; color: #c1b8ad; font-size: 11px; }
+.movie-import-progress-heading strong { flex: 0 0 auto; color: #ffe071; font-size: 11px; font-weight: 700; }
+.movie-import-progress-track { height: 8px; background: rgba(255,255,255,.12); }
 .movie-import-progress-track > span { background: linear-gradient(90deg, #ba8428, #f8d45f); }
 .movie-import-progress-track.is-indeterminate > span { width: 34% !important; animation: movie-import-indeterminate 1.35s ease-in-out infinite; }
-.movie-import-progress-detail { display: block; margin-top: 6px; color: #817a73; font-size: 7px; line-height: 1.4; }
+.movie-import-progress-detail { display: block; margin-top: 7px; color: #aaa197; font-size: 9px; line-height: 1.45; }
 .movie-import-error { margin: 5px 0 0; color: #e7aaa1; font-size: 8px; line-height: 1.45; }
 .movie-import-error:empty { display: none; }
 .movie-import-actions { min-width: 105px; }

@@ -2560,20 +2560,32 @@ if (sourceImports) {
                 const totalBytes = Math.max(0, Number(item.total_bytes) || 0);
                 const progress = Math.min(100, Math.max(0, Number(item.progress_percent) || 0));
                 const isActive = ['queued', 'starting', 'running', 'publishing'].includes(item.status);
-                const isDeterminate = totalBytes > 0 && (downloadedBytes > 0 || progress > 0 || item.status === 'complete');
+                const isDeterminate = item.status === 'publishing'
+                    || totalBytes > 0 && (downloadedBytes > 0 || progress > 0 || item.status === 'complete');
+                const isIndeterminate = ['starting', 'running'].includes(item.status) && !isDeterminate;
                 const state = row.querySelector('[data-import-state]');
                 const bytes = row.querySelector('[data-import-bytes]');
                 const percent = row.querySelector('[data-import-percent]');
                 const detail = row.querySelector('[data-import-progress-detail]');
                 const track = row.querySelector('[data-import-track]');
-                const formatMegabytes = (value) => `${(value / 1048576).toFixed(1)} MB`;
+                const formatTransferSize = (value) => {
+                    const megabytes = value / 1048576;
+
+                    return megabytes >= 1024 ? `${(megabytes / 1024).toFixed(2)} GB` : `${megabytes.toFixed(1)} MB`;
+                };
 
                 state.textContent = phase;
                 percent.textContent = item.status === 'complete'
                     ? '100%'
-                    : isDeterminate ? `${progress}%` : downloadedBytes > 0 ? 'Transferring' : isActive ? 'Working' : `${progress}%`;
+                    : isDeterminate ? `${progress}%`
+                        : item.status === 'queued' ? 'Queued'
+                            : item.status === 'starting' ? 'Starting'
+                                : item.status === 'publishing' ? 'Verifying'
+                                    : item.status === 'failed' ? 'Failed'
+                                        : item.status === 'cancelled' ? 'Canceled'
+                                            : downloadedBytes > 0 ? 'Transfer in progress' : isActive ? 'Preparing' : `${progress}%`;
                 bytes.textContent = downloadedBytes > 0
-                    ? totalBytes > 0 ? `${formatMegabytes(downloadedBytes)} / ${formatMegabytes(totalBytes)}` : `${formatMegabytes(downloadedBytes)} downloaded`
+                    ? totalBytes > 0 ? `${formatTransferSize(downloadedBytes)} of ${formatTransferSize(totalBytes)} transferred` : `${formatTransferSize(downloadedBytes)} transferred · total size unknown`
                     : item.status === 'queued' ? 'Waiting for a download slot'
                         : item.status === 'starting' ? 'Starting secure download…'
                             : item.status === 'complete' ? 'Download verified and saved'
@@ -2581,8 +2593,8 @@ if (sourceImports) {
                                     : item.status === 'cancelled' ? 'Download canceled'
                                         : phase;
                 detail.textContent = totalBytes > 0 && downloadedBytes > 0
-                    ? `${formatMegabytes(Math.max(0, totalBytes - downloadedBytes))} remaining`
-                    : downloadedBytes > 0 ? 'The transfer is active; total size is not confirmed yet.'
+                    ? `${formatTransferSize(Math.max(0, totalBytes - downloadedBytes))} remaining`
+                    : downloadedBytes > 0 ? 'Transfer is active. Percentage appears when the source confirms the full file size.'
                         : item.status === 'queued' ? 'The download will start as soon as a process slot is free.'
                             : item.status === 'starting' ? 'Preparing the import process and checking the media source.'
                                 : item.status === 'publishing' ? 'Verifying the file and saving it to your library.'
@@ -2592,9 +2604,11 @@ if (sourceImports) {
                                                 : phase;
                 const bar = row.querySelector('[data-import-bar]');
                 bar.style.width = `${isDeterminate ? progress : 0}%`;
-                track.classList.toggle('is-indeterminate', isActive && !isDeterminate);
+                track.classList.toggle('is-indeterminate', isIndeterminate);
                 track.setAttribute('aria-valuenow', String(isDeterminate ? progress : 0));
-                track.setAttribute('aria-valuetext', isDeterminate ? `${phase}, ${progress} percent` : phase);
+                track.setAttribute('aria-valuetext', isDeterminate
+                    ? `${phase}, ${progress} percent, ${formatTransferSize(downloadedBytes)} of ${formatTransferSize(totalBytes)} transferred`
+                    : downloadedBytes > 0 ? `${phase}, ${formatTransferSize(downloadedBytes)} transferred, total size unknown` : phase);
                 row.querySelector('[data-import-error]').textContent = item.error || '';
                 const cancelForm = row.querySelector('[data-import-cancel-form]');
                 if (cancelForm) cancelForm.hidden = !['queued', 'starting', 'running', 'failed'].includes(item.status);

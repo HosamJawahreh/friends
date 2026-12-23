@@ -70,11 +70,44 @@ class QFilmImportWorkflowTest extends TestCase
             'source_metadata' => ['selected_quality' => '720p'],
             'idempotency_key' => 'qfilm-shawshank-progress-test',
         ]);
+        MovieImport::query()->create([
+            'user_id' => $admin->id,
+            'title' => 'Completed film (1994)',
+            'description' => 'A completed import.',
+            'source' => 'QFilm',
+            'source_url' => 'https://qfilm.tv/movie/completed',
+            'status' => 'complete',
+            'phase' => 'Complete',
+            'progress_percent' => 100,
+            'downloaded_bytes' => 1_000_000_000,
+            'total_bytes' => 1_000_000_000,
+            'source_metadata' => ['selected_quality' => '720p'],
+            'idempotency_key' => 'qfilm-completed-progress-hidden-test',
+        ]);
+        MovieImport::query()->create([
+            'user_id' => $admin->id,
+            'title' => 'Ride Along (2014)',
+            'description' => 'A measured transfer.',
+            'source' => 'QFilm',
+            'source_url' => 'https://qfilm.tv/movie/ride-along',
+            'status' => 'running',
+            'phase' => 'Downloading',
+            'progress_percent' => 50,
+            'downloaded_bytes' => 524_288_000,
+            'total_bytes' => 1_048_576_000,
+            'source_metadata' => ['selected_quality' => '720p'],
+            'idempotency_key' => 'qfilm-known-size-progress-test',
+        ]);
 
         $this->actingAs($admin)->get(route('admin.library.movies.source-search', ['title' => 'The Equalizer']))
             ->assertOk()
             ->assertSee('Recent downloads')
-            ->assertSee('24.5 MB downloaded')
+            ->assertSee('24.5 MB transferred · total size unknown')
+            ->assertSee('Transfer is active. The source has not confirmed the full file size yet.')
+            ->assertSee('500.0 MB transferred / 1,000.0 MB total')
+            ->assertSee('500.0 MB remaining')
+            ->assertSee('50%')
+            ->assertDontSee('Completed film (1994)')
             ->assertSee('Downloading')
             ->assertSee('data-import-track', false)
             ->assertSee('data-import-refresh', false);

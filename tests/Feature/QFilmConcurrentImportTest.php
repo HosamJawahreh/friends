@@ -115,8 +115,7 @@ class QFilmConcurrentImportTest extends TestCase
         $this->assertSame('720p', $imports[$first->id]['quality']);
         $this->assertSame(0, $imports[$second->id]['progress_percent']);
         $this->assertSame('480p', $imports[$second->id]['quality']);
-        $this->assertSame('complete', $imports[$complete->id]['status']);
-        $this->assertSame(100, $imports[$complete->id]['progress_percent']);
+        $this->assertArrayNotHasKey($complete->id, $imports->all());
     }
 
     public function test_cancelling_one_import_does_not_change_another_import(): void
