@@ -10,6 +10,7 @@ use App\Support\MovieImportProcessLauncher;
 use App\Support\QFilmProvider;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -19,14 +20,40 @@ use Throwable;
 
 class MovieImportController extends Controller
 {
+    private const SEARCH_SNAPSHOT_MINUTES = 10;
+
     public function search(Request $request, MovieImportIdentity $identity, QFilmProvider $qfilm): View|RedirectResponse|Response
     {
         $data = $request->validate([
             'title' => ['required', 'string', 'min:3', 'max:100'],
         ]);
         $query = trim($data['title']);
+
+        $snapshotId = $request->session()->pull('qfilm_search_snapshot_id');
+        if (is_string($snapshotId) && preg_match('/^[0-9a-f-]{36}$/i', $snapshotId) === 1) {
+            try {
+                $snapshot = Cache::get($this->searchSnapshotCacheKey((int) $request->user()->getKey(), $snapshotId));
+            } catch (Throwable) {
+                $snapshot = null;
+            }
+            if (is_array($snapshot) && ($snapshot['query'] ?? null) === $query && is_array($snapshot['matches'] ?? null)) {
+                return $this->qfilmSearchResults($query, $snapshot['matches'], null, $identity, $snapshotId);
+            }
+        }
+
         try {
-            return $this->qfilmSearchResults($query, $qfilm->search($query), null, $identity);
+            $matches = $qfilm->search($query);
+            $snapshotId = (string) Str::uuid();
+            try {
+                Cache::put($this->searchSnapshotCacheKey((int) $request->user()->getKey(), $snapshotId), [
+                    'query' => $query,
+                    'matches' => $matches,
+                ], now()->addMinutes(self::SEARCH_SNAPSHOT_MINUTES));
+            } catch (Throwable) {
+                $snapshotId = null;
+            }
+
+            return $this->qfilmSearchResults($query, $matches, null, $identity, $snapshotId);
         } catch (Throwable) {
             return $this->qfilmSearchResults($query, [], 'QFilm search could not be completed. Try again later.', $identity);
         }
@@ -141,7 +168,7 @@ class MovieImportController extends Controller
     }
 
     /** @param list<array<string, mixed>> $matches */
-    private function qfilmSearchResults(string $query, array $matches, ?string $error, MovieImportIdentity $identity): View
+    private function qfilmSearchResults(string $query, array $matches, ?string $error, MovieImportIdentity $identity, ?string $snapshotId = null): View
     {
         $localMovies = Movie::query()->where('is_available', true)->get()
             ->filter(fn (Movie $movie): bool => $identity->matchesSearch($movie->title, $query))
@@ -161,6 +188,7 @@ class MovieImportController extends Controller
             $result['quality_options'] = is_array($result['quality_options'] ?? null) ? $result['quality_options'] : [];
             $result['description'] = Str::limit(trim(strip_tags((string) ($result['description'] ?? ''))), 220);
             $result['search_query'] = $query;
+            $result['search_snapshot_id'] = $snapshotId;
             $result['idempotency_key'] = (string) Str::uuid();
             $result['token'] = Crypt::encryptString(json_encode($result, JSON_THROW_ON_ERROR));
             $results[] = $result;
@@ -200,9 +228,19 @@ class MovieImportController extends Controller
     {
         $query = trim((string) ($movie['search_query'] ?? ''));
         if ($query !== '' && mb_strlen($query) <= 100) {
+            $snapshotId = $movie['search_snapshot_id'] ?? null;
+            if (is_string($snapshotId) && preg_match('/^[0-9a-f-]{36}$/i', $snapshotId) === 1) {
+                session()->flash('qfilm_search_snapshot_id', $snapshotId);
+            }
+
             return redirect()->route('admin.library.movies.source-search', ['title' => $query]);
         }
 
         return redirect()->route('admin.library.movies.create');
+    }
+
+    private function searchSnapshotCacheKey(int $userId, string $snapshotId): string
+    {
+        return 'qfilm:search-snapshot:'.$userId.':'.$snapshotId;
     }
 }

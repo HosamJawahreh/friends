@@ -76,6 +76,32 @@ class QFilmImportWorkflowTest extends TestCase
             ->assertSee('data-import-refresh', false);
     }
 
+    public function test_queued_download_returns_to_cached_search_results_without_an_extra_qfilm_search(): void
+    {
+        Http::fake([
+            'qfilm.tv/browse.php*' => Http::response('<a class="title-card" href="/movie/2e4b1526d">The Equalizer</a>', 200),
+            'qfilm.tv/movie/2e4b1526d' => Http::response($this->movieHtml(), 200),
+            'qfilm.tv/download/movie/2e4b1526d' => Http::response('<a href="https://liiivideo.com/dl/real720_h">720p 1.2 GB direct</a>', 200),
+        ]);
+        $launcher = \Mockery::mock(MovieImportProcessLauncher::class);
+        $launcher->shouldReceive('launch')->once()->andReturn(8172);
+        $this->app->instance(MovieImportProcessLauncher::class, $launcher);
+        $admin = User::factory()->create(['is_admin' => true]);
+        $searchResponse = $this->actingAs($admin)->get(route('admin.library.movies.source-search', ['title' => 'The Equalizer']))
+            ->assertOk();
+
+        $this->assertSame(1, preg_match('/name="candidate"\s+value="([^"]+)"/', $searchResponse->getContent(), $matches));
+        $candidate = html_entity_decode($matches[1], ENT_QUOTES | ENT_HTML5);
+
+        $this->followingRedirects()->post(route('admin.library.movies.import'), [
+            'candidate' => $candidate,
+            'variant' => 0,
+        ])->assertOk()->assertSee('Download queued')->assertSee('Recent downloads');
+
+        Http::assertSentCount(3);
+        $this->assertSame(1, MovieImport::query()->count());
+    }
+
     public function test_qfilm_import_route_allows_normal_retries_without_the_old_ten_per_minute_limit(): void
     {
         $route = Route::getRoutes()->getByName('admin.library.movies.import');
