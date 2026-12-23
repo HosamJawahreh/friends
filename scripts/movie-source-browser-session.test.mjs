@@ -97,6 +97,20 @@ test('worker shutdown closes active contexts and closes a context created after 
   assert.equal(activeContexts.size, 0);
 });
 
+test('a stalled context close is shared and bounded so worker shutdown can disconnect from CDP', async () => {
+  let closeCalls = 0;
+  const activeContexts = new Set();
+  const result = await withIsolatedContext({
+    async newContext() {
+      return { close() { closeCalls++; return new Promise(() => {}); } };
+    },
+  }, 100, 100, async () => 'result', activeContexts);
+
+  assert.equal(result, 'result');
+  assert.equal(closeCalls, 1);
+  assert.equal(activeContexts.size, 0);
+});
+
 test('a provider timeout closes its context and remains distinct from infrastructure errors', async () => {
   let contextClosed = false;
   const browser = {

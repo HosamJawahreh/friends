@@ -12,6 +12,27 @@ export class ProviderTimeoutError extends Error {
   }
 }
 
+const contextClosePromises = new WeakMap();
+
+function closeContext(context) {
+  let closePromise = contextClosePromises.get(context);
+  if (!closePromise) {
+    closePromise = Promise.resolve().then(() => context.close());
+    closePromise.catch(() => {});
+    contextClosePromises.set(context, closePromise);
+  }
+
+  return closePromise;
+}
+
+async function closeContextWithin(context, timeoutMs) {
+  await withTimeout(
+    () => closeContext(context),
+    timeoutMs,
+    () => new BrowserInfrastructureError('Browser context cleanup timed out.'),
+  );
+}
+
 export function disconnectFromCdp(browser) {
   const connection = browser?._connection;
   if (typeof connection?.close !== 'function') {
@@ -35,19 +56,15 @@ export async function closeActiveContexts(activeContexts, timeoutMs = 5000) {
           timeoutMs,
           () => new BrowserInfrastructureError('Pending browser context cleanup timed out.'),
         );
-        await createdContext.close().catch(() => {});
+        await closeContextWithin(createdContext, timeoutMs).catch(() => {});
       } catch {
-        contextOrCreation.then(createdContext => createdContext.close().catch(() => {}), () => {});
+        contextOrCreation.then(createdContext => closeContextWithin(createdContext, timeoutMs).catch(() => {}), () => {});
       }
 
       return;
     }
 
-    await withTimeout(
-      () => contextOrCreation.close(),
-      timeoutMs,
-      () => new BrowserInfrastructureError('Browser context cleanup timed out.'),
-    );
+    await closeContextWithin(contextOrCreation, timeoutMs);
   }));
 }
 
@@ -112,6 +129,7 @@ export async function withIsolatedContext(
   operationName = 'Provider search',
 ) {
   const contextCreation = browser.newContext();
+  const cleanupTimeoutMs = Math.min(5000, Math.max(100, contextTimeoutMs));
   let context;
   activeContexts?.add(contextCreation);
 
@@ -124,7 +142,7 @@ export async function withIsolatedContext(
   } catch (error) {
     contextCreation.then(createdContext => {
       activeContexts?.delete(contextCreation);
-      return createdContext.close().catch(() => {});
+      return closeContextWithin(createdContext, cleanupTimeoutMs).catch(() => {});
     }, () => {
       activeContexts?.delete(contextCreation);
     });
@@ -137,7 +155,7 @@ export async function withIsolatedContext(
 
   activeContexts?.delete(contextCreation);
   if (activeContexts?.closing) {
-    await context.close().catch(() => {});
+    await closeContextWithin(context, cleanupTimeoutMs).catch(() => {});
     throw new BrowserInfrastructureError('Browser context creation completed during worker shutdown.');
   }
   activeContexts?.add(context);
@@ -148,7 +166,7 @@ export async function withIsolatedContext(
       () => new ProviderTimeoutError(`${operationName} timed out.`),
     );
   } finally {
-    await context.close().catch(() => {});
+    await closeContextWithin(context, cleanupTimeoutMs).catch(() => {});
     activeContexts?.delete(context);
   }
 }
