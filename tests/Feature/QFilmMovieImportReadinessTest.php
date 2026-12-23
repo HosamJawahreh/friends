@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Support\MovieImportReadiness;
+use Illuminate\Support\Facades\Process;
 use Tests\TestCase;
 
 class QFilmMovieImportReadinessTest extends TestCase
@@ -26,7 +27,7 @@ class QFilmMovieImportReadinessTest extends TestCase
     public function test_unusable_php_cli_is_reported_before_a_movie_import_is_started(): void
     {
         config([
-            'movie_imports.php_binary' => '/missing/php-cli',
+            'movie_imports.php_binary' => '/usr/local/php83/bin/php',
             'movie_imports.setsid_binary' => '/usr/bin/setsid',
             'services.ffmpeg_binary' => '/usr/bin/true',
             'services.ffprobe_binary' => '/usr/bin/true',
@@ -39,6 +40,24 @@ class QFilmMovieImportReadinessTest extends TestCase
             'A working PHP CLI is unavailable to the web process. Set MOVIE_IMPORT_PHP_BINARY to its full server path.',
             $readiness['missing'],
         );
+    }
+
+    public function test_cli_path_outside_open_basedir_is_checked_by_execution_not_filesystem_probe(): void
+    {
+        config([
+            'movie_imports.php_binary' => '/usr/local/php83/bin/php',
+            'movie_imports.setsid_binary' => '/usr/bin/setsid',
+            'services.ffmpeg_binary' => '/usr/bin/true',
+            'services.ffprobe_binary' => '/usr/bin/true',
+            'services.ffmpeg_ca_file' => null,
+        ]);
+        Process::fake(fn ($process) => Process::result(
+            output: ($process->command[1] ?? null) === '-r' ? 'cli' : '',
+        ));
+
+        $readiness = app(MovieImportReadiness::class)->check();
+
+        $this->assertSame([], $readiness['missing']);
     }
 
     public function test_process_proof_command_reports_both_lifecycle_markers(): void

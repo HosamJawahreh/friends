@@ -23,12 +23,12 @@ class MovieImportReadiness
         }
 
         $phpBinary = config('movie_imports.php_binary', PHP_BINARY);
-        if (! is_string($phpBinary) || ! is_file($phpBinary) || ! is_executable($phpBinary) || ! $this->isCliPhp($phpBinary)) {
+        if (! is_string($phpBinary) || $phpBinary === '' || ! $this->isCliPhp($phpBinary)) {
             $missing[] = 'A working PHP CLI is unavailable to the web process. Set MOVIE_IMPORT_PHP_BINARY to its full server path.';
         }
 
         $setsidBinary = config('movie_imports.setsid_binary', '/usr/bin/setsid');
-        if (! is_string($setsidBinary) || ! is_file($setsidBinary) || ! is_executable($setsidBinary)) {
+        if (! is_string($setsidBinary) || $setsidBinary === '' || ! $this->runs($setsidBinary, '--version')) {
             $missing[] = 'The setsid executable is unavailable to the web process. Set MOVIE_IMPORT_SETSID_BINARY to its full server path.';
         }
 
@@ -49,10 +49,10 @@ class MovieImportReadiness
         return ['missing' => $missing, 'browser_mode' => 'QFilm direct HTTP'];
     }
 
-    private function runs(string $path): bool
+    private function runs(string $path, string $argument = '-version'): bool
     {
         try {
-            return Process::timeout(5)->run([$path, '-version'])->successful();
+            return Process::timeout(5)->run([$path, $argument])->successful();
         } catch (Throwable) {
             return false;
         }

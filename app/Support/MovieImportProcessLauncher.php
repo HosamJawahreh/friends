@@ -21,8 +21,8 @@ class MovieImportProcessLauncher
 
         $log = $logDirectory.'/import-'.$import->getKey().'.log';
         $setsid = trim((string) config('movie_imports.setsid_binary', '/usr/bin/setsid'));
-        if (! is_executable($php) || ! is_file($artisan) || ! is_executable($setsid)) {
-            throw new RuntimeException('The PHP CLI, Artisan entry point, or setsid executable is unavailable.');
+        if ($php === '' || $setsid === '' || ! is_file($artisan) || ! is_executable($artisan)) {
+            throw new RuntimeException('The PHP CLI path, Artisan entry point, or setsid path is unavailable.');
         }
         if (! function_exists('exec')) {
             throw new RuntimeException('PHP exec is unavailable to the web process.');
