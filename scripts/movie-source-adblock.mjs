@@ -25,10 +25,24 @@ export function isMoviePageAdRequest(requestUrl) {
   }
 }
 
-export async function installMoviePageAdBlocking(page) {
+export async function installMoviePageAdBlocking(page, allowedNavigationHosts = null) {
   await page.route('**/*', route => {
-    if (isMoviePageAdRequest(route.request().url())) {
+    const request = route.request();
+    if (isMoviePageAdRequest(request.url())) {
       return route.abort('blockedbyclient');
+    }
+
+    if (allowedNavigationHosts && request.isNavigationRequest() && request.frame() === page.mainFrame()) {
+      try {
+        const url = new URL(request.url());
+        const allowed = url.protocol === 'https:' && allowedNavigationHosts.some(host =>
+          url.hostname === host || url.hostname.endsWith(`.${host}`));
+        if (!allowed) {
+          return route.abort('blockedbyclient');
+        }
+      } catch {
+        return route.abort('blockedbyclient');
+      }
     }
 
     return route.continue();

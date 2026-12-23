@@ -95,6 +95,7 @@ class ImportMovie implements ShouldQueue
         }
         $import->source_metadata = array_merge($import->source_metadata ?? [], [
             'selected_quality' => $downloadVariant['quality'] ?? '',
+            'selected_server' => $downloadVariant['server'] ?? '',
         ]);
         $import->save();
         $directory = 'movies/.imports/'.$import->getKey();

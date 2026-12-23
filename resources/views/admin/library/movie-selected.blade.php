@@ -34,7 +34,7 @@
                     <label for="movie-download-variant">Download server and actual quality</label>
                     <select id="movie-download-variant" name="variant" required>
                         @foreach ($movie['download_variants'] as $index => $variant)
-                            <option value="{{ $index }}">{{ $variant['quality'] }} · {{ $variant['label'] }}</option>
+                            <option value="{{ $index }}">{{ $variant['quality'] }} · {{ $variant['server'] ?? 'download server' }} · {{ $variant['label'] }}</option>
                         @endforeach
                     </select>
                     @if ($errors->any())<p role="alert">{{ $errors->first() }}</p>@endif

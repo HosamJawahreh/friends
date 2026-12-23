@@ -108,8 +108,8 @@ class MovieImportController extends Controller
                 },
                 'message' => match ($status) {
                     'SUCCESS', 'MATCH_FOUND' => 'Matching movie details were found. Video availability is unverified.',
-                    'NO_RESULTS', 'NO_RESULTS_RETURNED' => 'MyCima returned no movie result cards for this search.',
-                    'NO_MATCH' => 'MyCima returned movie cards, but none matched the requested title and release year.',
+                    'NO_RESULTS', 'NO_RESULTS_RETURNED' => (string) ($provider['name'] ?? 'Movie source').' returned no movie result cards for this search.',
+                    'NO_MATCH' => (string) ($provider['name'] ?? 'Movie source').' returned movie cards, but none matched the requested title and release year.',
                     default => 'Movie details could not be checked. You can retry now.',
                 },
             ];
@@ -170,6 +170,7 @@ class MovieImportController extends Controller
                 'selected_provider' => $movie['selected_provider'] ?? array_key_first($movie['sources']),
                 'selected_source_url' => $movie['selected_source_url'] ?? $movie['sources'][$movie['selected_provider'] ?? array_key_first($movie['sources'])] ?? '',
                 'selected_quality' => $variant['quality'] ?? '',
+                'selected_server' => $variant['server'] ?? '',
             ],
             'status' => 'queued',
         ]);
@@ -219,9 +220,20 @@ class MovieImportController extends Controller
                     $movie['selected_source_url'] = $sourceUrl;
                     $movie['download_variants'] = $variants;
                     $movie['resolution_errors'] = $resolutionErrors;
+                    Log::info('Movie provider returned a validated media response.', [
+                        'provider' => $provider,
+                        'status' => 'VALID_DOWNLOAD_FOUND',
+                        'quality' => $variants[0]['quality'] ?? 'Quality not stated',
+                        'server' => $variants[0]['server'] ?? 'Unknown server',
+                    ]);
                     break;
                 }
                 $resolutionErrors[] = $provider;
+                Log::notice('Movie provider did not resolve a valid media response.', [
+                    'provider' => $provider,
+                    'status' => 'RESOLUTION_FAILED',
+                    'failure_reason' => 'The provider returned no validated media response.',
+                ]);
             }
             $movie['resolution_errors'] = $resolutionErrors;
         } catch (Throwable $exception) {

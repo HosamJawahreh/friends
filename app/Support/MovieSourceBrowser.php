@@ -531,6 +531,7 @@ JS;
             'MOVIE_SOURCE_METADATA_TIMEOUT_MS' => (string) config('movie_imports.timeouts.metadata_ms', 15000),
             'MOVIE_SOURCE_OVERALL_SEARCH_TIMEOUT_MS' => (string) (config('movie_imports.timeouts.overall_search_seconds', 150) * 1000),
             'MOVIE_SOURCE_RESOLVE_TIMEOUT_MS' => (string) (config('movie_imports.timeouts.resolve_seconds', 120) * 1000),
+            'MOVIE_AUTHORIZED_MEDIA_HOSTS' => implode(',', config('movie_imports.authorized_media_hosts', [])),
         ];
 
         if ($configuredLibraryPath !== '') {

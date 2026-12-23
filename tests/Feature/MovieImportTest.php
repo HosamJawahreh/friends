@@ -86,6 +86,7 @@ class MovieImportTest extends TestCase
             ],
             'download_variants' => [[
                 'quality' => '1080p', 'label' => '2.3 GB',
+                'server' => 'down.vidtube.one',
                 'url' => 'https://serv-stream.cdn-video.xyz/joker.mp4?token=short',
             ]],
         ], JSON_THROW_ON_ERROR));
@@ -94,7 +95,7 @@ class MovieImportTest extends TestCase
             ->andThrow(new \RuntimeException('MyCima download host timed out.'));
         $browser->shouldReceive('run')->once()->with('resolve', 'https://web6.topcinema.fan/joker/', 'TopCinema')
             ->andReturn(['variants' => [
-                ['quality' => '1080p', 'label' => '2.3 GB', 'url' => 'https://serv-stream.cdn-video.xyz/joker.mp4?token=short'],
+                ['quality' => '1080p', 'label' => '2.3 GB', 'server' => 'down.vidtube.one', 'url' => 'https://serv-stream.cdn-video.xyz/joker.mp4?token=short'],
             ]]);
 
         $selected = $this->actingAs($admin)->post(route('admin.library.movies.source-select'), ['candidate' => $token])
@@ -106,6 +107,8 @@ class MovieImportTest extends TestCase
 
         $this->assertDatabaseHas('movie_imports', ['title' => 'Joker (2019)', 'source' => 'TopCinema', 'status' => 'queued']);
         $this->assertSame(['Todd Phillips'], MovieImport::query()->firstOrFail()->source_metadata['director']);
+        $this->assertSame('1080p', MovieImport::query()->firstOrFail()->source_metadata['selected_quality']);
+        $this->assertSame('down.vidtube.one', MovieImport::query()->firstOrFail()->source_metadata['selected_server']);
         $this->assertArrayNotHasKey('download_url', MovieImport::query()->firstOrFail()->source_metadata);
         Queue::assertPushed(ImportMovie::class, 1);
         $this->assertDatabaseCount('movies', 0);
@@ -150,6 +153,25 @@ class MovieImportTest extends TestCase
         Log::shouldHaveReceived('warning')->once()->withArgs(fn (string $message, array $context): bool => $message === 'Movie metadata providers were unavailable.'
                 && count($context['provider_errors'] ?? []) === 1
                 && is_string($context['diagnostic_id'] ?? null));
+    }
+
+    public function test_no_result_diagnostic_names_the_provider_that_returned_no_cards(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        $browser = $this->mock(MovieSourceBrowser::class);
+        $browser->shouldReceive('run')->once()->with('search', 'Ride Along', 'MyCima,TopCinema')->andReturn([
+            'results' => [],
+            'providers' => [
+                ['name' => 'MyCima', 'status' => 'NO_RESULTS_RETURNED'],
+                ['name' => 'TopCinema', 'status' => 'NO_RESULTS'],
+            ],
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.library.movies.source-search', ['title' => 'Ride Along']))
+            ->assertOk()
+            ->assertSee('MyCima returned no movie result cards for this search.')
+            ->assertSee('TopCinema returned no movie result cards for this search.');
     }
 
     public function test_search_explains_when_the_required_oracle_tunnel_is_missing(): void

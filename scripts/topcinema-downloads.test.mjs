@@ -1,68 +1,169 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { resolveTopCinemaDownloads } from './topcinema-downloads.mjs';
+import { extractTopCinemaServerOptions, resolveTopCinemaDownloads } from './topcinema-downloads.mjs';
 
-function createPage({ finalUrl, statusOk = true, downloadHref = '/download/', anchors = [] }) {
+const htmlResponse = url => ({
+  url: () => url,
+  status: () => 200,
+  ok: () => true,
+  headers: async () => ({ 'content-type': 'text/html; charset=utf-8', 'content-length': '8400' }),
+});
+
+const videoResponse = url => ({
+  url: () => url,
+  status: () => 200,
+  ok: () => true,
+  headers: async () => ({
+    'content-type': 'video/mp4',
+    'content-length': '620144320',
+    'content-disposition': 'attachment; filename="joker.mp4"',
+    'accept-ranges': 'bytes',
+  }),
+});
+
+function createPage({ url, links = [], isUpDown = false, videoUrl = 'https://stream.cdn-video.xyz/movie.mp4' }) {
+  const listeners = new Map();
+  const frame = {};
+
   return {
-    finalUrl,
+    currentUrl: url,
     closed: false,
-    async goto() {
-      return { ok: () => statusOk };
+    async route() {},
+    mainFrame: () => frame,
+    on(event, callback) {
+      const callbacks = listeners.get(event) || [];
+      callbacks.push(callback);
+      listeners.set(event, callbacks);
+    },
+    emit(event, value) {
+      for (const callback of listeners.get(event) || []) {
+        callback(value);
+      }
+    },
+    async goto(target) {
+      this.currentUrl = target;
+      const response = target === videoUrl ? videoResponse(target) : htmlResponse(target);
+      this.emit('response', response);
+      return response;
     },
     url() {
-      return this.finalUrl;
+      return this.currentUrl;
+    },
+    async evaluate(callback) {
+      return callback === undefined ? undefined : 'Friends Library test agent';
     },
     locator(selector) {
       if (selector === 'a.download[href]') {
-        return { first: () => ({ getAttribute: async () => downloadHref, waitFor: async () => {} }) };
+        return { first: () => ({ waitFor: async () => {}, getAttribute: async () => '/download/' }) };
       }
-      return { first: () => ({ waitFor: async () => {} }), evaluateAll: async callback => callback(anchors) };
+      if (selector === 'input[name="method_free"]') {
+        return {
+          count: async () => Number(isUpDown),
+          click: async () => {
+            if (isUpDown) {
+              this.emit('response', videoResponse(videoUrl));
+            }
+          },
+        };
+      }
+
+      return { evaluateAll: async callback => callback(links.map(link => ({ ...link }))) };
     },
-    async route() {},
-    on() {},
     async close() {
       this.closed = true;
     },
   };
 }
 
-test('TopCinema server pages resolve only approved direct CDN variants', async () => {
-  const moviePage = createPage({ finalUrl: 'https://web6.topcinema.fan/joker/' });
-  moviePage.locator = selector => selector === 'a.download[href]'
-    ? { first: () => ({ getAttribute: async () => '/download/', waitFor: async () => {} }) }
-    : { evaluateAll: async callback => callback([
-      { innerText: '1080p FHD · 2.3 GB', href: 'https://down.vidtube.one/d/abc' },
-      { innerText: 'foreign', href: 'https://evil.example/d/abc' },
-    ]) };
-  const serverPage = createPage({
-    finalUrl: 'https://down.vidtube.one/d/abc',
-    anchors: [
-      { innerText: 'Direct Download Link', href: 'https://stream.cdn-video.xyz/movie.mp4?token=short' },
-      { innerText: 'Unapproved', href: 'https://stream.evil.example/movie.mp4' },
-    ],
-  });
-  serverPage.goto = async url => {
-    serverPage.finalUrl = url;
-    return { ok: () => true };
+function contextFor(pages) {
+  const cookieCalls = [];
+  return {
+    cookieCalls,
+    async newPage() {
+      return pages.shift();
+    },
+    async cookies(url) {
+      cookieCalls.push(url);
+      return [{ name: 'media-session', value: 'host-scoped' }];
+    },
   };
-  serverPage.locator = () => ({ evaluateAll: async callback => callback(serverPage.finalUrl.endsWith('_x')
-    ? [{ innerText: 'Direct Download Link', href: 'https://stream.cdn-video.xyz/joker-1080.mp4' }]
-    : [
-      { innerText: 'Direct Download Link', href: 'https://stream.cdn-video.xyz/joker.mp4?token=short' },
-      { innerText: '1080p FHD 2.3 GB', href: 'https://down.vidtube.one/d/abc_x' },
-    ]) });
-  const pages = [moviePage, serverPage];
-  const context = { newPage: async () => pages.shift() };
+}
 
-  const results = await resolveTopCinemaDownloads(context, 'https://web6.topcinema.fan/joker/');
+test('TopCinema extracts supported servers and orders 720p ahead of larger options', () => {
+  const options = extractTopCinemaServerOptions([
+    { label: 'UpDown 1080p', href: 'https://updown.cam/file/1080' },
+    { label: 'UpDown 720p', href: 'https://updown.cam/file/720' },
+    { label: 'BowFile 720p', href: 'https://bowfile.com/file/720' },
+    { label: 'Foreign 2160p', href: 'https://evil.example/file/2160' },
+  ]);
 
-  assert.deepEqual(results.map(result => result.quality), ['1080p FHD · 2.3 GB', '1080p FHD 2.3 GB']);
-  assert.equal(moviePage.closed, true);
-  assert.equal(serverPage.closed, true);
+  assert.deepEqual(options.map(option => option.quality), ['720p', '720p', '1080p']);
+  assert.equal(options.some(option => option.host === 'evil.example'), false);
 });
 
-test('TopCinema redirects to a foreign host are rejected', async () => {
-  const page = createPage({ finalUrl: 'https://foreign.example/joker/' });
+test('TopCinema waits past an HTML server response and returns only the asynchronous MP4 response', async () => {
+  process.env.MOVIE_SOURCE_MEDIA_RESPONSE_TIMEOUT_MS = '30';
+  process.env.MOVIE_AUTHORIZED_MEDIA_HOSTS = 'cdn-video.xyz,azrak.cddn.space';
+  const mediaUrl = 'https://stream.cdn-video.xyz/joker-2019.mp4?token=fresh';
+  const moviePage = createPage({ url: 'https://web6.topcinema.fan/joker-2019/' });
+  moviePage.locator = selector => selector === 'a.download[href]'
+    ? { first: () => ({ waitFor: async () => {}, getAttribute: async () => '/download/' }) }
+    : { evaluateAll: async callback => callback([
+      { innerText: 'UpDown 1080p', href: 'https://updown.cam/file/1080' },
+      { innerText: 'UpDown 720p', href: 'https://updown.cam/file/720' },
+    ]) };
+  const serverPage = createPage({ url: 'https://updown.cam/file/720', isUpDown: true, videoUrl: mediaUrl });
+  const context = contextFor([moviePage, serverPage]);
+
+  try {
+    const variants = await resolveTopCinemaDownloads(context, 'https://web6.topcinema.fan/joker-2019/');
+
+    assert.equal(variants.length, 1);
+    assert.equal(variants[0].url, mediaUrl);
+    assert.equal(variants[0].quality, '720p');
+    assert.equal(variants[0].server, 'updown.cam');
+    assert.equal(variants[0].content_type, 'video/mp4');
+    assert.equal(variants[0].content_length, 620144320);
+    assert.equal(variants[0].accept_ranges, 'bytes');
+    assert.deepEqual(context.cookieCalls, [mediaUrl]);
+    assert.equal(moviePage.closed, true);
+    assert.equal(serverPage.closed, true);
+  } finally {
+    delete process.env.MOVIE_SOURCE_MEDIA_RESPONSE_TIMEOUT_MS;
+    delete process.env.MOVIE_AUTHORIZED_MEDIA_HOSTS;
+  }
+});
+
+test('TopCinema does not accept a successful HTML response as a playable download', async () => {
+  process.env.MOVIE_SOURCE_MEDIA_RESPONSE_TIMEOUT_MS = '1';
+  process.env.MOVIE_AUTHORIZED_MEDIA_HOSTS = 'cdn-video.xyz';
+  const moviePage = createPage({ url: 'https://web6.topcinema.fan/joker-2019/' });
+  moviePage.locator = selector => selector === 'a.download[href]'
+    ? { first: () => ({ waitFor: async () => {}, getAttribute: async () => '/download/' }) }
+    : { evaluateAll: async callback => callback([
+      { innerText: 'Download 720p', href: 'https://stream.cdn-video.xyz/landing' },
+    ]) };
+  const serverPage = createPage({ url: 'https://stream.cdn-video.xyz/landing' });
+  const context = contextFor([moviePage, serverPage]);
+
+  try {
+    await assert.rejects(
+      resolveTopCinemaDownloads(context, 'https://web6.topcinema.fan/joker-2019/'),
+      /none returned a validated media response/,
+    );
+  } finally {
+    delete process.env.MOVIE_SOURCE_MEDIA_RESPONSE_TIMEOUT_MS;
+    delete process.env.MOVIE_AUTHORIZED_MEDIA_HOSTS;
+  }
+});
+
+test('TopCinema redirects to a foreign movie host are rejected', async () => {
+  const page = createPage({ url: 'https://foreign.example/joker/' });
+  page.goto = async url => {
+    page.currentUrl = 'https://foreign.example/joker/';
+    return htmlResponse(url);
+  };
+
   await assert.rejects(
     resolveTopCinemaDownloads({ newPage: async () => page }, 'https://web6.topcinema.fan/joker/'),
     /movie page is unavailable/,
@@ -71,7 +172,9 @@ test('TopCinema redirects to a foreign host are rejected', async () => {
 });
 
 test('unavailable TopCinema pages are rejected', async () => {
-  const page = createPage({ finalUrl: 'https://web6.topcinema.fan/joker/', statusOk: false });
+  const page = createPage({ url: 'https://web6.topcinema.fan/joker/' });
+  page.goto = async url => ({ ...htmlResponse(url), ok: () => false });
+
   await assert.rejects(
     resolveTopCinemaDownloads({ newPage: async () => page }, 'https://web6.topcinema.fan/joker/'),
     /movie page is unavailable/,
