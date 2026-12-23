@@ -6,7 +6,7 @@ import {
   shouldAcknowledgeTaskFailure,
 } from './oracle-aflaam-worker.mjs';
 
-test('Aflaam search completion payload matches the Laravel task contract', () => {
+test('Aflaam search completion derives the Laravel external_id from the canonical detail URL', () => {
   const payload = searchResultJson({
     task_id: 'a31dbe42-b432-4d0b-9a5e-4b8200149fc2',
     attempt: 2,
@@ -15,7 +15,6 @@ test('Aflaam search completion payload matches the Laravel task contract', () =>
     status: 'MATCH_FOUND',
     raw_count: 1,
     results: [{
-      external_id: '920',
       title: 'Joker (2019)',
       original_title: 'Joker',
       year: '2019',
@@ -61,6 +60,26 @@ test('Aflaam search completion payload matches the Laravel task contract', () =>
       }],
     }],
   });
+});
+
+test('Aflaam completion refuses missing or conflicting identifiers when the detail URL has no valid ID', () => {
+  const task = {
+    task_id: 'a31dbe42-b432-4d0b-9a5e-4b8200149fc2',
+    attempt: 1,
+    request: { query: 'joker 2019' },
+  };
+
+  assert.throws(() => searchResultJson(task, {
+    status: 'MATCH_FOUND',
+    raw_count: 1,
+    results: [{ title: 'Joker (2019)', url: 'https://aflaam.com/movie/joker' }],
+  }), /does not contain a valid movie or show identifier/u);
+
+  assert.throws(() => searchResultJson(task, {
+    status: 'MATCH_FOUND',
+    raw_count: 1,
+    results: [{ external_id: '921', title: 'Joker (2019)', url: 'https://aflaam.com/movie/920/joker' }],
+  }), /does not match its detail URL/u);
 });
 
 test('heartbeat retries use bounded exponential delays', () => {

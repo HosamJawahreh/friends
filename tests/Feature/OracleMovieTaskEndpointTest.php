@@ -110,6 +110,52 @@ class OracleMovieTaskEndpointTest extends TestCase
         $this->assertSame('running', $task->fresh()->status);
     }
 
+    public function test_aflaam_search_completion_requires_the_numeric_detail_url_identifier(): void
+    {
+        $task = $this->runningSearchTask();
+        $result = [
+            'title' => 'Joker (2019)',
+            'original_title' => 'Joker',
+            'year' => 2019,
+            'type' => 'movie',
+            'source_url' => 'https://aflaam.com/movie/920/joker',
+        ];
+
+        $this->withToken($this->token)->postJson($this->endpoint('/'.$task->task_id.'/complete'), [
+            'task_id' => $task->task_id,
+            'attempt' => 1,
+            'provider' => 'Aflaam',
+            'query' => 'joker 2019',
+            'search_status' => 'MATCH_FOUND',
+            'raw_count' => 1,
+            'results' => [$result],
+        ])->assertUnprocessable()->assertJsonValidationErrors(['results.0.external_id']);
+
+        $result['external_id'] = '921';
+        $this->withToken($this->token)->postJson($this->endpoint('/'.$task->task_id.'/complete'), [
+            'task_id' => $task->task_id,
+            'attempt' => 1,
+            'provider' => 'Aflaam',
+            'query' => 'joker 2019',
+            'search_status' => 'MATCH_FOUND',
+            'raw_count' => 1,
+            'results' => [$result],
+        ])->assertUnprocessable()->assertJsonValidationErrors(['results.0.external_id']);
+
+        $result['external_id'] = '920';
+        $this->withToken($this->token)->postJson($this->endpoint('/'.$task->task_id.'/complete'), [
+            'task_id' => $task->task_id,
+            'attempt' => 1,
+            'provider' => 'Aflaam',
+            'query' => 'joker 2019',
+            'search_status' => 'MATCH_FOUND',
+            'raw_count' => 1,
+            'results' => [$result],
+        ])->assertOk()->assertJsonPath('status', 'completed');
+
+        $this->assertSame('920', $task->fresh()->result_payload['results'][0]['external_id']);
+    }
+
     public function test_search_json_rejects_media_urls_and_stale_worker_attempts(): void
     {
         $task = $this->runningSearchTask();

@@ -10,6 +10,19 @@ function titleWithYear(title, year) {
   return year && !yearFrom(cleaned) ? `${cleaned} (${year})` : cleaned;
 }
 
+export function extractAflaamExternalId(value) {
+  try {
+    const url = new URL(value);
+    if (url.protocol !== 'https:' || url.hostname !== 'aflaam.com' || url.username || url.password || url.port) {
+      return '';
+    }
+
+    return url.pathname.match(/^\/(?:movie|series)\/(\d+)\/[a-z0-9-]+\/?$/iu)?.[1] || '';
+  } catch {
+    return '';
+  }
+}
+
 async function navigateWithBoundedRetry(page, url, waitUntil) {
   const timeout = Math.max(1000, Number(process.env.ORACLE_PAGE_NAVIGATION_TIMEOUT_MS || 30000));
   let lastError;
@@ -52,12 +65,12 @@ export function extractAflaamCards(cards) {
       continue;
     }
 
-    if (url.protocol !== 'https:' || !aflaamHosts.includes(url.hostname)
-      || !/^\/(?:movie|series)\/\d+\/[a-z0-9-]+\/?$/iu.test(url.pathname)) {
+    const externalId = extractAflaamExternalId(url.href);
+    if (url.protocol !== 'https:' || !aflaamHosts.includes(url.hostname) || !externalId) {
       continue;
     }
 
-    const type = url.pathname.startsWith('/series/') ? 'series' : 'movie';
+    const type = url.pathname.toLowerCase().startsWith('/series/') ? 'series' : 'movie';
     const title = plainText(card.title);
     if (!title) {
       continue;
@@ -65,7 +78,7 @@ export function extractAflaamCards(cards) {
 
     uniqueCards.set(url.href, {
       site: 'Aflaam',
-      external_id: url.pathname.match(/^\/(?:movie|series)\/(\d+)/u)?.[1] || '',
+      external_id: externalId,
       original_title: title,
       title: titleWithYear(title, card.year || yearFrom(title)),
       year: String(card.year || yearFrom(title)),

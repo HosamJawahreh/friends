@@ -1,6 +1,6 @@
 import { chromium } from 'playwright-core';
 import { pathToFileURL } from 'node:url';
-import { searchAflaam } from './aflaam.mjs';
+import { extractAflaamExternalId, searchAflaam } from './aflaam.mjs';
 import { installMoviePageAdBlocking } from './movie-source-adblock.mjs';
 import { resolveAflaamDownloads } from './aflaam-downloads.mjs';
 import { aflaamHosts } from './movie-source-sites.mjs';
@@ -64,24 +64,36 @@ async function failTask(task, errorCode, error) {
 }
 
 export function searchResultJson(task, outcome) {
-  const results = Array.isArray(outcome?.results) ? outcome.results.map(result => ({
-    external_id: String(result.external_id || ''),
-    title: result.title,
-    original_title: result.original_title || result.title,
-    year: result.year ? Number(result.year) : null,
-    type: 'movie',
-    description: result.description || '',
-    poster_url: result.poster || null,
-    genres: Array.isArray(result.genres) ? result.genres : [],
-    director: Array.isArray(result.director) ? result.director : [],
-    writers: Array.isArray(result.writers) ? result.writers : [],
-    cast: Array.isArray(result.cast) ? result.cast : [],
-    imdb_rating: result.imdb_rating ? Number(result.imdb_rating) : null,
-    original_language: result.original_language || null,
-    subtitle_languages: Array.isArray(result.subtitle_languages) ? result.subtitle_languages : [],
-    source_url: result.url,
-    quality_options: Array.isArray(result.quality_options) ? result.quality_options : [],
-  })) : [];
+  const results = Array.isArray(outcome?.results) ? outcome.results.map(result => {
+    const sourceUrl = result.url;
+    const externalId = extractAflaamExternalId(sourceUrl);
+    const extractedExternalId = String(result.external_id || '').trim();
+    if (!externalId) {
+      throw new Error('Aflaam result URL does not contain a valid movie or show identifier.');
+    }
+    if (extractedExternalId && extractedExternalId !== externalId) {
+      throw new Error('Aflaam result identifier does not match its detail URL.');
+    }
+
+    return {
+      external_id: externalId,
+      title: result.title,
+      original_title: result.original_title || result.title,
+      year: result.year ? Number(result.year) : null,
+      type: 'movie',
+      description: result.description || '',
+      poster_url: result.poster || null,
+      genres: Array.isArray(result.genres) ? result.genres : [],
+      director: Array.isArray(result.director) ? result.director : [],
+      writers: Array.isArray(result.writers) ? result.writers : [],
+      cast: Array.isArray(result.cast) ? result.cast : [],
+      imdb_rating: result.imdb_rating ? Number(result.imdb_rating) : null,
+      original_language: result.original_language || null,
+      subtitle_languages: Array.isArray(result.subtitle_languages) ? result.subtitle_languages : [],
+      source_url: sourceUrl,
+      quality_options: Array.isArray(result.quality_options) ? result.quality_options : [],
+    };
+  }) : [];
 
   return {
     task_id: task.task_id,

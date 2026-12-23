@@ -137,8 +137,15 @@ class OracleMovieTaskController extends Controller
                     }
                 }
             }
-            foreach ($data['results'] as $result) {
+            foreach ($data['results'] as $index => $result) {
                 $this->assertAflaamUrl($result['source_url'], '/^\/movie\/\d+\/[a-z0-9-]+\/?$/iu', 'source_url');
+                $sourcePath = (string) parse_url($result['source_url'], PHP_URL_PATH);
+                if (preg_match('/^\/movie\/(\d+)\//iu', $sourcePath, $identifierMatch) !== 1
+                    || $result['external_id'] !== $identifierMatch[1]) {
+                    throw ValidationException::withMessages([
+                        "results.$index.external_id" => 'The external ID must match the numeric identifier in the Aflaam detail URL.',
+                    ]);
+                }
                 $this->assertAflaamUrl($result['poster_url'] ?? null, null, 'poster_url');
                 foreach ($result['quality_options'] ?? [] as $quality) {
                     $this->assertAflaamUrl($quality['download_page_url'], '/^\/download\/\d+\/\d+\/[a-z0-9-]+\/?$/iu', 'download_page_url');

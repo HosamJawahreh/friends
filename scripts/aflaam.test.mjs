@@ -1,6 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { extractAflaamCards, extractAflaamQualityOptions, normalizeAflaamDetail, searchAflaam } from './aflaam.mjs';
+import {
+  extractAflaamCards,
+  extractAflaamExternalId,
+  extractAflaamQualityOptions,
+  normalizeAflaamDetail,
+  searchAflaam,
+} from './aflaam.mjs';
 
 const jokerCard = {
   title: 'Joker',
@@ -23,6 +29,14 @@ test('Aflaam result extraction accepts movie and series detail cards and removes
   assert.equal(cards[0].external_id, '920');
   assert.equal(cards[0].type, 'movie');
   assert.equal(cards[1].type, 'series');
+  assert.equal(cards[1].external_id, '12');
+});
+
+test('Aflaam external IDs are the numeric identifiers in approved movie or series detail URLs', () => {
+  assert.equal(extractAflaamExternalId('https://aflaam.com/movie/920/joker'), '920');
+  assert.equal(extractAflaamExternalId('https://aflaam.com/series/12/example'), '12');
+  assert.equal(extractAflaamExternalId('https://evil.example/movie/920/joker'), '');
+  assert.equal(extractAflaamExternalId('https://aflaam.com/movie/joker'), '');
 });
 
 test('Aflaam matches the detail-page release year and rejects a title with a conflicting year', () => {
