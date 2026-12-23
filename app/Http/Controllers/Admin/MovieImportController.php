@@ -191,12 +191,23 @@ class MovieImportController extends Controller
 
         try {
             $movie['download_variants'] = [];
+            $resolutionErrors = [];
             foreach (config('movie_imports.providers') as $provider) {
                 $sourceUrl = $movie['sources'][$provider] ?? null;
                 if (! is_string($sourceUrl)) {
                     continue;
                 }
-                $downloads = $browser->run('resolve', $sourceUrl, $provider);
+                try {
+                    $downloads = $browser->run('resolve', $sourceUrl, $provider);
+                } catch (Throwable $exception) {
+                    $resolutionErrors[] = $provider;
+                    Log::warning('Movie provider download lookup failed.', [
+                        'provider' => $provider,
+                        'error' => $exception->getMessage(),
+                    ]);
+
+                    continue;
+                }
                 $variants = array_values(array_filter($downloads['variants'] ?? [],
                     fn (mixed $variant): bool => is_array($variant) && is_string($variant['url'] ?? null)
                         && str_starts_with($variant['url'], 'https://')));
@@ -204,9 +215,12 @@ class MovieImportController extends Controller
                     $movie['selected_provider'] = $provider;
                     $movie['selected_source_url'] = $sourceUrl;
                     $movie['download_variants'] = $variants;
+                    $movie['resolution_errors'] = $resolutionErrors;
                     break;
                 }
+                $resolutionErrors[] = $provider;
             }
+            $movie['resolution_errors'] = $resolutionErrors;
         } catch (Throwable $exception) {
             $movie['download_variants'] = [];
             Log::warning('TopCinema download-server lookup failed.', ['error' => $exception->getMessage()]);

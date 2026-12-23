@@ -88,14 +88,15 @@ class MovieImportTest extends TestCase
         ], JSON_THROW_ON_ERROR));
         $browser = $this->mock(MovieSourceBrowser::class);
         $browser->shouldReceive('run')->once()->with('resolve', 'https://mycima.fly/joker/', 'MyCima')
-            ->andReturn(['variants' => []]);
+            ->andThrow(new \RuntimeException('MyCima download host timed out.'));
         $browser->shouldReceive('run')->once()->with('resolve', 'https://web6.topcinema.fan/joker/', 'TopCinema')
             ->andReturn(['variants' => [
                 ['quality' => '1080p', 'label' => '2.3 GB', 'url' => 'https://serv-stream.cdn-video.xyz/joker.mp4?token=short'],
             ]]);
 
         $selected = $this->actingAs($admin)->post(route('admin.library.movies.source-select'), ['candidate' => $token])
-            ->assertOk()->assertSee('Joker (2019)')->assertSee('Download and verify movie');
+            ->assertOk()->assertSee('Joker (2019)')->assertSee('Download and verify movie')
+            ->assertSee('MyCima could not resolve a valid download');
         $this->actingAs($admin)->post(route('admin.library.movies.import'), [
             'candidate' => $selected->viewData('token'), 'variant' => 0,
         ])->assertRedirect(route('admin.library.movies.create'));

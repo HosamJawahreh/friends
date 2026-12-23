@@ -25,6 +25,9 @@
                 <p><a href="{{ $url }}" target="_blank" rel="noopener noreferrer">{{ $source }} details</a></p>
             @endforeach
             @if (! empty($movie['download_variants']))
+                @if (! empty($movie['resolution_errors']))
+                    <p role="status">{{ implode(', ', $movie['resolution_errors']) }} could not resolve a valid download; the next provider was checked.</p>
+                @endif
                 <form method="POST" action="{{ route('admin.library.movies.import') }}">
                     @csrf
                     <input type="hidden" name="candidate" value="{{ $token }}">

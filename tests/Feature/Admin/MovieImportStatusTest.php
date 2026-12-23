@@ -72,12 +72,14 @@ class MovieImportStatusTest extends TestCase
             ->andReturn(['variants' => [[
                 'quality' => '720p', 'url' => 'https://serv-stream.cdn-video.xyz/joker.mp4?token=short',
                 'referer' => 'https://down.vidtube.one/d/joker',
+                'user_agent' => 'Oracle Chrome Test Agent', 'cookie' => 'session=temporary',
             ]]]);
 
         app()->call([new ImportMovie($import->id), 'handle']);
 
         $this->assertSame('failed', $import->fresh()->status);
         $this->assertDatabaseCount('movies', 0);
-        Process::assertRan(fn ($process): bool => in_array('https://serv-stream.cdn-video.xyz/joker.mp4?token=short', $process->command, true));
+        Process::assertRan(fn ($process): bool => in_array('https://serv-stream.cdn-video.xyz/joker.mp4?token=short', $process->command, true)
+            && in_array("Referer: https://down.vidtube.one/d/joker\r\nUser-Agent: Oracle Chrome Test Agent\r\nCookie: session=temporary\r\n", $process->command, true));
     }
 }

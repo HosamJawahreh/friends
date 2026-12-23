@@ -36,29 +36,52 @@ export async function resolveMyCimaDownloads(context, movieUrl) {
     })).filter(option => option.label));
     const variants = [];
     for (const option of orderMyCimaQualities(options)) {
-      let downloadPromise;
+      const downloadPage = await context.newPage();
       try {
-        downloadPromise = page.waitForEvent('download', { timeout: 25000 });
-        await page.goto(option.url, { waitUntil: 'commit', timeout: 20000 });
+        await installMoviePageAdBlocking(downloadPage);
+        const mediaResponses = [];
+        downloadPage.on('response', mediaResponse => {
+          if (safeHost(mediaResponse.url())) mediaResponses.push(mediaResponse);
+        });
+        const userAgent = await downloadPage.evaluate(() => navigator.userAgent);
+        const downloadPromise = downloadPage.waitForEvent('download', { timeout: 25000 });
+        try {
+          await downloadPage.goto(option.url, { waitUntil: 'commit', timeout: 20000 });
+        } catch {
+          // Chromium can abort the navigation after it has emitted the download event.
+        }
         const download = await downloadPromise;
         const finalUrl = download.url();
         if (!safeHost(finalUrl)) { await download.cancel().catch(() => {}); continue; }
-        const mediaResponse = mediaResponses.find(item => item.url() === finalUrl)
-          || mediaResponses.find(item => item.url().split('?')[0] === finalUrl.split('?')[0]);
-        const headers = mediaResponse ? await mediaResponse.headers() : {};
-        if (!mediaResponse || mediaResponse.status() !== 200
-          || !String(headers['content-type'] || '').toLowerCase().startsWith('video/mp4')
-          || !String(headers['content-disposition'] || '').toLowerCase().includes('attachment')) {
+        let mediaResponse;
+        let headers = {};
+        for (const candidate of mediaResponses) {
+          const sameResponse = candidate.url() === finalUrl || candidate.url().split('?')[0] === finalUrl.split('?')[0];
+          if (!sameResponse || candidate.status() !== 200) continue;
+          const candidateHeaders = await candidate.headers();
+          if (String(candidateHeaders['content-type'] || '').toLowerCase().startsWith('video/mp4')
+            && String(candidateHeaders['content-disposition'] || '').toLowerCase().includes('attachment')) {
+            mediaResponse = candidate;
+            headers = candidateHeaders;
+            break;
+          }
+        }
+        if (!mediaResponse) {
           await download.cancel().catch(() => {});
           continue;
         }
+        const cookies = await context.cookies(finalUrl);
         variants.push({ label: download.suggestedFilename(), quality: option.label, url: finalUrl,
           referer: movieUrl, content_type: headers['content-type'],
-          content_length: Number(headers['content-length'] || 0), accept_ranges: headers['accept-ranges'] || '' });
+          content_length: Number(headers['content-length'] || 0), accept_ranges: headers['accept-ranges'] || '',
+          user_agent: userAgent,
+          cookie: cookies.map(cookie => `${cookie.name}=${cookie.value}`).join('; ') });
         await download.cancel().catch(() => {});
         break;
       } catch {
-        if (downloadPromise) await downloadPromise.catch(() => {});
+        continue;
+      } finally {
+        await downloadPage.close().catch(() => {});
       }
     }
     return variants;

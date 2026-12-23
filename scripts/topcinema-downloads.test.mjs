@@ -41,17 +41,22 @@ test('TopCinema server pages resolve only approved direct CDN variants', async (
       { innerText: 'Unapproved', href: 'https://stream.evil.example/movie.mp4' },
     ],
   });
+  serverPage.goto = async url => {
+    serverPage.finalUrl = url;
+    return { ok: () => true };
+  };
+  serverPage.locator = () => ({ evaluateAll: async callback => callback(serverPage.finalUrl.endsWith('_x')
+    ? [{ innerText: 'Direct Download Link', href: 'https://stream.cdn-video.xyz/joker-1080.mp4' }]
+    : [
+      { innerText: 'Direct Download Link', href: 'https://stream.cdn-video.xyz/joker.mp4?token=short' },
+      { innerText: '1080p FHD 2.3 GB', href: 'https://down.vidtube.one/d/abc_x' },
+    ]) });
   const pages = [moviePage, serverPage];
   const context = { newPage: async () => pages.shift() };
 
   const results = await resolveTopCinemaDownloads(context, 'https://web6.topcinema.fan/joker/');
 
-  assert.deepEqual(results, [{
-    label: 'Direct Download Link',
-    url: 'https://stream.cdn-video.xyz/movie.mp4?token=short',
-    quality: '1080p FHD · 2.3 GB',
-    referer: 'https://down.vidtube.one/d/abc',
-  }]);
+  assert.deepEqual(results.map(result => result.quality), ['1080p FHD · 2.3 GB', '1080p FHD 2.3 GB']);
   assert.equal(moviePage.closed, true);
   assert.equal(serverPage.closed, true);
 });

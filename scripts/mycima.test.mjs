@@ -38,31 +38,47 @@ test('MyCima quality ordering prefers 720p, otherwise keeps the highest valid re
 
 test('MyCima requires a browser download event and returns only the verified media host', async () => {
   const listeners = {};
-  const page = {
-    goto: async url => {
-      if (url.includes('secure_stream')) listeners.response({
-        url: () => 'https://azrak.cddn.space/download/token?start_download=1',
-        status: () => 200,
-        headers: async () => ({ 'content-type': 'video/mp4', 'content-disposition': 'attachment; filename="movie.mp4"', 'content-length': '620144320', 'accept-ranges': 'bytes' }),
-      });
-      return { ok: () => true };
-    },
+  const detailPage = {
+    goto: async () => ({ ok: () => true }),
     url: () => 'https://mycima.fly/movie/',
     locator: () => ({ evaluateAll: async () => [
       { label: 'تحميل مباشر 480p SD', url: 'https://mycima.fly/secure_stream/480' },
       { label: 'تحميل مباشر 720p HD', url: 'https://mycima.fly/secure_stream/720' },
     ] }),
+    route: async () => {}, on() {}, close: async () => {},
+  };
+  const downloadPage = {
+    goto: async () => {
+      listeners.response({
+        url: () => 'https://azrak.cddn.space/download/token?start_download=1',
+        status: () => 200,
+        headers: async () => ({ 'content-type': 'text/plain', 'content-length': '5' }),
+      });
+      listeners.response({
+        url: () => 'https://azrak.cddn.space/download/token?start_download=1',
+        status: () => 200,
+        headers: async () => ({ 'content-type': 'video/mp4', 'content-disposition': 'attachment; filename="movie.mp4"', 'content-length': '620144320', 'accept-ranges': 'bytes' }),
+      });
+      throw new Error('net::ERR_ABORTED after download event');
+    },
+    evaluate: async () => 'Oracle Chrome User-Agent',
     waitForEvent: async () => ({
       url: () => 'https://azrak.cddn.space/download/token?start_download=1',
       suggestedFilename: () => 'movie.mp4', cancel: async () => {},
     }),
     route: async () => {}, on: (name, callback) => { listeners[name] = callback; }, close: async () => {},
   };
-  const variants = await resolveMyCimaDownloads({ newPage: async () => page }, 'https://mycima.fly/movie/');
+  const context = { newPage: async () => [detailPage, downloadPage].shift(),
+    cookies: async () => [{ name: 'session', value: 'short-lived' }] };
+  let nextPage = 0;
+  context.newPage = async () => [detailPage, downloadPage][nextPage++];
+  const variants = await resolveMyCimaDownloads(context, 'https://mycima.fly/movie/');
   assert.equal(variants.length, 1);
   assert.equal(variants[0].quality, 'تحميل مباشر 720p HD');
   assert.equal(new URL(variants[0].url).hostname, 'azrak.cddn.space');
   assert.equal(variants[0].content_length, 620144320);
+  assert.equal(variants[0].user_agent, 'Oracle Chrome User-Agent');
+  assert.equal(variants[0].cookie, 'session=short-lived');
 });
 
 test('MyCima rejects an unapproved media redirect and closes its page', async () => {

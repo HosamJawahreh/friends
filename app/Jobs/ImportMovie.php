@@ -242,7 +242,7 @@ class ImportMovie implements ShouldQueue
             $sourceProbeError = '';
             if ($sourceDuration <= 0) {
                 $sourceProbe = Process::timeout((int) config('movie_imports.timeouts.media_inspection_seconds', 45))->run([
-                    $ffprobeBinary, '-v', 'error', '-headers', "Referer: {$referer}\r\n",
+                    $ffprobeBinary, '-v', 'error', '-headers', $this->mediaRequestHeaders($variant, $referer),
                     '-show_entries', 'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1',
                     ...$this->httpsTlsOptions($url), '-i', $url,
                 ]);
@@ -270,7 +270,7 @@ class ImportMovie implements ShouldQueue
                 continue;
             }
 
-            $ffmpegCommand = [$ffmpegBinary, '-nostdin', '-y', '-loglevel', 'error', '-nostats', '-stats_period', '1', '-progress', 'pipe:1', '-rw_timeout', '30000000', '-referer', $variant['referer'] ?? $referer];
+            $ffmpegCommand = [$ffmpegBinary, '-nostdin', '-y', '-loglevel', 'error', '-nostats', '-stats_period', '1', '-progress', 'pipe:1', '-rw_timeout', '30000000', '-headers', $this->mediaRequestHeaders($variant, $referer)];
             if (($variant['format'] ?? null) === 'hls') {
                 array_push($ffmpegCommand, '-allowed_extensions', 'ALL', '-f', 'hls');
             }
@@ -414,6 +414,20 @@ class ImportMovie implements ShouldQueue
         }
 
         return $lastError;
+    }
+
+    /** @param array<string, mixed> $variant */
+    private function mediaRequestHeaders(array $variant, string $referer): string
+    {
+        $headers = ['Referer: '.str_replace(["\r", "\n"], '', (string) ($variant['referer'] ?? $referer))];
+        foreach (['user_agent' => 'User-Agent', 'cookie' => 'Cookie'] as $key => $header) {
+            $value = $variant[$key] ?? null;
+            if (is_string($value) && $value !== '' && ! str_contains($value, "\r") && ! str_contains($value, "\n")) {
+                $headers[] = $header.': '.$value;
+            }
+        }
+
+        return implode("\r\n", $headers)."\r\n";
     }
 
     private function mediaBinary(string $name, ExecutableFinder $executableFinder): string

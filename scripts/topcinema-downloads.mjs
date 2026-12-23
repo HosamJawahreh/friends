@@ -65,7 +65,7 @@ export async function resolveTopCinemaDownloads(context, movieUrl) {
           }
           if (directUrl.protocol === 'https:' && directUrl.hostname.endsWith('.cdn-video.xyz')
               && !directUrl.username && !directUrl.password) {
-            results.push({ ...variant, quality: server.label, referer: server.href });
+            results.push({ ...variant, quality: variant.label && variant.label !== 'Direct Download Link' ? variant.label : server.label, referer: server.href });
           }
         }
       } finally {
