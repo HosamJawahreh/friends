@@ -21,7 +21,7 @@
         <div class="player-layout">
             <section class="watch-column">
                 <div class="video-frame is-loading" id="video-frame" style="--player-poster: url('{{ $episodePosterUrl }}')">
-                    <video id="episode-player" aria-label="{{ $episode->title }}" playsinline preload="metadata" poster="{{ $episodePosterUrl }}">
+                    <video id="episode-player" aria-label="{{ $episode->title }}" autoplay playsinline preload="auto" poster="{{ $episodePosterUrl }}">
                         <source src="{{ route('episodes.stream', $episode) }}" type="video/mp4">
                         @if ($episode->subtitle_path)
                             <track kind="subtitles" src="{{ route('episodes.subtitle', $episode) }}" srclang="en" label="Subtitles">

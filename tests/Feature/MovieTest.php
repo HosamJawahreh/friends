@@ -253,6 +253,7 @@ class MovieTest extends TestCase
             ->assertOk()
             ->assertSee('id="video-frame"', false)
             ->assertSee('data-autoplay="1"', false)
+            ->assertSee('autoplay playsinline preload="auto"', false)
             ->assertSee('id="episode-player"', false)
             ->assertSee('class="video-frame is-loading"', false)
             ->assertSee('class="video-loading-dots"', false)
@@ -262,7 +263,7 @@ class MovieTest extends TestCase
             ->assertSee('id="video-seek"', false)
             ->assertSee('id="fullscreen-toggle"', false)
             ->assertSee('id="brightness-toggle"', false)
-            ->assertSee('preload="metadata"', false)
+            ->assertSee('preload="auto"', false)
             ->assertSee(route('movies.stream', $movie), false)
             ->assertDontSee('controls=""', false);
     }

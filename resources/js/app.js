@@ -29,6 +29,7 @@ if (playerPage && video) {
     let hideControlsTimer;
     let skipFeedbackTimer;
     let captionsEnabled = false;
+    let autoplayAttempt = null;
 
     const showLoading = (label) => {
         if (!loading) {
@@ -234,6 +235,44 @@ if (playerPage && video) {
 
         const isMuted = video.muted || video.volume === 0;
         muteToggle?.setAttribute('aria-label', isMuted ? 'Unmute' : 'Mute');
+    };
+
+    const attemptAutoplay = () => {
+        if (!video.paused || autoplayAttempt) {
+            return;
+        }
+
+        autoplayAttempt = video.play()
+            .then(() => {
+                if (video.muted && status) {
+                    status.textContent = 'Playing muted. Unmute to hear audio.';
+                }
+            })
+            .catch(async (error) => {
+                if (!video.muted) {
+                    video.muted = true;
+                    updateVolume();
+
+                    try {
+                        await video.play();
+                        if (status) {
+                            status.textContent = 'Playing muted. Unmute to hear audio.';
+                        }
+
+                        return;
+                    } catch (mutedError) {
+                        error = mutedError;
+                    }
+                }
+
+                console.warn('Automatic video playback was blocked.', error);
+                if (status) {
+                    status.textContent = 'Playback was blocked. Press play to start the video.';
+                }
+            })
+            .finally(() => {
+                autoplayAttempt = null;
+            });
     };
 
     const updateBrightness = () => {
@@ -488,11 +527,7 @@ if (playerPage && video) {
         updateCaptions();
         updatePlaybackState();
 
-        video.play().catch(() => {
-            if (status) {
-                status.textContent = 'Press play when you’re ready.';
-            }
-        });
+        attemptAutoplay();
     });
 
     video.addEventListener('canplay', () => {
@@ -500,6 +535,7 @@ if (playerPage && video) {
             loading.hidden = true;
         }
         frame?.classList.remove('is-loading');
+        attemptAutoplay();
     });
 
     video.addEventListener('waiting', () => {

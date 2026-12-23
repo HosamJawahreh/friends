@@ -1,5 +1,5 @@
 <div class="video-frame is-loading" id="video-frame" style="--player-poster: url('{{ $posterUrl }}')">
-    <video id="episode-player" aria-label="{{ $title }}" playsinline preload="metadata" poster="{{ $posterUrl }}">
+    <video id="episode-player" aria-label="{{ $title }}" autoplay playsinline preload="auto" poster="{{ $posterUrl }}">
         <source src="{{ $streamUrl }}" type="video/mp4">
         @if ($subtitleAvailable && $subtitleUrl)
             <track kind="subtitles" src="{{ $subtitleUrl }}" srclang="en" label="Subtitles">

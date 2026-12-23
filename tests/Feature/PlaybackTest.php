@@ -162,6 +162,7 @@ class PlaybackTest extends TestCase
             ->assertSee('poster="'.route('episodes.poster', $episode).'"', false)
             ->assertSee('id="video-frame"', false)
             ->assertSee('data-autoplay="1"', false)
+            ->assertSee('autoplay playsinline preload="auto"', false)
             ->assertSee('id="tap-backward"', false)
             ->assertSee('id="tap-forward"', false)
             ->assertSee('class="video-frame is-loading"', false)
