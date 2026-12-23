@@ -2445,10 +2445,19 @@ movieSourceForm?.addEventListener('submit', async (event) => {
         });
 
         if (response.status === 409) {
-            const result = await response.json();
-            if (loadingStatus) loadingStatus.dataset.state = 'busy';
-            if (loadingTitle) loadingTitle.textContent = result.message || 'يوجد بحث آخر قيد التنفيذ حالياً. يرجى الانتظار حتى اكتماله.';
-            if (loadingDetail) loadingDetail.textContent = 'يمكنك بدء بحث جديد بعد اكتمال البحث الحالي.';
+            if (response.headers.get('content-type')?.includes('application/json')) {
+                const result = await response.json();
+                if (loadingStatus) loadingStatus.dataset.state = 'busy';
+                if (loadingTitle) loadingTitle.textContent = result.message || 'يوجد بحث آخر قيد التنفيذ حالياً. يرجى الانتظار حتى اكتماله.';
+                if (loadingDetail) loadingDetail.textContent = 'يمكنك بدء بحث جديد بعد اكتمال البحث الحالي.';
+            } else {
+                const html = await response.text();
+                navigatingToResults = true;
+                document.open();
+                document.write(html);
+                document.close();
+                window.history.replaceState({}, '', response.url);
+            }
 
             return;
         }
