@@ -2,13 +2,18 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { extractAflaamDownloadOptions, orderAflaamQualities, resolveAflaamDownloads } from './aflaam-downloads.mjs';
 
-function rangeResponse(url, { status = 206, contentType = 'application/octet-stream', total = 822203346 } = {}) {
+function rangeResponse(url, {
+  status = 206,
+  contentType = 'application/octet-stream',
+  total = 822203346,
+  contentDisposition = 'attachment; filename="Joker.2019.720p.BluRay.aflaam.com.mp4"',
+} = {}) {
   return {
     url: () => url,
     status: () => status,
-    headers: async () => ({
+    headers: () => ({
       'content-type': contentType,
-      'content-disposition': 'attachment; filename="Joker.2019.720p.BluRay.aflaam.com.mp4"',
+      'content-disposition': contentDisposition,
       'content-length': status === 206 ? '1' : String(total),
       'content-range': status === 206 ? `bytes 0-0/${total}` : '',
       'accept-ranges': 'bytes',
@@ -112,12 +117,12 @@ test('Aflaam quality comes from the parent qualities group and 720p is preferred
   assert.deepEqual(orderAflaamQualities([{ quality: '480p' }, { quality: '1080p' }]).map(option => option.quality), ['1080p', '480p']);
 });
 
-test('Aflaam accepts application/octet-stream only after a valid one-byte Range 206 response', async () => {
+test('Aflaam accepts application/octet-stream after a valid one-byte Range 206 without requiring Content-Disposition', async () => {
   const download720 = 'https://aflaam.com/download/6120/920/joker';
   const mediaUrl = 'https://af2.dl365s.com/dl/joker-720.mp4';
   const context = createContext({
     mediaByDownload: new Map([[download720, mediaUrl]]),
-    rangeResponses: new Map([[mediaUrl, rangeResponse(mediaUrl)]]),
+    rangeResponses: new Map([[mediaUrl, rangeResponse(mediaUrl, { contentDisposition: '' })]]),
   });
 
   const variants = await resolveAflaamDownloads(context, 'https://aflaam.com/movie/920/joker');
@@ -127,10 +132,28 @@ test('Aflaam accepts application/octet-stream only after a valid one-byte Range 
   assert.equal(variants[0].content_type, 'application/octet-stream');
   assert.equal(variants[0].content_length, 822203346);
   assert.equal(variants[0].supports_range, true);
-  assert.equal(variants[0].filename, 'Joker.2019.720p.BluRay.aflaam.com.mp4');
+  assert.equal(variants[0].filename, 'joker-720.mp4');
   assert.deepEqual(context.cookieHosts, ['af2.dl365s.com']);
   assert.equal(context.pages[1].requestHeaders.Range, 'bytes=0-0');
   assert.equal(context.pages.every(page => page.closed), true);
+});
+
+test('Aflaam failure diagnostics retain the authorized host, HTTP status and response classification without the signed URL', async () => {
+  const download720 = 'https://aflaam.com/download/6120/920/joker';
+  const mediaUrl = 'https://af2.dl365s.com/dl/private-signed-token.mp4?token=do-not-log';
+  const context = createContext({
+    mediaByDownload: new Map([[download720, mediaUrl]]),
+    rangeResponses: new Map([[mediaUrl, rangeResponse(mediaUrl, { status: 200 })]]),
+  });
+
+  await assert.rejects(
+    resolveAflaamDownloads(context, 'https://aflaam.com/movie/920/joker'),
+    error => {
+      assert.match(error.message, /720p:af2\.dl365s\.com:HTTP_200:unknown:range_status_not_206/u);
+      assert.doesNotMatch(error.message, /private-signed-token|do-not-log/u);
+      return true;
+    },
+  );
 });
 
 test('Aflaam chooses the highest alternative when 720p does not return a valid Range response', async () => {

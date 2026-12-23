@@ -39,10 +39,21 @@ async function claimTask() {
 }
 
 async function sendHeartbeat() {
-  return postOracleJson(`${taskApiBase}/heartbeat`, taskToken, {
-    task_id: activeTask?.task_id,
-    phase: activeTask ? currentPhase : 'idle',
-  });
+  return postOracleJson(`${taskApiBase}/heartbeat`, taskToken, heartbeatPayload(activeTask, currentPhase));
+}
+
+export function heartbeatPayload(task, phase) {
+  if (!task || task.leaseLost) {
+    return { phase: 'idle' };
+  }
+
+  return { task_id: task.task_id, phase };
+}
+
+function assertTaskLeaseActive(task) {
+  if (activeTask?.task_id === task.task_id && activeTask.leaseLost) {
+    throw Object.assign(new Error('The Oracle task lease is no longer active.'), { leaseLost: true });
+  }
 }
 
 async function completeTask(task, payload) {
@@ -136,6 +147,7 @@ async function processSearchTask(browser, task) {
     new Set(),
     'Aflaam search',
   );
+  assertTaskLeaseActive(task);
   currentPhase = 'returning_results';
   await completeTask(task, searchResultJson(task, outcome));
 }
@@ -151,6 +163,7 @@ async function processResolveTask(browser, task) {
     new Set(),
     'Aflaam media resolution',
   );
+  assertTaskLeaseActive(task);
   const selected = variants.find(variant => variant.quality === request.preferred_quality) || variants[0];
   if (!selected) {
     throw new Error('Aflaam returned no validated downloadable quality.');
@@ -160,6 +173,7 @@ async function processResolveTask(browser, task) {
   if (acknowledgement?.accepted !== true || !acknowledgement.import_id) {
     throw new Error('Laravel did not acknowledge the import.');
   }
+  assertTaskLeaseActive(task);
 
   try {
     await completeTask(task, {
@@ -191,6 +205,17 @@ async function processTask(browser, task) {
     }
     throw new Error('The Oracle task operation is not supported.');
   } catch (error) {
+    if (error?.httpStatus === 409) {
+      if (activeTask) {
+        activeTask.leaseLost = true;
+      }
+      process.stderr.write(`task=${task.task_id} status=lease_lost reason=${safeMessage(error)}\n`);
+      return;
+    }
+    if (error?.leaseLost || activeTask?.leaseLost) {
+      process.stderr.write(`task=${task.task_id} status=lease_lost reason=${safeMessage(error)}\n`);
+      return;
+    }
     if (error?.importAccepted) {
       process.stderr.write(`task=${task.task_id} status=callback_pending reason=${safeMessage(error)}\n`);
       return;
@@ -220,6 +245,13 @@ async function runHeartbeatLoop() {
       failures = 0;
       await new Promise(resolve => setTimeout(resolve, 5000));
     } catch (error) {
+      if (error?.httpStatus === 409 && activeTask) {
+        activeTask.leaseLost = true;
+        process.stderr.write(`task=${activeTask.task_id} status=lease_lost reason=${safeMessage(error)}\n`);
+        failures = 0;
+        await new Promise(resolve => setTimeout(resolve, 5000));
+        continue;
+      }
       failures += 1;
       const retryMs = heartbeatRetryDelay(failures);
       process.stderr.write(`status=heartbeat_retry failures=${failures} retry_ms=${retryMs} reason=${safeMessage(error)}\n`);

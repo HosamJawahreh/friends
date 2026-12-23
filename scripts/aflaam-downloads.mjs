@@ -41,7 +41,7 @@ export function extractAflaamDownloadOptions(anchors) {
 function isAuthorizedMediaUrl(value) {
   try {
     const url = new URL(value);
-    return url.protocol === 'https:' && !url.username && !url.password
+    return url.protocol === 'https:' && url.port === '' && !url.username && !url.password
       && authorizedMediaHosts().some(host => url.hostname === host || url.hostname.endsWith(`.${host}`));
   } catch {
     return false;
@@ -49,27 +49,44 @@ function isAuthorizedMediaUrl(value) {
 }
 
 function rangeResponseDetails(response) {
-  if (!response || response.status() !== 206 || !isAuthorizedMediaUrl(response.url())) {
-    return null;
+  if (!response) {
+    return { accepted: false, host: 'unknown', status: 0, contentType: 'unknown', reason: 'missing_response' };
   }
 
-  return response.headers().then(headers => {
-    const contentRange = String(headers['content-range'] || '');
-    const match = contentRange.match(/^bytes 0-0\/(\d+)$/iu);
-    const contentType = String(headers['content-type'] || '').split(';', 1)[0].trim().toLowerCase();
-    const contentDisposition = String(headers['content-disposition'] || '').toLowerCase();
-    const attachment = contentDisposition.includes('attachment');
-    if (!match || (!contentType.startsWith('video/') && !(contentType === 'application/octet-stream' && attachment))) {
-      return null;
-    }
+  let host = 'unknown';
+  try {
+    host = new URL(response.url()).hostname;
+  } catch {
+    return { accepted: false, host, status: response.status(), contentType: 'unknown', reason: 'invalid_response_url' };
+  }
+  const status = response.status();
+  if (!isAuthorizedMediaUrl(response.url())) {
+    return { accepted: false, host, status, contentType: 'unknown', reason: 'unauthorized_host' };
+  }
+  if (status !== 206) {
+    return { accepted: false, host, status, contentType: 'unknown', reason: 'range_status_not_206' };
+  }
 
-    return {
-      url: response.url(),
-      headers,
-      contentType,
-      contentLength: Number(match[1]),
-    };
-  });
+  const headers = response.headers();
+  const contentRange = String(headers['content-range'] || '');
+  const match = contentRange.match(/^bytes 0-0\/(\d+)$/iu);
+  const contentType = String(headers['content-type'] || '').split(';', 1)[0].trim().toLowerCase();
+  if (!match) {
+    return { accepted: false, host, status, contentType: contentType || 'unknown', reason: 'invalid_content_range' };
+  }
+  if (!contentType.startsWith('video/') && contentType !== 'application/octet-stream') {
+    return { accepted: false, host, status, contentType: contentType || 'unknown', reason: 'unsupported_content_type' };
+  }
+
+  return {
+    accepted: true,
+    url: response.url(),
+    host,
+    status,
+    headers,
+    contentType,
+    contentLength: Number(match[1]),
+  };
 }
 
 function downloadFilename(contentDisposition, fallbackUrl) {
@@ -105,6 +122,7 @@ export async function resolveAflaamDownloads(context, movieUrl, preferredQuality
 
   const detailPage = await context.newPage();
   const mediaHosts = authorizedMediaHosts();
+  const responseDiagnostics = [];
   try {
     await installMoviePageAdBlocking(detailPage, [...aflaamHosts]);
     const detailResponse = await detailPage.goto(source.href, { waitUntil: 'domcontentloaded', timeout: 20000 });
@@ -159,10 +177,19 @@ export async function resolveAflaamDownloads(context, movieUrl, preferredQuality
           await probePage.goto(mediaLink.url, { waitUntil: 'commit', timeout: 20000 }).catch(() => null);
           let rangeDetails = null;
           for (const response of responses.reverse()) {
-            rangeDetails = await rangeResponseDetails(response);
-            if (rangeDetails) {
-              break;
+            const candidate = rangeResponseDetails(response);
+            if (!candidate.accepted) {
+              responseDiagnostics.push({
+                quality: option.quality,
+                host: candidate.host,
+                status: candidate.status,
+                content_type: candidate.contentType,
+                reason: candidate.reason,
+              });
+              continue;
             }
+            rangeDetails = candidate;
+            break;
           }
           if (!rangeDetails || rangeDetails.contentLength <= 0) {
             continue;
@@ -191,7 +218,10 @@ export async function resolveAflaamDownloads(context, movieUrl, preferredQuality
       }
     }
 
-    throw new Error('Aflaam listed download qualities, but no authorized media host returned a valid Range response.');
+    const diagnostic = responseDiagnostics.slice(-6).map(item =>
+      `${item.quality}:${item.host}:HTTP_${item.status}:${item.content_type}:${item.reason}`,
+    ).join('; ');
+    throw new Error(`Aflaam listed download qualities, but no authorized media host returned a valid Range response${diagnostic ? ` (${diagnostic})` : ''}.`);
   } finally {
     await detailPage.close().catch(() => {});
   }

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  heartbeatPayload,
   heartbeatRetryDelay,
   searchResultJson,
   shouldAcknowledgeTaskFailure,
@@ -86,6 +87,14 @@ test('heartbeat retries use bounded exponential delays', () => {
   assert.deepEqual([1, 2, 3, 4, 5, 9].map(heartbeatRetryDelay), [1000, 2000, 4000, 8000, 8000, 8000]);
 });
 
+test('a task lease conflict ends task-specific heartbeats and reports only the worker idle heartbeat', () => {
+  assert.deepEqual(heartbeatPayload({ task_id: 'task-1' }, 'searching_aflaam'), {
+    task_id: 'task-1', phase: 'searching_aflaam',
+  });
+  assert.deepEqual(heartbeatPayload({ task_id: 'task-1', leaseLost: true }, 'searching_aflaam'), { phase: 'idle' });
+  assert.deepEqual(heartbeatPayload(null, 'idle'), { phase: 'idle' });
+});
+
 test('a completion is not followed by a duplicate failure acknowledgement unless Laravel explicitly rejected validation', () => {
   assert.equal(shouldAcknowledgeTaskFailure(new Error('navigation failed')), true);
   assert.equal(shouldAcknowledgeTaskFailure(Object.assign(new Error('validation failed'), {
@@ -98,5 +107,9 @@ test('a completion is not followed by a duplicate failure acknowledgement unless
   assert.equal(shouldAcknowledgeTaskFailure(Object.assign(new Error('server error'), {
     completionAttempted: true,
     httpStatus: 500,
+  })), false);
+  assert.equal(shouldAcknowledgeTaskFailure(Object.assign(new Error('lease expired'), {
+    completionAttempted: true,
+    httpStatus: 409,
   })), false);
 });
