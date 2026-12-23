@@ -19,6 +19,8 @@ function createFakePage(evaluate) {
     },
     url: () => currentUrl,
     evaluate,
+    async route() {},
+    on() {},
     async close() {
       this.closed = true;
     },

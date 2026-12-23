@@ -18,6 +18,8 @@ function createPage({ finalUrl, statusOk = true, downloadHref = '/download/', an
       }
       return { evaluateAll: async callback => callback(anchors) };
     },
+    async route() {},
+    on() {},
     async close() {
       this.closed = true;
     },

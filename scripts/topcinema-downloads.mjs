@@ -1,4 +1,5 @@
 import { topCinemaHosts } from './movie-source-sites.mjs';
+import { installMoviePageAdBlocking } from './movie-source-adblock.mjs';
 
 export async function resolveTopCinemaDownloads(context, movieUrl) {
   let requestedMovieUrl;
@@ -14,6 +15,7 @@ export async function resolveTopCinemaDownloads(context, movieUrl) {
 
   const page = await context.newPage();
   try {
+    await installMoviePageAdBlocking(page);
     const response = await page.goto(movieUrl, { waitUntil: 'domcontentloaded', timeout: 15000 });
     if (!response?.ok() || !topCinemaHosts.includes(new URL(page.url()).hostname)) {
       throw new Error('TopCinema movie page is unavailable.');
@@ -38,6 +40,7 @@ export async function resolveTopCinemaDownloads(context, movieUrl) {
     for (const server of servers) {
       const serverPage = await context.newPage();
       try {
+        await installMoviePageAdBlocking(serverPage);
         const serverResponse = await serverPage.goto(server.href, { waitUntil: 'domcontentloaded', timeout: 15000 });
         if (!serverResponse?.ok() || new URL(serverPage.url()).hostname !== 'down.vidtube.one') continue;
         const direct = await serverPage.locator('a[href*=".mp4"]').evaluateAll(anchors => anchors

@@ -1,9 +1,11 @@
 import { searchTopCinema } from './topcinema.mjs';
 import { topCinemaHosts } from './movie-source-sites.mjs';
+import { installMoviePageAdBlocking } from './movie-source-adblock.mjs';
 
 export async function searchProvider(context, site, query) {
   const page = await context.newPage();
   try {
+    await installMoviePageAdBlocking(page);
     const landing = await page.goto(site.origin, {
       waitUntil: 'domcontentloaded', timeout: Number(process.env.MOVIE_SOURCE_NAVIGATION_TIMEOUT_MS || 12000),
     });
