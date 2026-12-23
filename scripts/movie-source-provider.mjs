@@ -1,15 +1,22 @@
 import { searchTopCinema } from './topcinema.mjs';
-import { topCinemaHosts } from './movie-source-sites.mjs';
+import { aflaamHosts, myCimaHosts, topCinemaHosts } from './movie-source-sites.mjs';
 import { installMoviePageAdBlocking } from './movie-source-adblock.mjs';
 import { extractTopCinemaMicrodata } from './topcinema-microdata.mjs';
 import { searchMyCima } from './mycima.mjs';
+import { searchAflaam } from './aflaam.mjs';
 
 export async function searchProvider(context, site, query) {
   const page = await context.newPage();
   try {
-    await installMoviePageAdBlocking(page);
+    const navigationHosts = site.name === 'Aflaam' ? aflaamHosts
+      : site.name === 'MyCima' ? myCimaHosts
+        : topCinemaHosts;
+    await installMoviePageAdBlocking(page, navigationHosts);
     if (site.name === 'MyCima') {
       return await searchMyCima(query, page);
+    }
+    if (site.name === 'Aflaam') {
+      return await searchAflaam(query, page, site.origin);
     }
     const landingUrl = new URL('/wp-json/', site.origin).href;
     const landing = await page.goto(landingUrl, {

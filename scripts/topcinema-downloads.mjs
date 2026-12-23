@@ -103,6 +103,7 @@ async function mediaVariant(context, page, response, server, movieUrl, userAgent
     accept_ranges: media.headers['accept-ranges'] || '',
     user_agent: userAgent,
     cookie: cookies.map(cookie => `${cookie.name}=${cookie.value}`).join('; '),
+    cookie_host: new URL(media.url).hostname,
   };
 }
 
@@ -227,6 +228,7 @@ async function resolveServerOption(context, server, movieUrl, userAgent) {
       accept_ranges: observed.media.headers['accept-ranges'] || '',
       user_agent: userAgent,
       cookie: (await context.cookies(observed.media.url)).map(cookie => `${cookie.name}=${cookie.value}`).join('; '),
+      cookie_host: new URL(observed.media.url).hostname,
     };
   } finally {
     await page.close().catch(() => {});

@@ -28,7 +28,7 @@ export async function resolveMyCimaDownloads(context, movieUrl) {
     } catch {}
   });
   try {
-    await installMoviePageAdBlocking(page);
+    await installMoviePageAdBlocking(page, myCimaHosts);
     const response = await page.goto(movieUrl, { waitUntil: 'domcontentloaded', timeout: 20000 });
     if (!response?.ok() || new URL(page.url()).hostname !== 'mycima.fly') throw new Error('MyCima movie page is unavailable.');
     const options = await page.locator('a[href*="secure_stream"]').evaluateAll(anchors => anchors.map(anchor => ({
@@ -38,7 +38,7 @@ export async function resolveMyCimaDownloads(context, movieUrl) {
     for (const option of orderMyCimaQualities(options)) {
       const downloadPage = await context.newPage();
       try {
-        await installMoviePageAdBlocking(downloadPage);
+        await installMoviePageAdBlocking(downloadPage, [...myCimaHosts, ...myCimaMediaHosts]);
         const mediaResponses = [];
         downloadPage.on('response', mediaResponse => {
           if (safeHost(mediaResponse.url())) mediaResponses.push(mediaResponse);
@@ -75,7 +75,8 @@ export async function resolveMyCimaDownloads(context, movieUrl) {
           referer: movieUrl, content_type: headers['content-type'],
           content_length: Number(headers['content-length'] || 0), accept_ranges: headers['accept-ranges'] || '',
           user_agent: userAgent,
-          cookie: cookies.map(cookie => `${cookie.name}=${cookie.value}`).join('; ') });
+          cookie: cookies.map(cookie => `${cookie.name}=${cookie.value}`).join('; '),
+          cookie_host: new URL(finalUrl).hostname });
         await download.cancel().catch(() => {});
         break;
       } catch {

@@ -21,7 +21,7 @@
                         <small data-import-error>{{ $import->error }}</small>
                     </span>
                     <span class="movie-import-actions">
-                        @if ($import->source === 'TopCinema' && $import->status === 'failed')
+                        @if (in_array($import->source, config('movie_imports.providers'), true) && $import->status === 'failed')
                             <form method="POST" action="{{ route('admin.library.movies.imports.start', $import) }}">
                                 @csrf
                                 <button class="text-button" type="submit">Retry download →</button>

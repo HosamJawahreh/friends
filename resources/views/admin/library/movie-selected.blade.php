@@ -41,7 +41,7 @@
                     <button class="source-import-button" type="submit">Download and verify movie →</button>
                 </form>
             @else
-                <p role="status">Neither MyCima nor TopCinema returned a valid downloadable file. The metadata cannot be imported as playable media.</p>
+                <p role="status">None of the checked providers returned a validated media file. Metadata alone cannot be imported as playable media.</p>
             @endif
             <a href="{{ route('admin.library.movies.create') }}">Upload a video you own to your private library →</a>
         </section>

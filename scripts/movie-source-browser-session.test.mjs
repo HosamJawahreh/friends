@@ -4,10 +4,24 @@ import {
   BrowserInfrastructureError,
   ProviderTimeoutError,
   connectOverCdpWithRetry,
+  disconnectFromCdp,
   waitForAutomaticChallenge,
   withDefaultContext,
   withIsolatedContext,
 } from './movie-source-browser-session.mjs';
+
+test('worker disconnect closes only its CDP client connection and leaves the shared browser open', () => {
+  let clientConnectionClosed = false;
+  let sharedBrowserClosed = false;
+  const browser = {
+    close() { sharedBrowserClosed = true; },
+    _connection: { close() { clientConnectionClosed = true; } },
+  };
+
+  assert.equal(disconnectFromCdp(browser), true);
+  assert.equal(clientConnectionClosed, true);
+  assert.equal(sharedBrowserClosed, false);
+});
 
 test('a transient CDP failure reconnects within the bounded retry count', async () => {
   let attempts = 0;

@@ -12,6 +12,16 @@ export class ProviderTimeoutError extends Error {
   }
 }
 
+export function disconnectFromCdp(browser) {
+  const connection = browser?._connection;
+  if (typeof connection?.close !== 'function') {
+    return false;
+  }
+
+  connection.close();
+  return true;
+}
+
 export async function connectOverCdpWithRetry(connect, endpoint, timeoutMs, attempts = 2, baseDelayMs = 250) {
   let lastError;
 

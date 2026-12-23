@@ -7,6 +7,8 @@ use App\Models\MovieImport;
 use App\Models\User;
 use App\Support\MovieSourceBrowser;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
@@ -57,6 +59,12 @@ class MovieImportStatusTest extends TestCase
         Storage::fake('local');
         Process::preventStrayProcesses();
         Process::fake(fn () => Process::result(errorOutput: 'Probe failed.', exitCode: 1));
+        Http::fake(['serv-stream.cdn-video.xyz/*' => Http::response('', 206, [
+            'Content-Type' => 'video/mp4',
+            'Content-Range' => 'bytes 0-0/20000000',
+            'Content-Length' => '1',
+            'Accept-Ranges' => 'bytes',
+        ])]);
         config(['movie_imports.authorized_media_hosts' => ['cdn-video.xyz']]);
         $admin = User::factory()->create(['is_admin' => true]);
         $import = MovieImport::query()->create([
@@ -73,6 +81,7 @@ class MovieImportStatusTest extends TestCase
                 'quality' => '720p', 'url' => 'https://serv-stream.cdn-video.xyz/joker.mp4?token=short',
                 'referer' => 'https://down.vidtube.one/d/joker',
                 'user_agent' => 'Oracle Chrome Test Agent', 'cookie' => 'session=temporary',
+                'cookie_host' => 'serv-stream.cdn-video.xyz',
             ]]]);
 
         app()->call([new ImportMovie($import->id), 'handle']);
@@ -81,5 +90,54 @@ class MovieImportStatusTest extends TestCase
         $this->assertDatabaseCount('movies', 0);
         Process::assertRan(fn ($process): bool => in_array('https://serv-stream.cdn-video.xyz/joker.mp4?token=short', $process->command, true)
             && in_array("Referer: https://down.vidtube.one/d/joker\r\nUser-Agent: Oracle Chrome Test Agent\r\nCookie: session=temporary\r\n", $process->command, true));
+    }
+
+    public function test_import_attempts_providers_in_priority_order_until_file_verification_fails_or_succeeds(): void
+    {
+        Storage::fake('local');
+        Process::preventStrayProcesses();
+        Process::fake(fn () => Process::result(errorOutput: 'Source unavailable.', exitCode: 1));
+        Http::fake(['cdn-video.xyz/*' => Http::response('', 206, [
+            'Content-Type' => 'video/mp4',
+            'Content-Range' => 'bytes 0-0/20000000',
+            'Content-Length' => '1',
+            'Accept-Ranges' => 'bytes',
+        ])]);
+        Log::spy();
+        config(['movie_imports.authorized_media_hosts' => ['cdn-video.xyz']]);
+        $admin = User::factory()->create(['is_admin' => true]);
+        $sources = [
+            'Aflaam' => 'https://aflaam.com/movie/920/joker',
+            'MyCima' => 'https://mycima.fly/movie/joker-2019',
+            'TopCinema' => 'https://web6.topcinema.fan/joker-2019/',
+        ];
+        $import = MovieImport::query()->create([
+            'user_id' => $admin->id,
+            'title' => 'Joker (2019)',
+            'source' => 'Aflaam',
+            'source_url' => $sources['Aflaam'],
+            'status' => 'queued',
+            'source_metadata' => ['sources' => $sources, 'selected_quality' => '720p'],
+        ]);
+        $browser = $this->mock(MovieSourceBrowser::class);
+        foreach ($sources as $provider => $sourceUrl) {
+            $browser->shouldReceive('run')->once()->with('resolve', $sourceUrl, $provider)->andReturn([
+                'variants' => [[
+                    'quality' => $provider === 'MyCima' ? '1080p' : '720p',
+                    'server' => 'cdn-video.xyz',
+                    'url' => 'https://cdn-video.xyz/'.strtolower($provider).'.mp4',
+                    'referer' => $sourceUrl,
+                ]],
+            ]);
+        }
+
+        app()->call([new ImportMovie($import->id), 'handle']);
+
+        $this->assertSame('failed', $import->fresh()->status);
+        $this->assertSame('TopCinema', $import->fresh()->source);
+        $this->assertSame('720p', $import->fresh()->source_metadata['selected_quality']);
+        Log::shouldHaveReceived('notice')->times(3)->withArgs(fn (string $message, array $context): bool => $message === 'Movie provider file failed verification; trying the next provider.'
+            && in_array($context['provider'] ?? null, ['Aflaam', 'MyCima', 'TopCinema'], true)
+        );
     }
 }

@@ -45,7 +45,7 @@ class MovieSourceBrowser
     {
         $providers = array_filter(array_map('trim', explode(',', $site ?? implode(',', config('movie_imports.providers')))));
         $host = parse_url($value, PHP_URL_HOST);
-        $allowedMovieHosts = ['mycima.fly', 'azrak.cddn.space', 'topcineema.guru', 'web6.topcinema.fan', 'topcineema.com', 'web.topcineema.com'];
+        $allowedMovieHosts = ['aflaam.com', 'mycima.fly', 'azrak.cddn.space', 'af2.dl365s.com', 'topcineema.guru', 'web6.topcinema.fan', 'topcineema.com', 'web.topcineema.com'];
         if (! in_array($action, ['search', 'resolve'], true)
             || ($action === 'search' && array_diff($providers, config('movie_imports.providers')) !== [])
             || ($action === 'resolve' && (parse_url($value, PHP_URL_SCHEME) !== 'https'

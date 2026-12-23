@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Exceptions\MovieImportCancelledException;
 use App\Models\MovieImport;
+use App\Support\MediaResponseUrlValidator;
 use App\Support\MovieImportIdentity;
 use App\Support\MovieLibraryWriter;
 use App\Support\MovieSourceBrowser;
@@ -31,9 +32,10 @@ class ImportMovie implements ShouldQueue
 
     private const MAX_BYTES = 2_147_483_648;
 
-    public function __construct(public int $importId, public bool $directDownload = false) {}
+    /** @param array<string, mixed>|null $resolvedVariant */
+    public function __construct(public int $importId, public bool $directDownload = false, public ?array $resolvedVariant = null) {}
 
-    public function handle(MovieImportIdentity $identity, MovieLibraryWriter $writer, PosterArtworkGenerator $posters, MovieSourceBrowser $browser, ?ExecutableFinder $executableFinder = null): void
+    public function handle(MovieImportIdentity $identity, MovieLibraryWriter $writer, PosterArtworkGenerator $posters, MovieSourceBrowser $browser, MediaResponseUrlValidator $mediaValidator, ?ExecutableFinder $executableFinder = null): void
     {
         $executableFinder ??= new ExecutableFinder;
         $diagnosticId = (string) Str::uuid();
@@ -47,19 +49,25 @@ class ImportMovie implements ShouldQueue
         }
 
         $import = MovieImport::query()->findOrFail($this->importId);
-        $mediaUrl = null;
-        $downloadVariant = null;
         $sourceUrls = $import->source_metadata['sources'] ?? [$import->source => $import->source_url];
-        foreach (array_values(array_unique([$import->source, ...config('movie_imports.providers')])) as $provider) {
+        $downloadCandidates = [];
+        foreach (config('movie_imports.providers') as $provider) {
             $sourceUrl = $sourceUrls[$provider] ?? null;
             if (! is_string($sourceUrl)) {
                 continue;
             }
+
+            if ($provider === $import->source && is_array($this->resolvedVariant)) {
+                $downloadCandidates[] = ['provider' => $provider, 'source_url' => $sourceUrl, 'variant' => $this->resolvedVariant];
+            }
+
             try {
                 $resolved = $browser->run('resolve', $sourceUrl, $provider);
             } catch (Throwable $exception) {
                 Log::notice('Movie provider could not resolve a fresh download URL.', [
-                    'import_id' => $this->importId, 'provider' => $provider, 'error' => $exception->getMessage(),
+                    'import_id' => $this->importId,
+                    'provider' => $provider,
+                    'error' => $this->sanitizeDiagnosticText($exception->getMessage()),
                 ]);
 
                 continue;
@@ -69,35 +77,22 @@ class ImportMovie implements ShouldQueue
             $downloadVariant = collect($resolvedVariants)->first(
                 fn (mixed $variant): bool => is_array($variant) && ($variant['quality'] ?? null) === $preferredQuality,
             ) ?? ($resolvedVariants[0] ?? null);
-            if (is_array($downloadVariant) && is_string($downloadVariant['url'] ?? null)) {
-                $mediaUrl = $downloadVariant['url'];
-                if ($provider !== $import->source) {
-                    $import->source = $provider;
-                    $import->source_url = $sourceUrl;
-                }
-                break;
+            if (is_array($downloadVariant)) {
+                $downloadCandidates[] = ['provider' => $provider, 'source_url' => $sourceUrl, 'variant' => $downloadVariant];
             }
         }
-        $mediaHost = is_string($mediaUrl) ? parse_url($mediaUrl, PHP_URL_HOST) : null;
-        $approvedMediaHost = collect(config('movie_imports.authorized_media_hosts', []))
-            ->contains(fn (string $host): bool => $mediaHost === $host || (is_string($mediaHost) && str_ends_with($mediaHost, '.'.$host)));
-        if (! in_array($import->source, config('movie_imports.providers'), true)
-            || ! is_string($mediaUrl)
-            || parse_url($mediaUrl, PHP_URL_SCHEME) !== 'https'
-            || ! $approvedMediaHost) {
+        $downloadCandidates = array_values(array_filter($downloadCandidates, fn (array $candidate): bool => is_string($candidate['variant']['url'] ?? null)
+            && $this->isApprovedMediaUrl($candidate['variant']['url'])
+        ));
+        if ($downloadCandidates === []) {
             $import->update([
                 'status' => 'failed',
                 'phase' => 'Source unavailable',
-                'error' => 'This source is not approved for download.',
+                'error' => 'No provider returned a validated downloadable movie file.',
             ]);
 
             return;
         }
-        $import->source_metadata = array_merge($import->source_metadata ?? [], [
-            'selected_quality' => $downloadVariant['quality'] ?? '',
-            'selected_server' => $downloadVariant['server'] ?? '',
-        ]);
-        $import->save();
         $directory = 'movies/.imports/'.$import->getKey();
         $posterPath = null;
         $disk = Storage::disk('local');
@@ -116,14 +111,77 @@ class ImportMovie implements ShouldQueue
                 throw new RuntimeException('This movie is already in the library.');
             }
 
-            $variants = [['quality' => 0, 'url' => $mediaUrl]];
-            $this->ensureImportIsRunning();
-
             $temporary = $directory.'/movie.mp4';
-            $referer = $downloadVariant['referer'] ?? $import->source_url;
-            $lastError = $this->download($import, [$downloadVariant], $referer, $temporary, $disk, $diagnosticId, $executableFinder);
+            $lastError = 'No provider returned a validated downloadable movie file.';
+            $downloaded = false;
+            foreach ($downloadCandidates as $candidate) {
+                $provider = $candidate['provider'];
+                $sourceUrl = $candidate['source_url'];
+                try {
+                    $downloadVariant = $mediaValidator->validate($candidate['variant'], $sourceUrl);
+                } catch (Throwable $exception) {
+                    $lastError = $this->sanitizeDiagnosticText($exception->getMessage());
+                    Log::notice('Movie provider media preflight failed; trying the next provider.', [
+                        'diagnostic_id' => $diagnosticId,
+                        'import_id' => $this->importId,
+                        'provider' => $provider,
+                        'quality' => $candidate['variant']['quality'] ?? null,
+                        'server' => $candidate['variant']['server'] ?? null,
+                        'reason' => $lastError,
+                    ]);
 
-            if ($lastError !== null) {
+                    continue;
+                }
+                $import->source = $provider;
+                $import->source_url = $sourceUrl;
+                $import->source_metadata = array_merge($import->source_metadata ?? [], [
+                    'selected_provider' => $provider,
+                    'selected_source_url' => $sourceUrl,
+                    'selected_quality' => $downloadVariant['quality'] ?? '',
+                    'selected_server' => $downloadVariant['server'] ?? parse_url($downloadVariant['url'], PHP_URL_HOST),
+                ]);
+                $import->save();
+
+                $this->ensureImportIsRunning();
+                try {
+                    $lastError = $this->download(
+                        $import,
+                        [$downloadVariant],
+                        $downloadVariant['referer'] ?? $sourceUrl,
+                        $temporary,
+                        $disk,
+                        $diagnosticId,
+                        $executableFinder,
+                    );
+                } catch (MovieImportCancelledException $exception) {
+                    throw $exception;
+                } catch (Throwable $exception) {
+                    $lastError = $this->sanitizeDiagnosticText($exception->getMessage());
+                    Log::notice('Movie provider download attempt failed; trying the next provider.', [
+                        'diagnostic_id' => $diagnosticId,
+                        'import_id' => $this->importId,
+                        'provider' => $provider,
+                        'quality' => $downloadVariant['quality'] ?? null,
+                        'server' => $downloadVariant['server'] ?? null,
+                        'reason' => $lastError,
+                    ]);
+                }
+
+                if ($lastError === null) {
+                    $downloaded = true;
+                    break;
+                }
+
+                Log::notice('Movie provider file failed verification; trying the next provider.', [
+                    'diagnostic_id' => $diagnosticId,
+                    'import_id' => $this->importId,
+                    'provider' => $provider,
+                    'quality' => $downloadVariant['quality'] ?? null,
+                    'server' => $downloadVariant['server'] ?? null,
+                    'reason' => $this->sanitizeDiagnosticText($lastError),
+                ]);
+            }
+            if (! $downloaded) {
                 throw new RuntimeException(mb_substr($lastError, 0, 500));
             }
 
@@ -133,9 +191,9 @@ class ImportMovie implements ShouldQueue
             $destination = 'movies/'.$name;
             $posterPath = 'movies/Movie.Import.'.$import->getKey().'.poster.webp';
 
-            if ($import->poster_url && in_array(parse_url($import->poster_url, PHP_URL_HOST), ['web6.topcinema.fan', 'topcineema.guru', 'mycima.fly', 'image.tmdb.org'], true)) {
+            if ($import->poster_url && in_array(parse_url($import->poster_url, PHP_URL_HOST), ['images.aflaam.com', 'aflaam.com', 'web6.topcinema.fan', 'topcineema.guru', 'mycima.fly', 'image.tmdb.org'], true)) {
                 try {
-                    $response = Http::timeout(30)->get($import->poster_url);
+                    $response = Http::timeout(30)->withoutRedirecting()->get($import->poster_url);
                     if ($response->successful() && strlen($response->body()) <= 8_000_000) {
                         $artwork = $posters->convertToPortraitWebp($response->body());
                         $disk->put($posterPath, $artwork['contents']);
@@ -243,7 +301,7 @@ class ImportMovie implements ShouldQueue
             $sourceProbeError = '';
             if ($sourceDuration <= 0) {
                 $sourceProbe = Process::timeout((int) config('movie_imports.timeouts.media_inspection_seconds', 45))->run([
-                    $ffprobeBinary, '-v', 'error', '-headers', $this->mediaRequestHeaders($variant, $referer),
+                    $ffprobeBinary, '-v', 'error', '-headers', $this->mediaRequestHeaders($variant, $referer, $url),
                     '-show_entries', 'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1',
                     ...$this->httpsTlsOptions($url), '-i', $url,
                 ]);
@@ -271,7 +329,7 @@ class ImportMovie implements ShouldQueue
                 continue;
             }
 
-            $ffmpegCommand = [$ffmpegBinary, '-nostdin', '-y', '-loglevel', 'error', '-nostats', '-stats_period', '1', '-progress', 'pipe:1', '-rw_timeout', '30000000', '-headers', $this->mediaRequestHeaders($variant, $referer)];
+            $ffmpegCommand = [$ffmpegBinary, '-nostdin', '-y', '-loglevel', 'error', '-nostats', '-stats_period', '1', '-progress', 'pipe:1', '-rw_timeout', '30000000', '-headers', $this->mediaRequestHeaders($variant, $referer, $url)];
             if (($variant['format'] ?? null) === 'hls') {
                 array_push($ffmpegCommand, '-allowed_extensions', 'ALL', '-f', 'hls');
             }
@@ -418,17 +476,35 @@ class ImportMovie implements ShouldQueue
     }
 
     /** @param array<string, mixed> $variant */
-    private function mediaRequestHeaders(array $variant, string $referer): string
+    private function mediaRequestHeaders(array $variant, string $referer, string $mediaUrl): string
     {
         $headers = ['Referer: '.str_replace(["\r", "\n"], '', (string) ($variant['referer'] ?? $referer))];
-        foreach (['user_agent' => 'User-Agent', 'cookie' => 'Cookie'] as $key => $header) {
-            $value = $variant[$key] ?? null;
-            if (is_string($value) && $value !== '' && ! str_contains($value, "\r") && ! str_contains($value, "\n")) {
-                $headers[] = $header.': '.$value;
-            }
+        $userAgent = $variant['user_agent'] ?? null;
+        if (is_string($userAgent) && $userAgent !== '' && ! str_contains($userAgent, "\r") && ! str_contains($userAgent, "\n")) {
+            $headers[] = 'User-Agent: '.$userAgent;
+        }
+
+        $cookie = $variant['cookie'] ?? null;
+        $mediaHost = parse_url($mediaUrl, PHP_URL_HOST);
+        if (is_string($cookie) && $cookie !== '' && ($variant['cookie_host'] ?? null) === $mediaHost
+            && ! str_contains($cookie, "\r") && ! str_contains($cookie, "\n")) {
+            $headers[] = 'Cookie: '.$cookie;
         }
 
         return implode("\r\n", $headers)."\r\n";
+    }
+
+    private function isApprovedMediaUrl(string $url): bool
+    {
+        $parsed = parse_url($url);
+        $host = is_array($parsed) ? strtolower((string) ($parsed['host'] ?? '')) : '';
+        if (! is_array($parsed) || strtolower((string) ($parsed['scheme'] ?? '')) !== 'https'
+            || isset($parsed['user']) || isset($parsed['pass']) || isset($parsed['port'])) {
+            return false;
+        }
+
+        return collect(config('movie_imports.authorized_media_hosts', []))->contains(fn (string $allowedHost): bool => $host === strtolower($allowedHost) || str_ends_with($host, '.'.strtolower($allowedHost))
+        );
     }
 
     private function mediaBinary(string $name, ExecutableFinder $executableFinder): string

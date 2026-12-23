@@ -27,11 +27,12 @@
                         <h2>Find movie details</h2>
                     </div>
                     <ul class="movie-source-badges" aria-label="Available movie sources">
-                        <li>MyCima (primary)</li>
-                        <li>TopCinema (fallback)</li>
+                        <li>Aflaam (primary)</li>
+                        <li>MyCima (fallback)</li>
+                        <li>TopCinema (final fallback)</li>
                     </ul>
                 </div>
-                <p class="movie-source-description">Search TopCinema, select a movie, then review its details and download availability. A movie becomes playable only after its video is verified.</p>
+                <p class="movie-source-description">Search Aflaam first, with MyCima and TopCinema as fallbacks. A movie becomes playable only after its video is verified.</p>
                 <form method="GET" action="{{ route('admin.library.movies.source-search') }}" class="movie-source-form">
                     <label for="source-movie-title">Movie title</label>
                     <div class="movie-source-search-control">

@@ -5,7 +5,7 @@ import { orderMyCimaQualities, resolveMyCimaDownloads } from './mycima-downloads
 import { sites } from './movie-source-sites.mjs';
 
 test('MyCima searches the full title before a year-free retry on the verified endpoint', async () => {
-  assert.deepEqual(sites.map(site => site.name), ['MyCima', 'TopCinema']);
+  assert.deepEqual(sites.map(site => site.name), ['Aflaam', 'MyCima', 'TopCinema']);
   const visited = [];
   const page = {
     goto: async url => { visited.push(url); return { ok: () => true }; },

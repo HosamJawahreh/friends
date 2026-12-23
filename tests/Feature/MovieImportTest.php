@@ -17,16 +17,16 @@ class MovieImportTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_mycima_is_primary_and_topcinema_is_fallback(): void
+    public function test_aflaam_is_primary_followed_by_mycima_and_topcinema(): void
     {
-        $this->assertSame(['MyCima', 'TopCinema'], config('movie_imports.providers'));
+        $this->assertSame(['Aflaam', 'MyCima', 'TopCinema'], config('movie_imports.providers'));
     }
 
     public function test_search_displays_metadata_without_an_import_action(): void
     {
         $admin = User::factory()->create(['is_admin' => true]);
         $browser = $this->mock(MovieSourceBrowser::class);
-        $browser->shouldReceive('run')->once()->with('search', 'Joker (2019)', 'MyCima,TopCinema')->andReturn([
+        $browser->shouldReceive('run')->once()->with('search', 'Joker (2019)', 'Aflaam,MyCima,TopCinema')->andReturn([
             'results' => [[
                 'site' => 'TopCinema', 'post_id' => 114379, 'title' => 'Joker (2019)',
                 'url' => 'https://web6.topcinema.fan/joker-2019/',
@@ -123,7 +123,7 @@ class MovieImportTest extends TestCase
             'is_available' => true,
         ]);
         $browser = $this->mock(MovieSourceBrowser::class);
-        $browser->shouldReceive('run')->once()->with('search', 'Joker', 'MyCima,TopCinema')
+        $browser->shouldReceive('run')->once()->with('search', 'Joker', 'Aflaam,MyCima,TopCinema')
             ->andReturn(['results' => [], 'providers' => [
                 ['name' => 'TopCinema', 'status' => 'NO_RESULTS'],
             ]]);
@@ -137,7 +137,7 @@ class MovieImportTest extends TestCase
         $admin = User::factory()->create(['is_admin' => true]);
         Log::spy();
         $browser = $this->mock(MovieSourceBrowser::class);
-        $browser->shouldReceive('run')->once()->with('search', 'Joker 2019', 'MyCima,TopCinema')->andReturn([
+        $browser->shouldReceive('run')->once()->with('search', 'Joker 2019', 'Aflaam,MyCima,TopCinema')->andReturn([
             'results' => [],
             'providers' => [
                 ['name' => 'TopCinema', 'status' => 'PROVIDER_ERROR', 'message' => 'Provider API returned HTTP 503.'],
@@ -159,7 +159,7 @@ class MovieImportTest extends TestCase
     {
         $admin = User::factory()->create(['is_admin' => true]);
         $browser = $this->mock(MovieSourceBrowser::class);
-        $browser->shouldReceive('run')->once()->with('search', 'Ride Along', 'MyCima,TopCinema')->andReturn([
+        $browser->shouldReceive('run')->once()->with('search', 'Ride Along', 'Aflaam,MyCima,TopCinema')->andReturn([
             'results' => [],
             'providers' => [
                 ['name' => 'MyCima', 'status' => 'NO_RESULTS_RETURNED'],

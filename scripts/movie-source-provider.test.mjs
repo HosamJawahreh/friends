@@ -43,7 +43,8 @@ test('TopCinema provider page remains open until metadata lookups settle', async
     }
     return Promise.resolve({ name: 'Joker (2019)' });
   });
-  const search = searchProvider({ newPage: async () => page }, sites[1], 'Joker (2019)');
+  const topCinema = sites.find(site => site.name === 'TopCinema');
+  const search = searchProvider({ newPage: async () => page }, topCinema, 'Joker (2019)');
   await new Promise(resolve => setImmediate(resolve));
 
   assert.equal(page.closed, false);

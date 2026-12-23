@@ -1,14 +1,25 @@
 <?php
 
 return [
-    'providers' => ['MyCima', 'TopCinema'],
+    'providers' => ['Aflaam', 'MyCima', 'TopCinema'],
+    'provider_hosts' => [
+        'Aflaam' => ['aflaam.com'],
+        'MyCima' => ['mycima.fly'],
+        'TopCinema' => ['web6.topcinema.fan', 'topcineema.com', 'web.topcineema.com', 'topcineema.guru'],
+    ],
+    'download_server_hosts' => [
+        'down.vidtube.one', 'updown.cam', 'bowfile.com', 'down.mdiaload.com',
+        'nitroflare.com', '1fichier.com', '1cloudfile.com', 'ddownload.com',
+    ],
     'authorized_media_hosts' => array_values(array_filter(array_map(
         'trim',
-        explode(',', (string) env('MOVIE_AUTHORIZED_MEDIA_HOSTS', 'cdn-video.xyz,azrak.cddn.space')),
+        explode(',', (string) env('MOVIE_AUTHORIZED_MEDIA_HOSTS', 'cdn-video.xyz,azrak.cddn.space,af2.dl365s.com')),
     ))),
     'node' => env('MOVIE_SOURCE_NODE', 'node'),
     'cdp_url' => env('MOVIE_SOURCE_CDP_URL'),
-    'use_default_cdp_context' => env('MOVIE_SOURCE_USE_DEFAULT_CONTEXT', true),
+    'use_default_cdp_context' => env('MOVIE_SOURCE_USE_DEFAULT_CONTEXT', false),
+    'oracle_import_token' => env('ORACLE_MOVIE_IMPORT_TOKEN'),
+    'oracle_import_user_id' => env('ORACLE_MOVIE_IMPORT_USER_ID'),
     'chrome' => env('MOVIE_SOURCE_CHROME'),
     'ld_library_path' => env('MOVIE_SOURCE_LD_LIBRARY_PATH'),
     'search_lock_seconds' => max(

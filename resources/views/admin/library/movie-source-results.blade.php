@@ -77,7 +77,7 @@
 
         @if ($searchIncomplete && ($results !== [] || $localMovies->isNotEmpty()))
             <div class="source-results-notice" role="status">
-                <strong>TopCinema was unavailable</strong>
+                <strong>One or more movie providers were unavailable</strong>
                 <p>Movie details may be incomplete. You can retry the search now.</p>
             </div>
         @endif

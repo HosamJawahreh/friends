@@ -165,7 +165,8 @@ class MovieImportController extends Controller
             'poster_url' => is_string($movie['poster'] ?? null) && str_starts_with($movie['poster'], 'https://') ? $movie['poster'] : null,
             'source_metadata' => array_intersect_key($movie, array_flip([
                 'original_title', 'year', 'genres', 'director', 'writers', 'cast',
-                'imdb_rating', 'displayed_rating', 'sources',
+                'imdb_rating', 'displayed_rating', 'original_language',
+                'original_language_label', 'subtitle_language', 'subtitle_language_label', 'type', 'sources',
             ])) + [
                 'selected_provider' => $movie['selected_provider'] ?? array_key_first($movie['sources']),
                 'selected_source_url' => $movie['selected_source_url'] ?? $movie['sources'][$movie['selected_provider'] ?? array_key_first($movie['sources'])] ?? '',
