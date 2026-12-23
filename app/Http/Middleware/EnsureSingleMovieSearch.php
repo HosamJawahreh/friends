@@ -18,6 +18,10 @@ class EnsureSingleMovieSearch
      */
     public function handle(Request $request, Closure $next): Response
     {
+        if ($request->filled('task_id')) {
+            return $next($request);
+        }
+
         $leaseSeconds = (int) config('movie_imports.search_lock_seconds', 360);
         $lock = Cache::lock('movie-source:active-search', $leaseSeconds);
 

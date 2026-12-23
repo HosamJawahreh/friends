@@ -31,6 +31,10 @@ class MovieImportTest extends TestCase
         $this->assertSame('queued', $task->status);
         $this->assertSame(['query' => 'joker 2019'], $task->request_payload);
         $this->assertStringContainsString($task->task_id, $response->headers->get('Location'));
+        $this->actingAs($admin)->get(route('admin.library.movies.source-search', [
+            'title' => 'joker 2019',
+            'task_id' => $task->task_id,
+        ]))->assertOk()->assertSee('Queued')->assertSee('Task status');
     }
 
     public function test_completed_aflaam_search_json_is_shown_in_the_review_results_page(): void

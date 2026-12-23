@@ -2440,7 +2440,7 @@ movieSourceForm?.addEventListener('submit', async (event) => {
         }
 
         const response = await fetch(searchUrl, {
-            headers: { Accept: 'application/json' },
+            headers: { Accept: 'text/html' },
             credentials: 'same-origin',
         });
 
