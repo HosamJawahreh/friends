@@ -2,15 +2,12 @@
 
 namespace Tests\Feature;
 
-use App\Jobs\ImportMovie;
 use App\Models\Movie;
-use App\Models\MovieImport;
 use App\Models\User;
 use App\Support\MovieSourceBrowser;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
 
 class MovieImportTest extends TestCase
@@ -71,46 +68,99 @@ class MovieImportTest extends TestCase
         $this->assertDatabaseCount('movie_imports', 0);
     }
 
-    public function test_selected_movie_can_queue_an_approved_direct_video_and_preserve_merged_metadata(): void
+    public function test_aflaam_joker_match_is_the_primary_download_choice_and_topcinema_metadata_supplements_it(): void
     {
         $admin = User::factory()->create(['is_admin' => true]);
-        config(['movie_imports.authorized_media_hosts' => ['cdn-video.xyz']]);
-        Queue::fake([ImportMovie::class]);
-        $token = Crypt::encryptString(json_encode([
-            'title' => 'Joker (2019)', 'description' => 'Arthur Fleck story.',
-            'poster' => 'https://web6.topcinema.fan/joker.jpg',
-            'year' => '2019', 'director' => ['Todd Phillips'],
-            'sources' => [
-                'MyCima' => 'https://mycima.fly/joker/',
-                'TopCinema' => 'https://web6.topcinema.fan/joker/',
+        $browser = $this->mock(MovieSourceBrowser::class);
+        $browser->shouldReceive('run')->once()->with('search', 'joker 2019', 'Aflaam,MyCima,TopCinema')->andReturn([
+            'results' => [
+                [
+                    'site' => 'TopCinema', 'post_id' => 114379, 'title' => 'Joker (2019)',
+                    'url' => 'https://web6.topcinema.fan/joker-2019/', 'poster' => 'https://web6.topcinema.fan/joker.jpg',
+                    'description' => 'TopCinema synopsis.', 'year' => '2019', 'genres' => ['Crime', 'Drama'],
+                    'director' => ['Todd Phillips'], 'cast' => ['Joaquin Phoenix'], 'available' => false,
+                ],
+                [
+                    'site' => 'Aflaam', 'external_id' => '920', 'original_title' => 'Joker', 'title' => 'Joker (2019)',
+                    'url' => 'https://aflaam.com/movie/920/joker', 'poster' => 'https://images.aflaam.com/joker.jpg',
+                    'description' => 'Aflaam synopsis.', 'year' => '2019', 'genres' => ['Crime'],
+                    'available' => false,
+                ],
             ],
+            'providers' => [
+                ['name' => 'Aflaam', 'status' => 'MATCH_FOUND'],
+                ['name' => 'MyCima', 'status' => 'NO_MATCH', 'raw_count' => 2],
+                ['name' => 'TopCinema', 'status' => 'SUCCESS'],
+            ],
+        ]);
+        $search = $this->actingAs($admin)->get(route('admin.library.movies.source-search', ['title' => 'joker 2019']))
+            ->assertOk()->assertSee('Aflaam PRIORITY')->assertSee('Metadata from Aflaam + TopCinema')
+            ->assertSee('Download resolution starts with Aflaam');
+        $result = $search->viewData('results')[0];
+        $this->assertSame('Aflaam', $result['site']);
+        $this->assertSame('Aflaam', $result['download_provider']);
+        $this->assertSame(['Aflaam', 'TopCinema'], array_keys($result['sources']));
+        $this->assertSame(['Todd Phillips'], $result['director']);
+        $this->assertSame(['TopCinema'], $result['metadata_provenance']['director']);
+
+        $browser->shouldReceive('run')->once()->with('resolve', 'https://aflaam.com/movie/920/joker', 'Aflaam')
+            ->andReturn(['variants' => [
+                ['quality' => '720p', 'label' => '822 MB', 'server' => 'af2.dl365s.com', 'url' => 'https://af2.dl365s.com/joker.mp4?temporary=preview'],
+            ]]);
+        $selected = $this->actingAs($admin)->post(route('admin.library.movies.source-select'), [
+            'candidate' => $result['token'],
+        ])->assertOk()->assertSee('Metadata from Aflaam and TopCinema')
+            ->assertSee('Download preview resolved through Aflaam')
+            ->assertSee('fresh URL will be resolved when you import');
+        $selectedMovie = $selected->viewData('movie');
+        $this->assertSame('Aflaam', $selectedMovie['selected_provider']);
+        $this->assertSame(['Aflaam', 'TopCinema'], array_keys($selectedMovie['sources']));
+        $this->assertSame(['TopCinema'], $selectedMovie['metadata_provenance']['director']);
+    }
+
+    public function test_import_form_invokes_oracle_handoff_with_sources_and_quality_but_not_preview_media_url(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        $token = Crypt::encryptString(json_encode([
+            'title' => 'Joker (2019)', 'original_title' => 'Joker', 'year' => '2019',
+            'sources' => [
+                'Aflaam' => 'https://aflaam.com/movie/920/joker',
+                'TopCinema' => 'https://web6.topcinema.fan/joker-2019/',
+            ],
+            'metadata_providers' => ['Aflaam', 'TopCinema'],
+            'metadata_provenance' => ['director' => ['TopCinema']],
             'download_variants' => [[
-                'quality' => '1080p', 'label' => '2.3 GB',
-                'server' => 'down.vidtube.one',
-                'url' => 'https://serv-stream.cdn-video.xyz/joker.mp4?token=short',
+                'quality' => '720p', 'server' => 'af2.dl365s.com',
+                'url' => 'https://af2.dl365s.com/joker.mp4?temporary=preview',
             ]],
         ], JSON_THROW_ON_ERROR));
         $browser = $this->mock(MovieSourceBrowser::class);
-        $browser->shouldReceive('run')->once()->with('resolve', 'https://mycima.fly/joker/', 'MyCima')
-            ->andThrow(new \RuntimeException('MyCima download host timed out.'));
-        $browser->shouldReceive('run')->once()->with('resolve', 'https://web6.topcinema.fan/joker/', 'TopCinema')
-            ->andReturn(['variants' => [
-                ['quality' => '1080p', 'label' => '2.3 GB', 'server' => 'down.vidtube.one', 'url' => 'https://serv-stream.cdn-video.xyz/joker.mp4?token=short'],
-            ]]);
+        $browser->shouldReceive('run')->once()->withArgs(function (string $action, string $input): bool {
+            $payload = json_decode($input, true);
 
-        $selected = $this->actingAs($admin)->post(route('admin.library.movies.source-select'), ['candidate' => $token])
-            ->assertOk()->assertSee('Joker (2019)')->assertSee('Download and verify movie')
-            ->assertSee('MyCima could not resolve a valid download');
+            return $action === 'handoff'
+                && $payload['preferred_quality'] === '720p'
+                && $payload['sources']['Aflaam'] === 'https://aflaam.com/movie/920/joker'
+                && $payload['sources']['TopCinema'] === 'https://web6.topcinema.fan/joker-2019/'
+                && $payload['metadata_provenance']['director'] === ['TopCinema']
+                && ! array_key_exists('media_url', $payload)
+                && ! array_key_exists('download_variants', $payload)
+                && ! str_contains($input, 'temporary=preview');
+        })->andReturn([
+            'accepted' => true,
+            'import_id' => 74,
+            'queue_status' => 'queued',
+            'provider' => 'Aflaam',
+            'quality' => '720p',
+        ]);
+
         $this->actingAs($admin)->post(route('admin.library.movies.import'), [
-            'candidate' => $selected->viewData('token'), 'variant' => 0,
-        ])->assertRedirect(route('admin.library.movies.create'));
+            'candidate' => $token,
+            'variant' => 0,
+        ])->assertRedirect(route('admin.library.movies.create'))
+            ->assertSessionHas('status', 'Movie import accepted. It will be playable after the downloaded file is verified.');
 
-        $this->assertDatabaseHas('movie_imports', ['title' => 'Joker (2019)', 'source' => 'TopCinema', 'status' => 'queued']);
-        $this->assertSame(['Todd Phillips'], MovieImport::query()->firstOrFail()->source_metadata['director']);
-        $this->assertSame('1080p', MovieImport::query()->firstOrFail()->source_metadata['selected_quality']);
-        $this->assertSame('down.vidtube.one', MovieImport::query()->firstOrFail()->source_metadata['selected_server']);
-        $this->assertArrayNotHasKey('download_url', MovieImport::query()->firstOrFail()->source_metadata);
-        Queue::assertPushed(ImportMovie::class, 1);
+        $this->assertDatabaseCount('movie_imports', 0);
         $this->assertDatabaseCount('movies', 0);
     }
 

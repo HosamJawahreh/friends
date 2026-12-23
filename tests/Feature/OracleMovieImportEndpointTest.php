@@ -51,9 +51,18 @@ class OracleMovieImportEndpointTest extends TestCase
         $this->assertSame(['Todd Phillips'], $import->source_metadata['director']);
         $this->assertSame(['Joaquin Phoenix'], $import->source_metadata['cast']);
         $this->assertSame('en', $import->source_metadata['original_language']);
+        $this->assertSame('Joker.2019.720p.BluRay.aflaam.com.mp4', $import->source_metadata['selected_filename']);
+        $this->assertSame('af2.dl365s.com', $import->source_metadata['selected_server']);
+        $this->assertSame(['Aflaam', 'TopCinema'], $import->source_metadata['metadata_providers']);
         Queue::assertPushed(ImportMovie::class, fn (ImportMovie $job): bool => $job->importId === $import->getKey()
             && $job->resolvedVariant['url'] === $payload['media_url']
+            && $job->resolvedVariant['quality'] === '720p'
+            && $job->resolvedVariant['server'] === 'af2.dl365s.com'
+            && $job->resolvedVariant['filename'] === 'Joker.2019.720p.BluRay.aflaam.com.mp4'
+            && $job->resolvedVariant['referer'] === $payload['download_referer']
+            && $job->resolvedVariant['user_agent'] === $payload['user_agent']
             && $job->resolvedVariant['cookie_host'] === 'af2.dl365s.com'
+            && $job->resolvedVariant['supports_range'] === true
         );
     }
 
@@ -134,6 +143,7 @@ class OracleMovieImportEndpointTest extends TestCase
             'original_language' => 'en',
             'subtitle_language' => 'ar',
             'quality' => '720p',
+            'server' => 'af2.dl365s.com',
             'filename' => 'Joker.2019.720p.BluRay.aflaam.com.mp4',
             'media_url' => 'https://af2.dl365s.com/download/joker?start_download=1',
             'download_referer' => 'https://aflaam.com/download/6120/920/joker',
@@ -141,6 +151,9 @@ class OracleMovieImportEndpointTest extends TestCase
             'content_length' => 822203346,
             'supports_range' => true,
             'idempotency_key' => 'joker-2019-import-0001',
+            'metadata_providers' => ['Aflaam', 'TopCinema'],
+            'metadata_provenance' => ['director' => ['TopCinema']],
+            'fallback_sources' => ['TopCinema' => 'https://web6.topcinema.fan/joker-2019/'],
             'cookie' => 'aflaam-session=scoped',
             'cookie_host' => 'af2.dl365s.com',
         ];

@@ -34,6 +34,7 @@ test('import payload carries validated file metadata and only destination-scoped
   assert.equal(payload.supports_range, true);
   assert.equal(payload.cookie_host, 'af2.dl365s.com');
   assert.equal(payload.fallback_sources.MyCima, movie.sources.MyCima);
+  assert.equal(payload.server, 'af2.dl365s.com');
   assert.equal('download_url' in payload, false);
 });
 
@@ -69,6 +70,72 @@ test('provider fallback sends the first provider that resolves a validated file 
   assert.equal(payloads[0].provider, 'MyCima');
   assert.equal(result.acknowledgement.import_id, 17);
   assert.equal(result.quality, '1080p');
+  assert.equal(result.accepted, true);
+});
+
+test('TopCinema source variants allow the configured production mirror hosts', () => {
+  const payload = buildOracleMovieImportPayload({
+    ...movie,
+    provider: 'TopCinema',
+    source_url: 'https://topcineema.com/joker-2019/',
+  }, {
+    ...variant,
+    referer: 'https://topcineema.com/joker-2019/',
+  });
+
+  assert.equal(payload.provider, 'TopCinema');
+  assert.equal(payload.source_url, 'https://topcineema.com/joker-2019/');
+});
+
+test('Aflaam remains the download provider when TopCinema metadata supplements the matching movie', async () => {
+  const submitted = [];
+  const tried = [];
+  const result = await resolveAndSubmitOracleMovieImport({
+    movie: {
+      ...movie,
+      preferred_quality: '720p',
+      metadata_providers: ['Aflaam', 'TopCinema'],
+      metadata_provenance: { director: ['TopCinema'], cast: ['Aflaam', 'TopCinema'] },
+      sources: {
+        Aflaam: movie.source_url,
+        TopCinema: 'https://web6.topcinema.fan/joker-2019/',
+      },
+    },
+    resolveProvider: async provider => {
+      tried.push(provider);
+      return provider === 'Aflaam'
+        ? [{ ...variant, quality: '480p' }, { ...variant, quality: '720p', filename: 'Joker.2019.720p.mp4' }]
+        : [{ ...variant, quality: '1080p' }];
+    },
+    submit: async payload => {
+      submitted.push(payload);
+      return { import_id: 21, accepted: true, queue_status: 'queued', duplicate: false };
+    },
+  });
+
+  assert.deepEqual(tried, ['Aflaam']);
+  assert.equal(result.provider, 'Aflaam');
+  assert.equal(result.quality, '720p');
+  assert.equal(submitted[0].metadata_providers.includes('TopCinema'), true);
+  assert.deepEqual(submitted[0].metadata_provenance.director, ['TopCinema']);
+  assert.equal(submitted[0].fallback_sources.TopCinema, 'https://web6.topcinema.fan/joker-2019/');
+});
+
+test('a failed Oracle handoff leaves the next independent request ready to resolve', async () => {
+  const failedMovie = { ...movie, sources: { Aflaam: movie.source_url } };
+  await assert.rejects(resolveAndSubmitOracleMovieImport({
+    movie: failedMovie,
+    resolveProvider: async () => { throw new Error('provider unavailable'); },
+    submit: async () => { throw new Error('not reached'); },
+  }), /No configured movie provider/);
+
+  const next = await resolveAndSubmitOracleMovieImport({
+    movie: failedMovie,
+    resolveProvider: async () => [variant],
+    submit: async () => ({ import_id: 22, accepted: true, queue_status: 'queued', duplicate: false }),
+  });
+  assert.equal(next.accepted, true);
+  assert.equal(next.import_id, 22);
 });
 
 test('InterServer handoff uses HTTPS bearer auth and rejects redirects without returning the token', async () => {

@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Admin;
 
 use App\Exceptions\MovieSourceBrowserException;
 use App\Http\Controllers\Controller;
-use App\Jobs\ImportMovie;
 use App\Models\Movie;
 use App\Models\MovieImport;
 use App\Support\MovieImportIdentity;
@@ -30,6 +29,7 @@ class MovieImportController extends Controller
         $diagnosticId = null;
         $technicalError = null;
         $providerDiagnostics = [];
+        $providerOrder = array_flip(config('movie_imports.providers'));
 
         try {
             $response = $browser->run('search', $query, implode(',', config('movie_imports.providers')));
@@ -43,20 +43,77 @@ class MovieImportController extends Controller
                     continue;
                 }
                 $result['description'] = Str::limit(trim(strip_tags((string) ($result['description'] ?? ''))), 220);
-                $result['sources'] = [$result['site'] => $result['url']];
+                $provider = $result['site'];
+                $result['sources'] = [$provider => $result['url']];
+                $result['metadata_providers'] = [$provider];
+                $result['metadata_provenance'] = [];
+                foreach (['title', 'original_title', 'description', 'poster', 'year', 'genres', 'director', 'writers', 'cast', 'imdb_rating'] as $field) {
+                    if (! empty($result[$field])) {
+                        $result['metadata_provenance'][$field] = [$provider];
+                    }
+                }
                 $year = (string) ($result['year'] ?? '');
                 $key = $identity->normalize($result['title']).':'.$year;
                 if (isset($results[$key])) {
-                    $results[$key]['sources'][$result['site']] = $result['url'];
-                    foreach (['description', 'poster', 'genres', 'director', 'writers', 'cast'] as $field) {
-                        if (empty($results[$key][$field]) && ! empty($result[$field])) {
-                            $results[$key][$field] = $result[$field];
-                        }
-                    }
+                    $results[$key]['candidates'][] = $result;
                 } else {
-                    $results[$key] = $result;
+                    $results[$key] = ['candidates' => [$result]];
                 }
             }
+            foreach ($results as &$group) {
+                $candidates = $group['candidates'];
+                usort($candidates, fn (array $left, array $right): int => ($providerOrder[$left['site']] ?? PHP_INT_MAX)
+                    <=> ($providerOrder[$right['site']] ?? PHP_INT_MAX));
+                $primary = $candidates[0];
+                $primary['sources'] = [];
+                $primary['metadata_providers'] = [];
+                $primary['metadata_provenance'] = [
+                    'title' => [$primary['site']],
+                    'original_title' => [$primary['site']],
+                ];
+
+                foreach ($candidates as $candidate) {
+                    $candidateProvider = $candidate['site'];
+                    $primary['sources'][$candidateProvider] = $candidate['url'];
+                    $primary['metadata_providers'][] = $candidateProvider;
+                }
+                $primary['metadata_providers'] = array_values(array_unique($primary['metadata_providers']));
+                foreach (['description', 'poster', 'year', 'imdb_rating'] as $field) {
+                    foreach ($candidates as $candidate) {
+                        if (! empty($candidate[$field])) {
+                            $primary[$field] = $candidate[$field];
+                            $primary['metadata_provenance'][$field] = [$candidate['site']];
+
+                            break;
+                        }
+                    }
+                }
+                foreach (['genres', 'director', 'writers', 'cast'] as $field) {
+                    $values = [];
+                    $provenance = [];
+                    foreach ($candidates as $candidate) {
+                        $candidateValues = is_array($candidate[$field] ?? null) ? $candidate[$field] : [];
+                        if ($candidateValues === []) {
+                            continue;
+                        }
+                        $provenance[] = $candidate['site'];
+                        foreach ($candidateValues as $value) {
+                            if (is_string($value) && trim($value) !== '' && ! in_array($value, $values, true)) {
+                                $values[] = $value;
+                            }
+                        }
+                    }
+                    if ($values !== []) {
+                        $primary[$field] = $values;
+                        $primary['metadata_provenance'][$field] = array_values(array_unique($provenance));
+                    }
+                }
+                $primary['site'] = array_key_first($primary['sources']);
+                $primary['download_provider'] = $primary['site'];
+                $primary['download_source_url'] = $primary['sources'][$primary['site']];
+                $group = $primary;
+            }
+            unset($group);
             $results = array_values($results);
             foreach ($results as &$result) {
                 $result['token'] = Crypt::encryptString(json_encode($result, JSON_THROW_ON_ERROR));
@@ -142,42 +199,61 @@ class MovieImportController extends Controller
             return back()->withErrors(['candidate' => 'This movie preview is invalid. Search again.']);
         }
         $variant = $movie['download_variants'][(int) $data['variant']] ?? null;
-        $url = is_array($variant) ? ($variant['url'] ?? null) : null;
-        $host = is_string($url) ? parse_url($url, PHP_URL_HOST) : null;
-        $approvedMediaHost = collect(config('movie_imports.authorized_media_hosts', []))
-            ->contains(fn (string $allowedHost): bool => $host === $allowedHost
-                || (is_string($host) && str_ends_with($host, '.'.$allowedHost)));
-        if (! is_string($url) || parse_url($url, PHP_URL_SCHEME) !== 'https'
-            || parse_url($url, PHP_URL_USER) !== null || ! $approvedMediaHost) {
-            return back()->withErrors(['variant' => 'This download server is unavailable or not approved. Search again.']);
+        if (! is_array($variant) || ! is_string($variant['quality'] ?? null)
+            || preg_match('/^\d{3,4}p$/', $variant['quality']) !== 1) {
+            return back()->withErrors(['variant' => 'This download choice has expired. Select the movie again.']);
         }
         $title = trim($movie['title']);
         if ($title === '' || mb_strlen($title) > 255 || app(MovieImportIdentity::class)->exists($title)) {
             return back()->withErrors(['candidate' => 'This movie is already in the library or cannot be imported.']);
         }
 
-        $import = MovieImport::query()->create([
-            'user_id' => $request->user()->getKey(),
+        $requestPayload = [
             'title' => $title,
+            'original_title' => $movie['original_title'] ?? $title,
+            'external_id' => $movie['external_id'] ?? $movie['post_id'] ?? null,
+            'year' => $movie['year'] ?? null,
             'description' => Str::limit(trim(strip_tags((string) ($movie['description'] ?? ''))), 2000, ''),
-            'source' => $movie['selected_provider'] ?? array_key_first($movie['sources']),
-            'source_url' => $movie['selected_source_url'] ?? $movie['sources'][$movie['selected_provider'] ?? array_key_first($movie['sources'])] ?? '',
-            'poster_url' => is_string($movie['poster'] ?? null) && str_starts_with($movie['poster'], 'https://') ? $movie['poster'] : null,
-            'source_metadata' => array_intersect_key($movie, array_flip([
-                'original_title', 'year', 'genres', 'director', 'writers', 'cast',
-                'imdb_rating', 'displayed_rating', 'original_language',
-                'original_language_label', 'subtitle_language', 'subtitle_language_label', 'type', 'sources',
-            ])) + [
-                'selected_provider' => $movie['selected_provider'] ?? array_key_first($movie['sources']),
-                'selected_source_url' => $movie['selected_source_url'] ?? $movie['sources'][$movie['selected_provider'] ?? array_key_first($movie['sources'])] ?? '',
-                'selected_quality' => $variant['quality'] ?? '',
-                'selected_server' => $variant['server'] ?? '',
-            ],
-            'status' => 'queued',
-        ]);
-        ImportMovie::dispatch($import->getKey())->onConnection('background');
+            'poster' => $movie['poster'] ?? null,
+            'genres' => $movie['genres'] ?? [],
+            'director' => $movie['director'] ?? [],
+            'writers' => $movie['writers'] ?? [],
+            'cast' => $movie['cast'] ?? [],
+            'imdb_rating' => $movie['imdb_rating'] ?? null,
+            'displayed_rating' => $movie['displayed_rating'] ?? null,
+            'original_language' => $movie['original_language'] ?? null,
+            'subtitle_language' => $movie['subtitle_language'] ?? null,
+            'metadata_providers' => $movie['metadata_providers'] ?? array_keys($movie['sources']),
+            'metadata_provenance' => $movie['metadata_provenance'] ?? [],
+            'sources' => $movie['sources'],
+            'preferred_quality' => $variant['quality'],
+            'idempotency_key' => $movie['idempotency_key'] ?? (string) Str::uuid(),
+        ];
 
-        return redirect()->route('admin.library.movies.create')->with('status', 'Movie download queued. It will be playable after file verification.');
+        try {
+            $acknowledgement = app(MovieSourceBrowser::class)->run(
+                'handoff',
+                json_encode($requestPayload, JSON_THROW_ON_ERROR),
+            );
+        } catch (Throwable $exception) {
+            $diagnosticId = $exception instanceof MovieSourceBrowserException ? $exception->diagnosticId : (string) Str::uuid();
+            Log::warning('Oracle movie import handoff failed.', [
+                'diagnostic_id' => $diagnosticId,
+                'provider_priority' => config('movie_imports.providers'),
+                'failure' => $exception instanceof MovieSourceBrowserException ? $exception->status : 'HANDOFF_ERROR',
+                'reason' => Str::limit($exception->getMessage(), 500),
+            ]);
+
+            return back()->withErrors([
+                'variant' => 'The selected movie could not be handed to the import service. Try selecting it again. Diagnostic reference: '.$diagnosticId,
+            ]);
+        }
+
+        if (($acknowledgement['accepted'] ?? false) !== true || ! isset($acknowledgement['import_id'])) {
+            return back()->withErrors(['variant' => 'The import service did not acknowledge this movie. Select it again to retry.']);
+        }
+
+        return redirect()->route('admin.library.movies.create')->with('status', 'Movie import accepted. It will be playable after the downloaded file is verified.');
     }
 
     public function select(Request $request, MovieSourceBrowser $browser): View|RedirectResponse
@@ -241,6 +317,7 @@ class MovieImportController extends Controller
             $movie['download_variants'] = [];
             Log::warning('TopCinema download-server lookup failed.', ['error' => $exception->getMessage()]);
         }
+        $movie['idempotency_key'] = (string) Str::uuid();
         $token = Crypt::encryptString(json_encode($movie, JSON_THROW_ON_ERROR));
 
         return view('admin.library.movie-selected', ['movie' => $movie, 'token' => $token]);

@@ -1,5 +1,17 @@
 import { randomUUID } from 'node:crypto';
-import { authorizedMediaHosts, sites } from './movie-source-sites.mjs';
+import {
+  authorizedMediaHosts,
+  aflaamHosts,
+  myCimaHosts,
+  sites,
+  topCinemaHosts,
+} from './movie-source-sites.mjs';
+
+const providerHosts = {
+  Aflaam: aflaamHosts,
+  MyCima: myCimaHosts,
+  TopCinema: topCinemaHosts,
+};
 
 function approvedHost(value, allowedHosts) {
   try {
@@ -28,13 +40,13 @@ export function buildOracleMovieImportPayload(movie, variant, idempotencyKey = r
   }
   const sourceUrl = movie?.source_url;
   if (!sites.some(site => site.name === provider) || !approvedHost(mediaUrl, authorizedMediaHosts())
-    || !approvedHost(sourceUrl, [new URL(sites.find(site => site.name === provider).origin).hostname])
+    || !approvedHost(sourceUrl, providerHosts[provider])
     || typeof movie?.title !== 'string' || movie.title.trim() === ''
     || typeof variant?.quality !== 'string' || !/^\d{3,4}p$/u.test(variant.quality)
     || !Number.isSafeInteger(Number(variant?.content_length)) || Number(variant.content_length) < 10_000_000
     || typeof variant?.filename !== 'string' || variant.filename.trim() === ''
     || typeof variant?.referer !== 'string' || !approvedHost(variant.referer, [
-      ...sites.map(site => new URL(site.origin).hostname),
+      ...Object.values(providerHosts).flat(),
       ...authorizedMediaHosts(),
     ])
     || typeof variant?.user_agent !== 'string' || variant.user_agent.trim() === ''
@@ -70,7 +82,10 @@ export function buildOracleMovieImportPayload(movie, variant, idempotencyKey = r
     displayed_rating: movie.displayed_rating || undefined,
     original_language: movie.original_language || undefined,
     subtitle_language: movie.subtitle_language || undefined,
+    metadata_providers: Array.isArray(movie.metadata_providers) ? movie.metadata_providers : [provider],
+    metadata_provenance: movie.metadata_provenance || {},
     quality: variant.quality,
+    server: variant.server || mediaHost,
     filename: variant.filename,
     media_url: mediaUrl,
     download_referer: variant.referer,
@@ -160,7 +175,9 @@ export async function resolveAndSubmitOracleMovieImport({ movie, resolveProvider
       continue;
     }
 
-    const variant = Array.isArray(variants) ? variants[0] : null;
+    const variant = Array.isArray(variants)
+      ? variants.find(candidate => candidate?.quality === movie?.preferred_quality) || variants[0]
+      : null;
     if (!variant) {
       errors.push({ provider: site.name, reason: 'No valid media response.' });
       continue;
@@ -178,7 +195,13 @@ export async function resolveAndSubmitOracleMovieImport({ movie, resolveProvider
       continue;
     }
     const acknowledgement = await submit(payload);
-    return { provider: site.name, quality: variant.quality, server: variant.server, acknowledgement };
+    return {
+      provider: site.name,
+      quality: variant.quality,
+      server: variant.server,
+      ...acknowledgement,
+      acknowledgement,
+    };
   }
 
   const failure = new Error('No configured movie provider returned an importable file.');

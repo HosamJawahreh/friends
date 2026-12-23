@@ -8,7 +8,10 @@
         <section class="library-studio-heading">
             <div class="eyebrow">SELECTED MOVIE</div>
             <h1>{{ $movie['title'] }}</h1>
-            <p>Details from {{ implode(' and ', array_keys($movie['sources'])) }}.</p>
+            <p>Metadata from {{ implode(' and ', $movie['metadata_providers'] ?? array_keys($movie['sources'])) }}.</p>
+            @if (! empty($movie['selected_provider']))
+                <p>Download preview resolved through {{ $movie['selected_provider'] }}. A fresh URL will be resolved when you import.</p>
+            @endif
         </section>
         <section class="admin-panel source-provider-panel">
             @if (! empty($movie['poster']))

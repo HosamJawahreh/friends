@@ -30,7 +30,7 @@ async function run() {
     const acknowledgement = await inContext(
       browser,
       Number(process.env.MOVIE_SOURCE_CONTEXT_TIMEOUT_MS || 10000),
-      Number(process.env.MOVIE_SOURCE_RESOLVE_TIMEOUT_MS || 120000) * 3,
+      (Number(process.env.MOVIE_SOURCE_RESOLVE_TIMEOUT_MS || 120000) * 3) + 20000,
       context => resolveAndSubmitOracleMovieImport({
         movie: request,
         resolveProvider: async (provider, movieUrl) => provider === 'Aflaam'
@@ -116,7 +116,10 @@ run().catch(error => {
   const safeMessage = String(error?.message || 'Movie source worker failed.')
     .replace(/https?:\/\/[^\s"']+/giu, '[redacted URL]')
     .replace(/(cookie|authorization)\s*:\s*[^\r\n]+/giu, (_match, header) => `${header}: [redacted]`);
-  process.stderr.write(`${safeMessage}\n`);
+  const providerErrors = Array.isArray(error?.providerErrors)
+    ? ` ${JSON.stringify(error.providerErrors.map(({ provider, reason }) => ({ provider, reason: String(reason || '').slice(0, 300) })))}`
+    : '';
+  process.stderr.write(`${safeMessage}${providerErrors}\n`);
   process.exitCode = 1;
 }).finally(async () => {
   if (browser) {

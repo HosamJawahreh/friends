@@ -46,13 +46,33 @@ class MovieSourceBrowser
         $providers = array_filter(array_map('trim', explode(',', $site ?? implode(',', config('movie_imports.providers')))));
         $host = parse_url($value, PHP_URL_HOST);
         $allowedMovieHosts = ['aflaam.com', 'mycima.fly', 'azrak.cddn.space', 'af2.dl365s.com', 'topcineema.guru', 'web6.topcinema.fan', 'topcineema.com', 'web.topcineema.com'];
-        if (! in_array($action, ['search', 'resolve'], true)
+        $handoff = $action === 'handoff' ? json_decode($value, true) : null;
+        $validHandoff = is_array($handoff)
+            && is_string($handoff['title'] ?? null)
+            && is_array($handoff['sources'] ?? null)
+            && $handoff['sources'] !== []
+            && array_diff(array_keys($handoff['sources']), config('movie_imports.providers')) === []
+            && collect($handoff['sources'])->every(fn (mixed $url, mixed $provider): bool => is_string($url)
+                && in_array($provider, config('movie_imports.providers'), true)
+                && parse_url($url, PHP_URL_SCHEME) === 'https'
+                && parse_url($url, PHP_URL_USER) === null
+                && parse_url($url, PHP_URL_PASS) === null
+                && parse_url($url, PHP_URL_PORT) === null
+                && collect(config('movie_imports.provider_hosts.'.$provider, []))->contains(
+                    fn (string $allowedHost): bool => parse_url($url, PHP_URL_HOST) === $allowedHost,
+                ))
+            && is_string($handoff['preferred_quality'] ?? null)
+            && preg_match('/^\d{3,4}p$/', $handoff['preferred_quality']) === 1
+            && is_string($handoff['idempotency_key'] ?? null)
+            && preg_match('/^[A-Za-z0-9._:-]{16,128}$/', $handoff['idempotency_key']) === 1;
+        if (! in_array($action, ['search', 'resolve', 'handoff'], true)
             || ($action === 'search' && array_diff($providers, config('movie_imports.providers')) !== [])
             || ($action === 'resolve' && (parse_url($value, PHP_URL_SCHEME) !== 'https'
                 || parse_url($value, PHP_URL_USER) !== null
                 || parse_url($value, PHP_URL_PASS) !== null
                 || ! in_array($host, $allowedMovieHosts, true)
-                || ($site !== null && ! in_array($site, config('movie_imports.providers'), true))))) {
+                || ($site !== null && ! in_array($site, config('movie_imports.providers'), true))))
+            || ($action === 'handoff' && (! $validHandoff || $site !== null || $verificationTitles !== null))) {
             throw new RuntimeException('Only configured movie metadata providers can be searched.');
         }
         $node = $this->nodeExecutablePath();
@@ -70,7 +90,11 @@ class MovieSourceBrowser
 
         $processSettings = $this->processSettings();
 
-        $command = [$node, '--disable-wasm-trap-handler', $script, $action, $value];
+        $command = [$node, '--disable-wasm-trap-handler', $script, $action];
+
+        if ($action !== 'handoff') {
+            $command[] = $value;
+        }
 
         if ($site !== null) {
             $command[] = $site;
@@ -89,7 +113,12 @@ class MovieSourceBrowser
         $runtimeDiagnostic = $this->runtimeDiagnostic($node, $processSettings['chrome']);
         $searchTimeout = (int) config('movie_imports.timeouts.overall_search_seconds', 150);
         $resolveTimeout = (int) config('movie_imports.timeouts.resolve_seconds', 120);
-        $overallTimeout = $action === 'search' ? $searchTimeout : $resolveTimeout;
+        $overallTimeout = match ($action) {
+            'search' => $searchTimeout,
+            'handoff' => ($resolveTimeout * count(config('movie_imports.providers'))) + 30,
+            default => $resolveTimeout,
+        };
+        $input = $action === 'handoff' ? $value : null;
         Log::info('Movie browser PHP runtime before Node launch.', [
             'diagnostic_id' => $diagnosticId,
             ...$runtimeDiagnostic,
@@ -98,8 +127,10 @@ class MovieSourceBrowser
         try {
             $result = $this->sessionLimiter->run(
                 fn () => Process::env($processSettings['environment'])
+                    ->input($input)
                     ->timeout($overallTimeout + 10)
                     ->run($command),
+                $overallTimeout + 30,
             );
         } catch (Throwable $exception) {
             $detail = $this->redactSensitiveValues($exception->getMessage(), $sensitiveValues);
@@ -532,6 +563,8 @@ JS;
             'MOVIE_SOURCE_OVERALL_SEARCH_TIMEOUT_MS' => (string) (config('movie_imports.timeouts.overall_search_seconds', 150) * 1000),
             'MOVIE_SOURCE_RESOLVE_TIMEOUT_MS' => (string) (config('movie_imports.timeouts.resolve_seconds', 120) * 1000),
             'MOVIE_AUTHORIZED_MEDIA_HOSTS' => implode(',', config('movie_imports.authorized_media_hosts', [])),
+            'ORACLE_MOVIE_IMPORT_ENDPOINT' => (string) config('movie_imports.oracle_import_endpoint', ''),
+            'ORACLE_MOVIE_IMPORT_TOKEN' => (string) config('movie_imports.oracle_import_token', ''),
         ];
 
         if ($configuredLibraryPath !== '') {
@@ -547,6 +580,7 @@ JS;
             'environment' => $environment,
             'sensitive_values' => array_merge(
                 [$chrome, $cdpUrl],
+                array_filter([(string) config('movie_imports.oracle_import_token', '')]),
                 array_filter(explode(PATH_SEPARATOR, $configuredLibraryPath)),
                 array_filter(explode(PATH_SEPARATOR, $inheritedLibraryPath)),
             ),
@@ -644,7 +678,7 @@ JS;
     private function redactSensitiveValues(string $message, array $sensitiveValues): string
     {
         foreach ($sensitiveValues as $sensitiveValue) {
-            if ($sensitiveValue !== '' && (str_starts_with($sensitiveValue, DIRECTORY_SEPARATOR) || str_contains($sensitiveValue, '://'))) {
+            if ($sensitiveValue !== '') {
                 $message = str_replace($sensitiveValue, '[redacted]', $message);
             }
         }

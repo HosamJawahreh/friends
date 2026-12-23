@@ -139,6 +139,7 @@ class ImportMovie implements ShouldQueue
                     'selected_source_url' => $sourceUrl,
                     'selected_quality' => $downloadVariant['quality'] ?? '',
                     'selected_server' => $downloadVariant['server'] ?? parse_url($downloadVariant['url'], PHP_URL_HOST),
+                    'selected_filename' => $downloadVariant['filename'] ?? '',
                 ]);
                 $import->save();
 

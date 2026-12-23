@@ -20,6 +20,7 @@ return [
     'use_default_cdp_context' => env('MOVIE_SOURCE_USE_DEFAULT_CONTEXT', false),
     'oracle_import_token' => env('ORACLE_MOVIE_IMPORT_TOKEN'),
     'oracle_import_user_id' => env('ORACLE_MOVIE_IMPORT_USER_ID'),
+    'oracle_import_endpoint' => env('ORACLE_MOVIE_IMPORT_ENDPOINT'),
     'chrome' => env('MOVIE_SOURCE_CHROME'),
     'ld_library_path' => env('MOVIE_SOURCE_LD_LIBRARY_PATH'),
     'search_lock_seconds' => max(

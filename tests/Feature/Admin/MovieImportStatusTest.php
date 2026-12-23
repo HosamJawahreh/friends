@@ -125,6 +125,7 @@ class MovieImportStatusTest extends TestCase
                 'variants' => [[
                     'quality' => $provider === 'MyCima' ? '1080p' : '720p',
                     'server' => 'cdn-video.xyz',
+                    'filename' => strtolower($provider).'-joker.mp4',
                     'url' => 'https://cdn-video.xyz/'.strtolower($provider).'.mp4',
                     'referer' => $sourceUrl,
                 ]],
@@ -136,6 +137,7 @@ class MovieImportStatusTest extends TestCase
         $this->assertSame('failed', $import->fresh()->status);
         $this->assertSame('TopCinema', $import->fresh()->source);
         $this->assertSame('720p', $import->fresh()->source_metadata['selected_quality']);
+        $this->assertSame('topcinema-joker.mp4', $import->fresh()->source_metadata['selected_filename']);
         Log::shouldHaveReceived('notice')->times(3)->withArgs(fn (string $message, array $context): bool => $message === 'Movie provider file failed verification; trying the next provider.'
             && in_array($context['provider'] ?? null, ['Aflaam', 'MyCima', 'TopCinema'], true)
         );

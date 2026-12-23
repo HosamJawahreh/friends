@@ -105,6 +105,39 @@ class MovieSourceBrowserTest extends TestCase
             && ($process->environment['MOVIE_SOURCE_CDP_URL'] ?? null) === 'http://127.0.0.1:9222');
     }
 
+    public function test_oracle_handoff_action_sends_json_on_stdin_and_passes_only_configured_endpoint_credentials(): void
+    {
+        $endpoint = 'https://friends.example/api/internal/oracle/v1/movie-imports';
+        $token = str_repeat('handoff-secret-', 4);
+        $payload = json_encode([
+            'title' => 'Joker (2019)',
+            'sources' => ['Aflaam' => 'https://aflaam.com/movie/920/joker'],
+            'preferred_quality' => '720p',
+            'idempotency_key' => 'joker-2019-test-key',
+        ], JSON_THROW_ON_ERROR);
+        config([
+            'movie_imports.node' => '/opt/alt/alt-nodejs22/root/usr/bin/node',
+            'movie_imports.cdp_url' => 'http://127.0.0.1:9222',
+            'movie_imports.oracle_import_endpoint' => $endpoint,
+            'movie_imports.oracle_import_token' => $token,
+        ]);
+        Process::preventStrayProcesses();
+        Process::fake(['*' => Process::result(output: '{"accepted":true,"import_id":74,"queue_status":"queued"}')]);
+
+        $result = app(MovieSourceBrowser::class)->run('handoff', $payload);
+
+        $this->assertSame(74, $result['import_id']);
+        Process::assertRan(fn ($process): bool => $process->command === [
+            '/opt/alt/alt-nodejs22/root/usr/bin/node',
+            '--disable-wasm-trap-handler',
+            base_path('scripts/movie-source.mjs'),
+            'handoff',
+        ] && $process->input === $payload
+            && ($process->environment['ORACLE_MOVIE_IMPORT_ENDPOINT'] ?? null) === $endpoint
+            && ($process->environment['ORACLE_MOVIE_IMPORT_TOKEN'] ?? null) === $token
+            && $process->timeout === 400);
+    }
+
     public function test_topcinema_download_resolution_rejects_foreign_hosts_before_starting_node(): void
     {
         Process::preventStrayProcesses();

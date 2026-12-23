@@ -132,12 +132,13 @@
                                         Poster unavailable
                                     </span>
                                 @endif
-                                <span class="source-result-art-label">{{ $result['site'] }}</span>
+                                <span class="source-result-art-label">{{ $result['download_provider'] ?? $result['site'] }} PRIORITY</span>
                             </div>
                             <div class="source-result-copy">
-                                <span class="source-result-source">{{ implode(' + ', array_keys($result['sources'])) }} MOVIE DETAILS</span>
+                                <span class="source-result-source">Metadata from {{ implode(' + ', $result['metadata_providers'] ?? array_keys($result['sources'])) }}</span>
                                 <h3>{{ $result['title'] }}</h3>
                                 <p class="source-result-description">{{ $result['description'] ?: 'No short description was provided by this source.' }}</p>
+                                <small class="source-result-file">Download resolution starts with {{ $result['download_provider'] ?? $result['site'] }}; configured fallbacks follow if needed.</small>
                                 @if (! empty($result['year']))<small class="source-result-file">Release year: {{ $result['year'] }}</small>@endif
                                 @if (! empty($result['genres']))<small class="source-result-file">Genres: {{ implode(', ', $result['genres']) }}</small>@endif
                                 @if (! empty($result['director']))<small class="source-result-file">Director: {{ implode(', ', $result['director']) }}</small>@endif

@@ -43,7 +43,13 @@ class OracleMovieImportController extends Controller
             'displayed_rating' => ['nullable', 'numeric', 'min:0', 'max:10'],
             'original_language' => ['nullable', 'string', 'max:100'],
             'subtitle_language' => ['nullable', 'string', 'max:100'],
+            'metadata_providers' => ['sometimes', 'array', 'max:3'],
+            'metadata_providers.*' => ['string', 'in:Aflaam,MyCima,TopCinema'],
+            'metadata_provenance' => ['sometimes', 'array', 'max:20'],
+            'metadata_provenance.*' => ['array', 'max:3'],
+            'metadata_provenance.*.*' => ['string', 'in:Aflaam,MyCima,TopCinema'],
             'quality' => ['required', 'string', 'regex:/^\d{3,4}p$/'],
+            'server' => ['required', 'string', 'max:253', 'regex:/^[A-Za-z0-9.-]+$/'],
             'filename' => ['required', 'string', 'max:255', 'not_regex:~[\\\\/\x00-\x1F]~u'],
             'media_url' => ['required', 'string', 'url', 'max:4096'],
             'download_referer' => ['required', 'string', 'url', 'max:2048'],
@@ -117,9 +123,12 @@ class OracleMovieImportController extends Controller
             'original_language' => $data['original_language'] ?? null,
             'subtitle_language' => $data['subtitle_language'] ?? null,
             'sources' => $sources,
+            'metadata_providers' => $data['metadata_providers'] ?? [$data['provider']],
+            'metadata_provenance' => $data['metadata_provenance'] ?? [],
             'selected_provider' => $data['provider'],
             'selected_quality' => $data['quality'],
-            'selected_server' => $mediaHost,
+            'selected_server' => $data['server'],
+            'selected_filename' => $data['filename'],
         ], static fn (mixed $value): bool => $value !== null);
 
         try {
@@ -155,7 +164,7 @@ class OracleMovieImportController extends Controller
             ImportMovie::dispatch($import->getKey(), false, [
                 'url' => $data['media_url'],
                 'quality' => $data['quality'],
-                'server' => $mediaHost,
+                'server' => $data['server'],
                 'filename' => $data['filename'],
                 'referer' => $data['download_referer'],
                 'user_agent' => $data['user_agent'],

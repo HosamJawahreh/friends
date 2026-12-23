@@ -7,7 +7,7 @@ use RuntimeException;
 
 class MovieBrowserSessionLimiter
 {
-    public function run(callable $operation): mixed
+    public function run(callable $operation, ?int $minimumLeaseSeconds = null): mixed
     {
         $limit = max(1, (int) config('movie_imports.browser_sessions.limit', 2));
         $queueTimeout = max(0, (int) config('movie_imports.browser_sessions.queue_timeout_seconds', 90));
@@ -15,6 +15,7 @@ class MovieBrowserSessionLimiter
             (int) config('movie_imports.browser_sessions.lock_seconds', 240),
             (int) config('movie_imports.timeouts.overall_search_seconds', 150) + 30,
             (int) config('movie_imports.timeouts.resolve_seconds', 120) + 30,
+            $minimumLeaseSeconds ?? 0,
         );
         $deadline = microtime(true) + $queueTimeout;
 
