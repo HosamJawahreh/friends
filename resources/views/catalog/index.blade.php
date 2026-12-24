@@ -17,10 +17,10 @@
                 <p>Follow the lives, love, and laughter of six friends in New York City.</p>
                 <div class="home-hero-actions {{ $continueWatchingUrl !== null ? 'has-continue' : '' }}">
                     <a class="button button-primary home-desktop-library-cta" href="{{ route('friends-library.index') }}">
-                        <span aria-hidden="true">▶</span> Pick something to watch <span class="home-library-label">Friends Library</span>
+                        <span class="hero-button-icon" aria-hidden="true">▶</span><span class="home-button-label">Pick something to watch</span>
                     </a>
                     @if ($continueWatchingUrl !== null)
-                        <a class="button button-secondary home-desktop-continue-cta" href="{{ $continueWatchingUrl }}">Continue Watching</a>
+                        <a class="button button-secondary home-desktop-continue-cta" href="{{ $continueWatchingUrl }}"><span class="home-button-label">Continue Watching</span></a>
                     @endif
                 </div>
             </div>

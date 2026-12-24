@@ -32,6 +32,7 @@ class CatalogTest extends TestCase
             ->assertSee('Pick something to watch')
             ->assertSee('Friends Library')
             ->assertSee('home-hero-actions', false)
+            ->assertDontSee('home-library-label', false)
             ->assertSee('href="'.route('friends-library.index').'"', false)
             ->assertDontSee('Continue watching')
             ->assertDontSee('RIGHT WHERE YOU LEFT OFF');

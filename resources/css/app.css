@@ -104,7 +104,14 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .hero-home .button-primary { background: var(--orange); color: #14110a; }
 .hero-home .button-primary:hover { background: var(--orange-light); }
 .hero-home .home-hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-.home-library-label { margin-left: -10px; color: rgba(20,17,10,.72); font-size: 9px; font-weight: 500; }
+.hero-home .home-hero-actions .button { position: relative; isolation: isolate; overflow: hidden; border-color: rgba(255,255,255,.12); box-shadow: 0 8px 22px rgba(0,0,0,.24); }
+.hero-home .home-hero-actions .button::before { position: absolute; z-index: 1; inset: 0; padding: 1px; border-radius: inherit; background: conic-gradient(from 180deg, transparent 0deg 296deg, rgba(230,30,42,.68) 318deg, rgba(255,212,59,.88) 338deg, rgba(20,168,224,.72) 356deg, transparent 360deg); content: ""; pointer-events: none; -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; animation: home-hero-button-ribbon 8s linear infinite; opacity: .76; }
+.hero-home .home-hero-actions .button > span { position: relative; z-index: 2; }
+.hero-home .home-hero-actions .home-button-label { font-size: 11px; }
+@keyframes home-hero-button-ribbon { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+    .hero-home .home-hero-actions .button::before { animation: none; }
+}
 .eyebrow { color: #b7aaa0; font-size: 9px; font-weight: 650; letter-spacing: .2em; }
 .eyebrow-dot { display: inline-block; width: 6px; height: 6px; margin: 0 8px 1px 0; border-radius: 50%; background: var(--teal); box-shadow: 0 0 12px rgba(107, 182, 171, .55); }
 .hero h1, .login-card h1 { margin: 25px 0 15px; font-family: Georgia, "Times New Roman", serif; font-size: clamp(45px, 5.3vw, 74px); font-weight: 400; letter-spacing: -.055em; line-height: .99; }
@@ -994,7 +1001,6 @@ body:has(.player-page) .video-seek { height: 3px; }
     .hero-home .home-hero-actions { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 8px; }
     .hero-home .home-hero-actions:not(.has-continue) { grid-template-columns: minmax(0, 1fr); }
     .hero-home .home-hero-actions .button { min-width: 0; gap: 6px; padding-inline: 8px; font-size: 9px; white-space: nowrap; }
-    .hero-home .home-library-label { display: none; }
     .season-hero { min-height: 0; flex-direction: column; align-items: stretch; }
     .season-hero-background { position: relative; inset: auto; display: block; width: 100%; height: auto; aspect-ratio: 1.9 / 1; object-position: center; }
     .season-hero-vignette { display: none; }
