@@ -136,18 +136,20 @@ class AkwamImportWorkflowTest extends TestCase
             'process_id' => getmypid(),
             'source_metadata' => [
                 'provider' => 'QFilm',
-                'selected_quality' => '480p',
+                'selected_quality' => '720p',
                 'selected_download_page_url' => 'https://qfilm.tv/download/movie/2e4b1526d',
                 'download_candidates' => [
                     [
                         'provider' => 'QFilm',
                         'source_url' => 'https://qfilm.tv/movie/2e4b1526d',
                         'download_page_url' => 'https://qfilm.tv/download/movie/2e4b1526d',
+                        'quality' => '720p',
                     ],
                     [
                         'provider' => 'Akwam',
                         'source_url' => 'https://as.akwam.tube/ar/video/watch-12-angry-men-1957-translated-online-akoam-15227/',
                         'download_page_url' => 'https://mp4plus.cyou/embed-m9hv8jz8rse7.html',
+                        'quality' => '480p',
                     ],
                 ],
             ],

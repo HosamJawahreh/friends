@@ -92,6 +92,7 @@ class ImportMovie
             foreach ($downloadCandidates as $candidate) {
                 $provider = $candidate['provider'];
                 $sourceUrl = $candidate['source_url'];
+                $candidateQuality = (string) ($candidate['quality'] ?? $quality);
                 $import->update(['phase' => 'Resolving download']);
                 try {
                     $providerImplementation = $sources->provider($provider);
@@ -100,7 +101,7 @@ class ImportMovie
                     }
                     $downloadVariant = $providerImplementation->resolveDownload([
                         'provider' => $provider,
-                        'quality' => $quality,
+                        'quality' => $candidateQuality,
                         'download_page_url' => $candidate['download_page_url'],
                         'title' => $import->title,
                     ], $sourceUrl, $mediaValidator, $this->importId);
@@ -110,7 +111,7 @@ class ImportMovie
                         'diagnostic_id' => $diagnosticId,
                         'import_id' => $this->importId,
                         'provider' => $provider,
-                        'quality' => $quality,
+                        'quality' => $candidateQuality,
                         'reason' => $this->sanitizeDiagnosticText($exception->getMessage()),
                     ]);
 

@@ -30,8 +30,16 @@ class MovieSourceAggregatorTest extends TestCase
         $this->assertNull($result['error']);
         $this->assertCount(1, $result['matches']);
         $this->assertSame(['720p', '480p'], array_column($result['matches'][0]['quality_options'], 'quality'));
-        $this->assertCount(1, $result['matches'][0]['quality_options'][0]['candidates']);
-        $this->assertCount(1, $result['matches'][0]['quality_options'][1]['candidates']);
+        $this->assertSame(
+            ['QFilm', 'Akwam'],
+            array_column($result['matches'][0]['quality_options'][0]['candidates'], 'provider'),
+        );
+        $this->assertSame('480p', $result['matches'][0]['quality_options'][0]['candidates'][1]['quality']);
+        $this->assertSame(
+            ['Akwam', 'QFilm'],
+            array_column($result['matches'][0]['quality_options'][1]['candidates'], 'provider'),
+        );
+        $this->assertSame('720p', $result['matches'][0]['quality_options'][1]['candidates'][1]['quality']);
     }
 
     public function test_search_keeps_a_successful_provider_when_another_provider_fails(): void

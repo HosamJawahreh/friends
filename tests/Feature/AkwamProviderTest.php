@@ -86,6 +86,34 @@ class AkwamProviderTest extends TestCase
         ], 'https://as.akwam.tube/ar/video/watch-12-angry-men-1957-translated-online-akoam-15227/', app(MediaResponseUrlValidator::class));
     }
 
+    public function test_import_resolution_accepts_the_observed_jab_we_met_media_host(): void
+    {
+        $host = 'aflam-store1-lfd.cdnz.quest';
+        Http::fake([
+            'mp4plus.cyou/embed-nnfhqlx0h9hv.html' => Http::response(str_replace(
+                'https://'.self::MEDIA_HOST.'/media-480p.mp4',
+                'https://'.$host.'/media-480p.mp4',
+                $this->mp4PlayerHtml(),
+            ), 200),
+            $host.'/media-480p.mp4' => Http::response('', 206, [
+                'Content-Type' => 'video/mp4',
+                'Content-Range' => 'bytes 0-0/947326885',
+                'Content-Length' => '1',
+                'Accept-Ranges' => 'bytes',
+            ]),
+        ]);
+        Http::preventStrayRequests();
+
+        $resolved = app(AkwamProvider::class)->resolveDownload([
+            'quality' => '480p',
+            'download_page_url' => 'https://mp4plus.cyou/embed-nnfhqlx0h9hv.html',
+            'title' => 'Jab We Met',
+        ], 'https://as.akwam.tube/ar/video/watch-jab-we-met-2007-translated-online-akoam-64807/', app(MediaResponseUrlValidator::class));
+
+        $this->assertSame($host, $resolved['server']);
+        $this->assertSame(947326885, $resolved['content_length']);
+    }
+
     private function searchHtml(): string
     {
         return <<<'HTML'

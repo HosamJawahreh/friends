@@ -143,12 +143,23 @@ class MovieImportController extends Controller
                 'download_page_url' => $variant['download_page_url'],
             ]];
         }
-        $candidates = array_values(array_filter($candidates, function (mixed $candidate) use ($registry): bool {
+        $candidates = array_values(array_filter(array_map(function (mixed $candidate) use ($variant): mixed {
+            if (! is_array($candidate)) {
+                return null;
+            }
+            $candidate['quality'] = is_string($candidate['quality'] ?? null)
+                ? $candidate['quality']
+                : $variant['quality'];
+
+            return $candidate;
+        }, $candidates), function (mixed $candidate) use ($registry): bool {
             return is_array($candidate)
                 && is_string($candidate['provider'] ?? null)
                 && $registry->supports($candidate['provider'])
                 && is_string($candidate['source_url'] ?? null)
-                && is_string($candidate['download_page_url'] ?? null);
+                && is_string($candidate['download_page_url'] ?? null)
+                && is_string($candidate['quality'] ?? null)
+                && preg_match('/^\d{3,4}p$/', $candidate['quality']) === 1;
         }));
         if ($candidates === []) {
             return back()->withErrors(['variant' => 'This download choice has expired. Select the movie again.']);

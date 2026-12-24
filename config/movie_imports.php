@@ -29,7 +29,10 @@ return [
     'akwam_player_hosts' => ['mp4plus.cyou'],
     'akwam_media_hosts' => array_values(array_filter(array_map(
         'trim',
-        explode(',', (string) env('AKWAM_AUTHORIZED_MEDIA_HOSTS', 'aflm-srv1-lkf.cdnz.quest')),
+        explode(',', (string) env(
+            'AKWAM_AUTHORIZED_MEDIA_HOSTS',
+            'aflm-srv1-lkf.cdnz.quest,aflam-store1-lfd.cdnz.quest',
+        )),
     ))),
     'timeouts' => [
         'media_inspection_seconds' => max(5, (int) env('MOVIE_MEDIA_INSPECTION_TIMEOUT_SECONDS', 45)),

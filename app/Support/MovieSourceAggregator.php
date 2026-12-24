@@ -79,7 +79,7 @@ class MovieSourceAggregator
             ]));
         }
 
-        return array_values($merged);
+        return array_values($this->attachFallbackCandidates($merged));
     }
 
     /** @param array<string, mixed> $match @return list<array<string, mixed>> */
@@ -95,6 +95,7 @@ class MovieSourceAggregator
                 'provider' => $provider,
                 'source_url' => $sourceUrl,
                 'download_page_url' => $option['download_page_url'] ?? null,
+                'quality' => $option['quality'] ?? null,
             ]];
 
             return $option;
@@ -135,5 +136,75 @@ class MovieSourceAggregator
         uksort($byQuality, fn (string $left, string $right): int => (int) $right <=> (int) $left);
 
         return array_values($byQuality);
+    }
+
+    /** @param list<array<string, mixed>> $matches @return list<array<string, mixed>> */
+    private function attachFallbackCandidates(array $matches): array
+    {
+        foreach ($matches as &$match) {
+            $options = is_array($match['quality_options'] ?? null) ? $match['quality_options'] : [];
+            $allCandidates = [];
+            foreach ($options as $option) {
+                foreach ((array) ($option['candidates'] ?? []) as $candidate) {
+                    if (is_array($candidate)) {
+                        $allCandidates[] = $candidate;
+                    }
+                }
+            }
+
+            foreach ($options as &$option) {
+                $selectedQuality = (int) preg_replace('/\D/', '', (string) ($option['quality'] ?? ''));
+                $selectedProvider = is_string($option['provider'] ?? null) ? $option['provider'] : '';
+                $candidates = (array) ($option['candidates'] ?? []);
+                $fallbackCandidates = [];
+
+                foreach ($allCandidates as $candidate) {
+                    $candidateProvider = is_string($candidate['provider'] ?? null) ? $candidate['provider'] : '';
+                    $candidateQuality = (int) preg_replace('/\D/', '', (string) ($candidate['quality'] ?? ''));
+                    if ($candidateProvider === '' || $candidateProvider === $selectedProvider || $candidateQuality <= 0) {
+                        continue;
+                    }
+                    $fallbackCandidates[] = [
+                        ...$candidate,
+                        '_distance' => abs($candidateQuality - $selectedQuality),
+                    ];
+                }
+
+                usort($fallbackCandidates, function (array $left, array $right): int {
+                    return ($left['_distance'] <=> $right['_distance'])
+                        ?: ($right['quality'] <=> $left['quality']);
+                });
+                foreach ($fallbackCandidates as $fallbackCandidate) {
+                    unset($fallbackCandidate['_distance']);
+                    $candidates[] = $fallbackCandidate;
+                }
+                $option['candidates'] = $this->uniqueCandidates($candidates);
+            }
+            unset($option);
+            $match['quality_options'] = $options;
+        }
+        unset($match);
+
+        return $matches;
+    }
+
+    /** @param list<mixed> $candidates @return list<array<string, mixed>> */
+    private function uniqueCandidates(array $candidates): array
+    {
+        $unique = [];
+        foreach ($candidates as $candidate) {
+            if (! is_array($candidate)) {
+                continue;
+            }
+            $key = implode('|', [
+                (string) ($candidate['provider'] ?? ''),
+                (string) ($candidate['quality'] ?? ''),
+                (string) ($candidate['source_url'] ?? ''),
+                (string) ($candidate['download_page_url'] ?? ''),
+            ]);
+            $unique[$key] = $candidate;
+        }
+
+        return array_values($unique);
     }
 }
