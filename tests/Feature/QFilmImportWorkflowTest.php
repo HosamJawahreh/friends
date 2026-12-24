@@ -115,6 +115,42 @@ class QFilmImportWorkflowTest extends TestCase
             ->assertSee('data-import-refresh', false);
     }
 
+    public function test_search_results_keep_a_failed_download_visible_with_retry_actions(): void
+    {
+        Http::fake([
+            'qfilm.tv/browse.php*' => Http::response('<a class="title-card" href="/movie/2e4b1526d">The Equalizer</a>', 200),
+            'qfilm.tv/movie/2e4b1526d' => Http::response($this->movieHtml(), 200),
+            'qfilm.tv/download/movie/2e4b1526d' => Http::response('<a href="https://liiivideo.com/dl/real720_h">720p 1.2 GB direct</a>', 200),
+            'v3-cinemeta.strem.io/catalog/movie/top/search=The%20Equalizer.json' => Http::response(['metas' => []], 200),
+        ]);
+        Http::preventStrayRequests();
+        $admin = User::factory()->create(['is_admin' => true]);
+        MovieImport::query()->create([
+            'user_id' => $admin->id,
+            'title' => 'Failed movie (2014)',
+            'description' => 'A failed import.',
+            'source' => 'QFilm',
+            'source_url' => 'https://qfilm.tv/movie/failed',
+            'status' => 'failed',
+            'phase' => 'Failed',
+            'progress_percent' => 0,
+            'downloaded_bytes' => 0,
+            'source_metadata' => [
+                'selected_quality' => '720p',
+                'selected_download_page_url' => 'https://qfilm.tv/download/movie/failed',
+            ],
+            'error' => 'The source media could not be downloaded.',
+            'idempotency_key' => 'qfilm-failed-download-visible-test',
+        ]);
+
+        $this->actingAs($admin)->get(route('admin.library.movies.source-search', ['title' => 'The Equalizer']))
+            ->assertOk()
+            ->assertSee('Failed movie (2014)')
+            ->assertSee('The source media could not be downloaded.')
+            ->assertSee('Retry download')
+            ->assertSee('Remove failed import');
+    }
+
     public function test_queued_download_returns_to_search_results_when_the_cache_is_unavailable(): void
     {
         Http::fake([

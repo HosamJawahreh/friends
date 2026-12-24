@@ -1,4 +1,5 @@
 @php
+    $visibleImports = $imports;
     $activeImports = $imports->whereIn('status', ['queued', 'starting', 'running', 'publishing']);
     $activeDownloadCount = $activeImports->whereIn('status', ['starting', 'running', 'publishing'])->count();
     $queuedDownloadCount = $activeImports->where('status', 'queued')->count();
@@ -19,9 +20,9 @@
             </div>
             <p class="movie-import-capacity" data-import-capacity>{{ $activeDownloadCount }} of {{ $downloadConcurrencyLimit }} download slots in use{{ $queuedDownloadCount > 0 ? ' · '.$queuedDownloadCount.' waiting' : '' }}</p>
             <p class="movie-import-poll-error" data-import-poll-error role="status" hidden></p>
-            <p class="movie-import-empty" data-import-empty @if ($activeImports->isNotEmpty()) hidden @endif>No active downloads right now.</p>
+            <p class="movie-import-empty" data-import-empty @if ($visibleImports->isNotEmpty()) hidden @endif>No recent downloads right now.</p>
             <ul class="movie-import-list" data-source-imports data-status-url="{{ route('admin.library.movies.imports.status') }}">
-                @foreach ($activeImports as $import)
+                @foreach ($visibleImports as $import)
                     @php
                         $progress = (int) ($import->progress_percent ?? 0);
                         $hasTotal = (int) ($import->total_bytes ?? 0) > 0;

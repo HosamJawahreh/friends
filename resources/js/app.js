@@ -2625,6 +2625,7 @@ if (sourceImports) {
             const data = await response.json();
             const imports = Array.isArray(data.imports) ? data.imports : [];
             const activeImports = imports.filter((item) => ['queued', 'starting', 'running', 'publishing'].includes(item.status));
+            const visibleImports = imports.filter((item) => item.status !== 'complete');
             const capacity = data.download_capacity || {};
             if (capacityLabel) {
                 const limit = Math.max(1, Number(capacity.limit) || 1);
@@ -2636,13 +2637,7 @@ if (sourceImports) {
                 pollError.textContent = '';
                 pollError.hidden = true;
             }
-            const visibleImportIds = new Set(activeImports.map((item) => Number(item.id)));
-            for (const row of rows) {
-                if (row.isConnected && !visibleImportIds.has(Number(row.dataset.sourceImportId))) {
-                    row.remove();
-                }
-            }
-            for (const item of activeImports) {
+            for (const item of visibleImports) {
                 const row = rows.find((entry) => Number(entry.dataset.sourceImportId) === item.id);
                 if (!row) continue;
                 row.dataset.importStatus = item.status;
@@ -2710,12 +2705,12 @@ if (sourceImports) {
                 const link = row.querySelector('[data-import-movie-link]');
                 if (item.movie_url) { link.href = item.movie_url; link.hidden = false; }
             }
-            const hasActiveImports = Boolean(sourceImports.querySelector('[data-source-import-id]'));
+            const hasVisibleImports = Boolean(sourceImports.querySelector('[data-source-import-id]'));
             if (emptyMessage) {
-                emptyMessage.hidden = hasActiveImports;
+                emptyMessage.hidden = hasVisibleImports;
             }
 
-            if (!hasActiveImports) {
+            if (!hasVisibleImports) {
                 clearInterval(timer);
                 return;
             }
