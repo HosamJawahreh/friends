@@ -11,7 +11,7 @@
             <div>
                 <div class="eyebrow"><span class="eyebrow-dot"></span> YOUR PRIVATE ACCOUNT</div>
                 <h1>Your <em>account.</em></h1>
-                <p>Update your details, keep your sign-in secure, and manage the accounts you are allowed to create.</p>
+                <p>Update your details, keep your sign-in secure, and manage your signed-in devices.</p>
             </div>
             <div class="account-page-actions">
                 @can('manage-users')
@@ -67,59 +67,38 @@
                 <div class="account-limit-summary">
                     <span class="eyebrow">DEVICE ACCESS</span>
                     <strong>{{ $activeDeviceCount }} of {{ $user->device_limit }} allowed devices in use</strong>
-                    <p>Your device allowance is managed by an administrator. A separate signed-in browser counts as a device.</p>
+                    <p>Your device allowance is managed by an administrator. Sign out an older device to allow another sign-in.</p>
                 </div>
             </section>
 
             <section class="admin-panel">
                 <div class="account-list-heading">
                     <div>
-                        <div class="eyebrow">PEOPLE YOU INVITE</div>
-                        <h2>Accounts you can create <span>{{ $childAccountsUsed }}/{{ $user->child_account_limit }}</span></h2>
+                        <div class="eyebrow">SIGNED-IN DEVICES</div>
+                        <h2>Manage devices <span>{{ $activeDeviceCount }}/{{ $user->device_limit }}</span></h2>
                     </div>
                 </div>
-                <p class="admin-panel-copy">Each new account gets one device by default. Only you and an administrator can manage the accounts connected to you.</p>
+                <p class="admin-panel-copy">Remove an older device to free a sign-in slot. Your current browser cannot be removed from this page.</p>
 
-                @if ($remainingChildAccounts > 0)
-                    <form method="POST" action="{{ route('account.children.store') }}" class="admin-form child-account-form">
-                        @csrf
-                        <label for="child-name">Name</label>
-                        <input id="child-name" name="name" value="{{ old('name') }}" autocomplete="name" required>
-
-                        <label for="child-email">Email address</label>
-                        <input id="child-email" name="email" type="email" value="{{ old('email') }}" autocomplete="email" required>
-
-                        <label for="child-password">Password</label>
-                        <input id="child-password" name="password" type="password" minlength="6" autocomplete="new-password" required>
-
-                        <label for="child-password-confirmation">Confirm password</label>
-                        <input id="child-password-confirmation" name="password_confirmation" type="password" minlength="6" autocomplete="new-password" required>
-
-                        <button class="button button-primary button-wide account-form-submit" type="submit">Create account <span aria-hidden="true">→</span></button>
-                    </form>
-                @else
-                    <div class="account-quota-notice" role="status">
-                        <strong>{{ $user->child_account_limit === 0 ? 'Account creation is not enabled yet.' : 'You have used all your account slots.' }}</strong>
-                        <p>{{ $user->child_account_limit === 0
-                            ? 'An administrator can grant you an account-creation allowance.'
-                            : 'Remove one of your accounts or ask an administrator to increase your allowance.' }}</p>
-                    </div>
-                @endif
-
-                @if ($children->isNotEmpty())
-                    <div class="child-account-list" aria-label="Accounts you created">
-                        @foreach ($children as $child)
-                            <article class="child-account-row">
-                                <div class="account-avatar" aria-hidden="true">{{ mb_strtoupper(mb_substr($child->name, 0, 1)) }}</div>
-                                <div class="child-account-identity">
-                                    <strong>{{ $child->name }}</strong>
-                                    <span>{{ $child->email }}</span>
+                @if ($deviceSessions->isNotEmpty())
+                    <div class="device-session-list" aria-label="Signed-in devices">
+                        @foreach ($deviceSessions as $device)
+                            @php($isCurrentDevice = $device->session_id_hash === $currentSessionHash)
+                            <article class="device-session-row">
+                                <div class="device-session-icon" aria-hidden="true">⌁</div>
+                                <div class="device-session-copy">
+                                    <strong>{{ $isCurrentDevice ? 'This browser' : 'Signed-in browser' }}</strong>
+                                    <span>Last active {{ $device->last_activity_at->diffForHumans() }}</span>
                                 </div>
-                                <form method="POST" action="{{ route('account.children.destroy', $child) }}" onsubmit="return confirm('Remove this account? Its viewing history will also be deleted.')">
+                                @if ($isCurrentDevice)
+                                    <span class="device-session-current">CURRENT</span>
+                                @else
+                                    <form method="POST" action="{{ route('account.devices.destroy', $device) }}" onsubmit="return confirm('Sign out this device?')">
                                     @csrf
                                     @method('DELETE')
-                                    <button class="text-button account-delete" type="submit">Remove</button>
+                                        <button class="text-button account-delete" type="submit">Sign out</button>
                                 </form>
+                                @endif
                             </article>
                         @endforeach
                     </div>

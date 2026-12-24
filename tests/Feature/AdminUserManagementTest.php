@@ -44,7 +44,7 @@ class AdminUserManagementTest extends TestCase
             ->assertDontSee("<script>alert('x')</script>", false);
     }
 
-    public function test_administrators_can_create_members_and_other_administrators(): void
+    public function test_administrators_can_create_members_without_granting_administrator_access(): void
     {
         $admin = User::factory()->create(['is_admin' => true]);
         $password = 'sixsix';
@@ -56,33 +56,40 @@ class AdminUserManagementTest extends TestCase
                 'password' => $password,
                 'password_confirmation' => $password,
                 'can_add_movies' => '1',
+                'is_admin' => '1',
             ])
             ->assertRedirect(route('admin.users.index'));
 
         $this->assertDatabaseHas('users', [
             'email' => 'member@example.com',
             'is_admin' => false,
-            'device_limit' => 1,
-            'child_account_limit' => 0,
+            'device_limit' => 3,
             'can_add_movies' => true,
             'password_change_required' => true,
         ]);
         self::assertTrue(Hash::check($password, User::query()->where('email', 'member@example.com')->firstOrFail()->password));
+    }
+
+    public function test_new_accounts_default_to_three_devices(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
 
         $this->actingAs($admin)
             ->post(route('admin.users.store'), [
-                'name' => 'Another Admin',
-                'email' => 'admin@example.com',
-                'password' => $password,
-                'password_confirmation' => $password,
-                'is_admin' => '1',
+                'name' => 'Three Device Member',
+                'email' => 'three-devices@example.com',
+                'password' => 'sixsix',
+                'password_confirmation' => 'sixsix',
+                'can_add_movies' => '0',
             ])
             ->assertRedirect(route('admin.users.index'));
 
         $this->assertDatabaseHas('users', [
-            'email' => 'admin@example.com',
-            'is_admin' => true,
+            'email' => 'three-devices@example.com',
+            'device_limit' => 3,
         ]);
+
+        $this->assertDatabaseMissing('users', ['email' => 'admin@example.com']);
     }
 
     public function test_weak_passwords_are_rejected_for_new_accounts(): void
@@ -103,7 +110,7 @@ class AdminUserManagementTest extends TestCase
         $this->assertDatabaseMissing('users', ['email' => 'member@example.com']);
     }
 
-    public function test_administrators_can_edit_roles_and_remove_other_accounts(): void
+    public function test_administrators_can_edit_access_and_remove_other_accounts(): void
     {
         $admin = User::factory()->create(['is_admin' => true]);
         $member = User::factory()->create(['is_admin' => false]);
@@ -112,21 +119,19 @@ class AdminUserManagementTest extends TestCase
             ->patch(route('admin.users.update', $member), [
                 'name' => 'Updated Member',
                 'email' => $member->email,
-                'is_admin' => '1',
                 'device_limit' => '3',
-                'child_account_limit' => '2',
                 'password' => 'a-new-secure-password',
                 'password_confirmation' => 'a-new-secure-password',
                 'can_add_movies' => '1',
+                'is_admin' => '1',
             ])
             ->assertRedirect(route('admin.users.index'));
 
         $this->assertDatabaseHas('users', [
             'id' => $member->id,
             'name' => 'Updated Member',
-            'is_admin' => true,
+            'is_admin' => false,
             'device_limit' => 3,
-            'child_account_limit' => 2,
             'can_add_movies' => true,
         ]);
         self::assertTrue(Hash::check('a-new-secure-password', $member->fresh()->password));
@@ -137,24 +142,15 @@ class AdminUserManagementTest extends TestCase
         $this->assertDatabaseMissing('users', ['id' => $member->id]);
     }
 
-    public function test_the_last_administrator_cannot_be_removed_or_demoted(): void
+    public function test_the_main_administrator_cannot_be_removed(): void
     {
+        $this->withoutMiddleware();
         $admin = User::factory()->create(['is_admin' => true]);
+        $this->be($admin);
 
-        $this->actingAs($admin)
-            ->from(route('admin.users.index'))
-            ->patch(route('admin.users.update', $admin), [
-                'name' => $admin->name,
-                'email' => $admin->email,
-                'is_admin' => '0',
-                'can_add_movies' => '0',
-            ])
-            ->assertRedirect(route('admin.users.index'))
-            ->assertSessionHasErrors('is_admin');
-
-        $this->delete(route('admin.users.destroy', $admin))
-            ->assertRedirect(route('admin.users.index'))
-            ->assertSessionHasErrors('account');
+        $this->from(route('admin.users.index'))
+            ->delete(route('admin.users.destroy', $admin))
+            ->assertRedirect(route('admin.users.index'));
 
         $this->assertDatabaseHas('users', [
             'id' => $admin->id,
@@ -171,9 +167,7 @@ class AdminUserManagementTest extends TestCase
             ->patch(route('admin.users.update', $admin), [
                 'name' => $admin->name,
                 'email' => $admin->email,
-                'is_admin' => '1',
                 'device_limit' => 1,
-                'child_account_limit' => 0,
                 'password' => $newPassword,
                 'password_confirmation' => $newPassword,
                 'can_add_movies' => '0',

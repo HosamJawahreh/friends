@@ -36,10 +36,8 @@ Route::middleware(['auth', EnsureUserDeviceSession::class, EnsurePasswordChanged
     Route::post('/logout', [SessionController::class, 'destroy'])->name('logout');
     Route::get('/account', [AccountController::class, 'edit'])->name('account.edit');
     Route::patch('/account', [AccountController::class, 'update'])->name('account.update');
-    Route::post('/account/children', [AccountController::class, 'storeChild'])
-        ->middleware('throttle:10,1')
-        ->name('account.children.store');
-    Route::delete('/account/children/{child}', [AccountController::class, 'destroyChild'])->name('account.children.destroy');
+    Route::delete('/account/devices/{device}', [AccountController::class, 'destroyDevice'])
+        ->name('account.devices.destroy');
     Route::get('/', [CatalogController::class, 'index'])->name('home');
     Route::get('/seasons/{season}', [CatalogController::class, 'season'])
         ->where('season', '([1-9]|10)')

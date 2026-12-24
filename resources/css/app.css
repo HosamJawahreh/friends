@@ -529,11 +529,13 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .account-limit-summary p, .account-quota-notice p { margin: 0; color: #968e85; font-size: 9px; line-height: 1.65; }
 .account-quota-notice { margin-top: 18px; padding: 14px; border: 1px solid rgba(247,201,72,.18); background: rgba(247,201,72,.045); }
 .account-quota-notice strong { display: block; margin-bottom: 5px; color: #e8dfd3; font-size: 10px; font-weight: 500; }
-.child-account-list { margin-top: 22px; border-top: 1px solid var(--line); }
-.child-account-row { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 12px 0; border-bottom: 1px solid var(--line); }
-.child-account-identity { display: grid; min-width: 0; gap: 4px; }
-.child-account-identity strong { color: #e8dfd3; font-size: 10px; font-weight: 500; }
-.child-account-identity span { overflow-wrap: anywhere; color: #a8a098; font-size: 9px; }
+.device-session-list { margin-top: 22px; border-top: 1px solid var(--line); }
+.device-session-row { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.device-session-icon { display: grid; width: 34px; height: 34px; place-items: center; border: 1px solid rgba(247,201,72,.22); border-radius: 50%; background: rgba(247,201,72,.05); color: var(--orange-light); }
+.device-session-copy { display: grid; min-width: 0; gap: 4px; }
+.device-session-copy strong { color: #e8dfd3; font-size: 10px; font-weight: 500; }
+.device-session-copy span { color: #a8a098; font-size: 9px; }
+.device-session-current { padding: 5px 7px; border: 1px solid rgba(92,203,173,.25); color: #a8dacf; font-size: 8px; letter-spacing: .1em; }
 
 .upload-page > .episode-upload-panel { margin-bottom: 48px; }
 .upload-panel-heading, .upload-queue-toolbar, .upload-overall-heading, .uploaded-episodes-heading { display: flex; align-items: center; justify-content: space-between; gap: 18px; }

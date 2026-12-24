@@ -133,7 +133,7 @@ class SeriesEpisodeUploadSessionTest extends TestCase
 
         $this->actingAs($otherAdmin)
             ->getJson(route('admin.library.series.uploads.show', $uploadId))
-            ->assertNotFound();
+            ->assertForbidden();
     }
 
     public function test_incomplete_episode_uploads_cannot_be_finalized(): void

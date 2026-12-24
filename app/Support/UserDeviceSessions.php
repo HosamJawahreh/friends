@@ -70,4 +70,12 @@ class UserDeviceSessions
             ->where('session_id_hash', hash('sha256', $sessionId))
             ->delete();
     }
+
+    public function removeById(User $user, int $deviceSessionId): void
+    {
+        UserDeviceSession::query()
+            ->whereKey($deviceSessionId)
+            ->where('user_id', $user->id)
+            ->delete();
+    }
 }

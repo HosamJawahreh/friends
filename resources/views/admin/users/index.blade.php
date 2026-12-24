@@ -28,7 +28,7 @@
             <section class="admin-panel">
                 <div class="eyebrow">INVITE SOMEONE IN</div>
                 <h2>Create an account</h2>
-                <p class="admin-panel-copy">New accounts start with one device and must choose a new password on first login. Passwords must be at least 6 characters.</p>
+                <p class="admin-panel-copy">New accounts start with three devices and must choose a new password on first login. Passwords must be at least 6 characters.</p>
 
                 <form method="POST" action="{{ route('admin.users.store') }}" class="admin-form">
                     @csrf
@@ -47,18 +47,9 @@
                     <div class="account-limit-fields">
                         <div>
                             <label for="new-device-limit">Allowed devices</label>
-                            <input id="new-device-limit" name="device_limit" type="number" min="1" max="100" value="{{ old('device_limit', 1) }}" required>
-                        </div>
-                        <div>
-                            <label for="new-child-limit">Accounts they can create</label>
-                            <input id="new-child-limit" name="child_account_limit" type="number" min="0" max="100" value="{{ old('child_account_limit', 0) }}" required>
+                            <input id="new-device-limit" name="device_limit" type="number" min="1" max="100" value="{{ old('device_limit', 3) }}" required>
                         </div>
                     </div>
-
-                    <label class="admin-checkbox">
-                        <input type="checkbox" name="is_admin" value="1" @checked(old('is_admin'))>
-                        <span>Allow this person to manage accounts</span>
-                    </label>
 
                     <label class="admin-checkbox">
                         <input type="checkbox" name="can_add_movies" value="1" @checked(old('can_add_movies'))>
@@ -106,13 +97,8 @@
                                     <span class="account-access-summary">
                                         {{ $user->active_devices_count }} / {{ $user->device_limit }} devices
                                         <span aria-hidden="true">·</span>
-                                        {{ $user->children_count }} / {{ $user->child_account_limit }} created accounts
-                                        <span aria-hidden="true">·</span>
                                         {{ $user->can_add_movies ? 'Can add movies' : 'Movie search disabled' }}
                                     </span>
-                                    @if ($user->parent)
-                                        <span class="account-parent-note">Created by {{ $user->parent->name }}</span>
-                                    @endif
                                 </div>
                                 <div class="account-row-controls">
                                     <details class="account-editor">
@@ -135,10 +121,6 @@
                                                     <label for="device-limit-{{ $user->id }}">Allowed devices</label>
                                                     <input id="device-limit-{{ $user->id }}" name="device_limit" type="number" min="1" max="100" value="{{ $user->device_limit }}" required>
                                                 </div>
-                                                <div>
-                                                    <label for="child-limit-{{ $user->id }}">Accounts they can create</label>
-                                                    <input id="child-limit-{{ $user->id }}" name="child_account_limit" type="number" min="0" max="100" value="{{ $user->child_account_limit }}" required>
-                                                </div>
                                             </div>
                                             <div class="account-edit-fields">
                                                 <div>
@@ -151,11 +133,6 @@
                                                 </div>
                                             </div>
                                             <div class="account-row-actions">
-                                                <input type="hidden" name="is_admin" value="{{ $user->is_admin ? '1' : '0' }}">
-                                                <label class="admin-checkbox account-role">
-                                                    <input type="checkbox" name="is_admin" value="1" @checked($user->is_admin) @disabled($user->is(auth()->user()))>
-                                                    <span>{{ $user->is_admin ? 'Administrator' : 'Member' }}</span>
-                                                </label>
                                                 <input type="hidden" name="can_add_movies" value="0">
                                                 <label class="admin-checkbox account-role">
                                                     <input type="checkbox" name="can_add_movies" value="1" @checked($user->can_add_movies)>

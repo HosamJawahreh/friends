@@ -28,6 +28,12 @@ class CreateFriendsUser extends Command
             return self::FAILURE;
         }
 
+        if ($this->option('admin') && User::query()->where('is_admin', true)->exists()) {
+            $this->components->error('Only the main administrator account can be created with administrator access.');
+
+            return self::FAILURE;
+        }
+
         $name = trim($this->ask('Name', str($email)->before('@')->replace(['.', '_', '-'], ' ')->title()->toString()));
         $password = $this->secret('Password');
         $confirmation = $this->secret('Confirm password');

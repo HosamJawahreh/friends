@@ -2,13 +2,12 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\User;
+use App\Models\UserDeviceSession;
+use App\Support\UserDeviceSessions;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class AccountController extends Controller
@@ -16,15 +15,14 @@ class AccountController extends Controller
     public function edit(Request $request): View
     {
         $user = $request->user();
-        $children = $user->children()
-            ->orderBy('name')
-            ->get(['id', 'parent_user_id', 'name', 'email', 'created_at']);
+        $deviceSessions = $user->deviceSessions()
+            ->orderByDesc('last_activity_at')
+            ->get();
 
         return view('account.edit', [
             'user' => $user,
-            'children' => $children,
-            'childAccountsUsed' => $children->count(),
-            'remainingChildAccounts' => max(0, $user->child_account_limit - $children->count()),
+            'deviceSessions' => $deviceSessions,
+            'currentSessionHash' => hash('sha256', session()->getId()),
             'activeDeviceCount' => $user->deviceSessions()
                 ->where('last_activity_at', '>=', now()->subMinutes((int) config('session.lifetime')))
                 ->count(),
@@ -66,47 +64,14 @@ class AccountController extends Controller
         return redirect()->route('account.edit')->with('status', 'Your account details were updated.');
     }
 
-    public function storeChild(Request $request): RedirectResponse
+    public function destroyDevice(Request $request, UserDeviceSession $device, UserDeviceSessions $deviceSessions): RedirectResponse
     {
-        $data = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'email', 'max:255', 'unique:users,email'],
-            'password' => ['required', 'string', 'min:6', 'confirmed'],
-        ]);
+        $user = $request->user();
+        abort_unless($device->user_id === $user->id, 404);
+        abort_if(hash('sha256', $request->session()->getId()) === $device->session_id_hash, 409);
 
-        $parent = $request->user();
+        $deviceSessions->removeById($user, (int) $device->getKey());
 
-        DB::transaction(function () use ($parent, $data): void {
-            $lockedParent = User::query()->lockForUpdate()->findOrFail($parent->id);
-            $childCount = User::query()->where('parent_user_id', $lockedParent->id)->count();
-
-            if ($childCount >= $lockedParent->child_account_limit) {
-                throw ValidationException::withMessages([
-                    'account_limit' => 'You have reached the number of accounts allowed for your account.',
-                ]);
-            }
-
-            User::query()->create([
-                'name' => $data['name'],
-                'email' => strtolower($data['email']),
-                'password' => $data['password'],
-                'is_admin' => false,
-                'parent_user_id' => $lockedParent->id,
-                'device_limit' => 1,
-                'child_account_limit' => 0,
-                'password_change_required' => true,
-            ]);
-        });
-
-        return redirect()->route('account.edit')->with('status', 'The account was created.');
-    }
-
-    public function destroyChild(Request $request, User $child): RedirectResponse
-    {
-        abort_unless($child->parent_user_id === $request->user()->id, 404);
-
-        $child->delete();
-
-        return redirect()->route('account.edit')->with('status', 'The account was removed.');
+        return redirect()->route('account.edit')->with('status', 'That signed-in device has been signed out.');
     }
 }

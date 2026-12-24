@@ -2,10 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\AccountController;
 use App\Models\User;
 use App\Models\UserDeviceSession;
+use App\Support\UserDeviceSessions;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
 class AccountSelfServiceTest extends TestCase
@@ -22,7 +26,6 @@ class AccountSelfServiceTest extends TestCase
     {
         $user = User::factory()->create([
             'device_limit' => 1,
-            'child_account_limit' => 0,
         ]);
 
         $this->actingAs($user)
@@ -30,7 +33,10 @@ class AccountSelfServiceTest extends TestCase
             ->assertOk()
             ->assertSeeText('Your account.')
             ->assertSee('1 of 1 allowed devices in use')
-            ->assertSee('Account creation is not enabled yet.');
+            ->assertSee('Manage devices')
+            ->assertSee('1/1')
+            ->assertDontSee('Accounts you can create')
+            ->assertDontSee('name="device_limit"', false);
     }
 
     public function test_users_with_movie_search_permission_can_open_the_add_movie_search(): void
@@ -156,82 +162,62 @@ class AccountSelfServiceTest extends TestCase
         self::assertTrue(Hash::check('current-secure-password', $user->fresh()->password));
     }
 
-    public function test_users_can_create_child_accounts_within_their_allowance(): void
+    public function test_users_can_sign_out_another_device_to_free_a_device_slot(): void
     {
-        $user = User::factory()->create(['child_account_limit' => 1]);
-        $password = 'a-secure-child-account-password';
-
-        $this->actingAs($user)
-            ->post(route('account.children.store'), [
-                'name' => 'Child Account',
-                'email' => 'child@example.com',
-                'password' => $password,
-                'password_confirmation' => $password,
-                'is_admin' => '1',
-                'device_limit' => '50',
-                'child_account_limit' => '50',
-            ])
-            ->assertRedirect(route('account.edit'));
-
-        $child = User::query()->where('email', 'child@example.com')->firstOrFail();
-        $this->assertDatabaseHas('users', [
-            'id' => $child->id,
-            'parent_user_id' => $user->id,
-            'is_admin' => false,
-            'device_limit' => 1,
-            'child_account_limit' => 0,
-            'password_change_required' => true,
+        $user = User::factory()->create(['device_limit' => 3]);
+        $device = UserDeviceSession::query()->create([
+            'user_id' => $user->id,
+            'session_id_hash' => hash('sha256', 'other-device'),
+            'last_activity_at' => now(),
         ]);
-        self::assertTrue(Hash::check($password, $child->password));
-
-        $this->from(route('account.edit'))
-            ->post(route('account.children.store'), [
-                'name' => 'Second Child',
-                'email' => 'second-child@example.com',
-                'password' => $password,
-                'password_confirmation' => $password,
-            ])
-            ->assertRedirect(route('account.edit'))
-            ->assertSessionHasErrors('account_limit');
-
-        $this->assertDatabaseMissing('users', ['email' => 'second-child@example.com']);
-    }
-
-    public function test_users_without_an_allowance_cannot_create_accounts(): void
-    {
-        $user = User::factory()->create(['child_account_limit' => 0]);
 
         $this->actingAs($user)
-            ->from(route('account.edit'))
-            ->post(route('account.children.store'), [
-                'name' => 'Blocked Child',
-                'email' => 'blocked-child@example.com',
-                'password' => 'a-secure-child-account-password',
-                'password_confirmation' => 'a-secure-child-account-password',
-            ])
+            ->delete(route('account.devices.destroy', $device))
             ->assertRedirect(route('account.edit'))
-            ->assertSessionHasErrors('account_limit');
+            ->assertSessionHas('status', 'That signed-in device has been signed out.');
 
-        $this->assertDatabaseMissing('users', ['email' => 'blocked-child@example.com']);
+        $this->assertDatabaseMissing('user_device_sessions', ['id' => $device->id]);
     }
 
-    public function test_users_can_remove_only_their_own_child_accounts(): void
+    public function test_users_cannot_remove_their_current_browser_from_the_device_list(): void
+    {
+        $user = User::factory()->create(['device_limit' => 3]);
+        $session = $this->app['session']->driver();
+        $session->start();
+        $request = Request::create('/account/devices/current', 'DELETE');
+        $request->setLaravelSession($session);
+        $request->setUserResolver(fn (): User => $user);
+        $device = UserDeviceSession::query()->create([
+            'user_id' => $user->id,
+            'session_id_hash' => hash('sha256', $request->session()->getId()),
+            'last_activity_at' => now(),
+        ]);
+
+        try {
+            app(AccountController::class)->destroyDevice($request, $device, app(UserDeviceSessions::class));
+            $this->fail('Expected the current device to be protected.');
+        } catch (HttpException $exception) {
+            $this->assertSame(409, $exception->getStatusCode());
+        }
+
+        $this->assertModelExists($device);
+    }
+
+    public function test_users_cannot_remove_another_users_device_session(): void
     {
         $owner = User::factory()->create();
-        $otherOwner = User::factory()->create();
-        $ownedChild = User::factory()->for($owner, 'parent')->create();
-        $otherChild = User::factory()->for($otherOwner, 'parent')->create();
+        $other = User::factory()->create();
+        $device = UserDeviceSession::query()->create([
+            'user_id' => $other->id,
+            'session_id_hash' => hash('sha256', 'other-user-device'),
+            'last_activity_at' => now(),
+        ]);
 
         $this->actingAs($owner)
-            ->delete(route('account.children.destroy', $otherChild))
+            ->delete(route('account.devices.destroy', $device))
             ->assertNotFound();
 
-        $this->assertModelExists($otherChild);
-
-        $this->delete(route('account.children.destroy', $ownedChild))
-            ->assertRedirect(route('account.edit'));
-
-        $this->assertModelMissing($ownedChild);
+        $this->assertModelExists($device);
     }
 
     public function test_login_registers_an_active_device_session(): void

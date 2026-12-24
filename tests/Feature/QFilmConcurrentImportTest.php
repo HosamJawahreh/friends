@@ -151,6 +151,20 @@ class QFilmConcurrentImportTest extends TestCase
         $this->assertArrayNotHasKey($complete->id, $imports->all());
     }
 
+    public function test_import_status_only_shows_the_current_users_download_progress(): void
+    {
+        $owner = User::factory()->create(['is_admin' => false, 'can_add_movies' => true]);
+        $other = User::factory()->create(['is_admin' => false, 'can_add_movies' => true]);
+        $owned = $this->createImport($owner, 'Owned download', 'running');
+        $otherImport = $this->createImport($other, 'Other download', 'running');
+
+        $response = $this->actingAs($owner)->getJson(route('admin.library.movies.imports.status'))
+            ->assertOk();
+
+        $this->assertSame([$owned->id], array_column($response->json('imports'), 'id'));
+        $this->assertDatabaseHas('movie_imports', ['id' => $otherImport->id, 'status' => 'running']);
+    }
+
     public function test_cancelling_one_import_does_not_change_another_import(): void
     {
         $admin = User::factory()->create(['is_admin' => true]);

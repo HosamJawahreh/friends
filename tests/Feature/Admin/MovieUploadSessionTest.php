@@ -94,7 +94,7 @@ class MovieUploadSessionTest extends TestCase
 
         $this->actingAs($otherAdmin)
             ->getJson(route('admin.library.movies.uploads.show', $uploadId))
-            ->assertNotFound();
+            ->assertForbidden();
     }
 
     public function test_incomplete_movie_uploads_cannot_be_finalized(): void
