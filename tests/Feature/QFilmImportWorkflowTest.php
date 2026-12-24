@@ -8,7 +8,9 @@ use App\Models\MovieImport;
 use App\Models\User;
 use App\Support\MovieImportProcessLauncher;
 use App\Support\MovieLibraryWriter;
+use Illuminate\Cache\CacheManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
@@ -113,7 +115,7 @@ class QFilmImportWorkflowTest extends TestCase
             ->assertSee('data-import-refresh', false);
     }
 
-    public function test_queued_download_returns_to_cached_search_results_without_an_extra_qfilm_search(): void
+    public function test_queued_download_returns_to_search_results_when_the_cache_is_unavailable(): void
     {
         Http::fake([
             'qfilm.tv/browse.php*' => Http::response('<a class="title-card" href="/movie/2e4b1526d">The Equalizer</a>', 200),
@@ -125,6 +127,28 @@ class QFilmImportWorkflowTest extends TestCase
         $launcher = \Mockery::mock(MovieImportProcessLauncher::class);
         $launcher->shouldReceive('launch')->once()->andReturn(8172);
         $this->app->instance(MovieImportProcessLauncher::class, $launcher);
+        $cache = new class($this->app) extends CacheManager
+        {
+            public function put($key, $value, $ttl = null): bool
+            {
+                if (str_starts_with((string) $key, 'qfilm:')) {
+                    throw new \RuntimeException('Cache unavailable.');
+                }
+
+                return parent::__call('put', [$key, $value, $ttl]);
+            }
+
+            public function get($key, $default = null): mixed
+            {
+                if (str_starts_with((string) $key, 'qfilm:')) {
+                    throw new \RuntimeException('Cache unavailable.');
+                }
+
+                return parent::__call('get', [$key, $default]);
+            }
+        };
+        $this->app->instance('cache', $cache);
+        Cache::clearResolvedInstance('cache');
         $admin = User::factory()->create(['is_admin' => true]);
         $searchResponse = $this->actingAs($admin)->get(route('admin.library.movies.source-search', ['title' => 'The Equalizer']))
             ->assertOk();

@@ -22,12 +22,32 @@ class MovieImportController extends Controller
 {
     private const SEARCH_SNAPSHOT_MINUTES = 10;
 
+    private const SEARCH_SNAPSHOT_SESSION_KEY = 'qfilm_search_snapshot';
+
+    private const SEARCH_SNAPSHOT_SESSION_MARKER = 'qfilm_search_snapshot_session';
+
     public function search(Request $request, MovieImportIdentity $identity, QFilmProvider $qfilm): View|RedirectResponse|Response
     {
         $data = $request->validate([
             'title' => ['required', 'string', 'min:3', 'max:100'],
         ]);
         $query = trim($data['title']);
+
+        $sessionSnapshot = $request->session()->pull(self::SEARCH_SNAPSHOT_SESSION_MARKER) === true
+            ? $request->session()->get(self::SEARCH_SNAPSHOT_SESSION_KEY)
+            : null;
+        if (is_array($sessionSnapshot)
+            && ($sessionSnapshot['query'] ?? null) === $query
+            && is_array($sessionSnapshot['matches'] ?? null)
+            && is_int($sessionSnapshot['expires_at'] ?? null)
+            && $sessionSnapshot['expires_at'] >= now()->timestamp) {
+            $snapshotId = is_string($sessionSnapshot['snapshot_id'] ?? null)
+                && preg_match('/^[0-9a-f-]{36}$/i', $sessionSnapshot['snapshot_id']) === 1
+                ? $sessionSnapshot['snapshot_id']
+                : null;
+
+            return $this->qfilmSearchResults($query, $sessionSnapshot['matches'], null, $identity, $snapshotId);
+        }
 
         $snapshotId = $request->session()->pull('qfilm_search_snapshot_id');
         if (is_string($snapshotId) && preg_match('/^[0-9a-f-]{36}$/i', $snapshotId) === 1) {
@@ -52,6 +72,12 @@ class MovieImportController extends Controller
             } catch (Throwable) {
                 $snapshotId = null;
             }
+            $request->session()->put(self::SEARCH_SNAPSHOT_SESSION_KEY, [
+                'query' => $query,
+                'matches' => $matches,
+                'snapshot_id' => $snapshotId,
+                'expires_at' => now()->addMinutes(self::SEARCH_SNAPSHOT_MINUTES)->timestamp,
+            ]);
 
             return $this->qfilmSearchResults($query, $matches, null, $identity, $snapshotId);
         } catch (Throwable) {
@@ -232,6 +258,7 @@ class MovieImportController extends Controller
     {
         $query = trim((string) ($movie['search_query'] ?? ''));
         if ($query !== '' && mb_strlen($query) <= 100) {
+            session()->flash(self::SEARCH_SNAPSHOT_SESSION_MARKER, true);
             $snapshotId = $movie['search_snapshot_id'] ?? null;
             if (is_string($snapshotId) && preg_match('/^[0-9a-f-]{36}$/i', $snapshotId) === 1) {
                 session()->flash('qfilm_search_snapshot_id', $snapshotId);
