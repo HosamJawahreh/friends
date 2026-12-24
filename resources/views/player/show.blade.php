@@ -106,6 +106,31 @@
                                 </button>
                             </div>
                         </div>
+                        @if ($nextEpisode)
+                            <div class="up-next-overlay" id="up-next-overlay" hidden>
+                                <article class="up-next-card" role="dialog" aria-labelledby="up-next-title">
+                                    <div class="up-next-art">
+                                        <img src="{{ route('episodes.poster', $nextEpisode) }}" alt="" loading="lazy">
+                                        <span class="up-next-art-label">FRIENDS TV</span>
+                                    </div>
+                                    <div class="up-next-content">
+                                        <div class="up-next-eyebrow">
+                                            Up next
+                                            <span>S{{ str_pad((string) $nextEpisode->season_number, 2, '0', STR_PAD_LEFT) }} · E{{ str_pad((string) $nextEpisode->episode_number, 2, '0', STR_PAD_LEFT) }}</span>
+                                        </div>
+                                        <h2 id="up-next-title">{{ $nextEpisode->title }}</h2>
+                                        <p class="up-next-countdown" role="status">Starting automatically in <b>5</b> sec</p>
+                                        <div class="up-next-actions">
+                                            <a class="up-next-play" href="{{ route('episodes.show', ['episode' => $nextEpisode]) }}">
+                                                Play next
+                                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5.5v13l10-6.5z"/></svg>
+                                            </a>
+                                            <button class="up-next-cancel" type="button" data-up-next-cancel>Cancel</button>
+                                        </div>
+                                    </div>
+                                </article>
+                            </div>
+                        @endif
                     </div>
                 </div>
                 <div class="player-controls-row">

@@ -36,7 +36,7 @@ class PrivateAccessTest extends TestCase
         $manifest = json_decode(file_get_contents(public_path('site.webmanifest')), true, flags: JSON_THROW_ON_ERROR);
 
         self::assertContains([
-            'src' => '/images/branding/friends-tv-app-icon-512.png',
+            'src' => '/images/branding/friends-tv-app-icon-512.png?v=4',
             'sizes' => '512x512',
             'type' => 'image/png',
         ], $manifest['icons']);

@@ -173,6 +173,7 @@ class PlaybackTest extends TestCase
             ->assertSee('id="brightness-toggle"', false)
             ->assertSee('id="brightness-level"', false)
             ->assertDontSee('up-next-panel', false)
+            ->assertDontSee('id="up-next-overlay"', false)
             ->assertDontSee('id="episode-player" controls', false)
             ->assertSee('id="captions-toggle"', false)
             ->assertSee('No subtitles available for this episode', false)
@@ -190,7 +191,11 @@ class PlaybackTest extends TestCase
             ->get(route('episodes.show', $episode))
             ->assertOk()
             ->assertSee('data-next-url="'.$nextEpisodeUrl.'"', false)
-            ->assertSee('href="'.$nextEpisodeUrl.'"', false);
+            ->assertSee('href="'.$nextEpisodeUrl.'"', false)
+            ->assertSee('id="up-next-overlay" hidden', false)
+            ->assertSee('id="up-next-title"', false)
+            ->assertSee('Next episode')
+            ->assertSee('data-up-next-cancel', false);
 
         $this->get($nextEpisodeUrl)
             ->assertOk()
@@ -258,7 +263,9 @@ class PlaybackTest extends TestCase
             ->assertSee('<span class="season-episode-number" aria-hidden="true">03</span>', false)
             ->assertSee('aria-current="page"', false)
             ->assertSee(route('episodes.poster', $currentEpisode), false)
-            ->assertDontSee(route('episodes.poster', $sameSeasonEpisode), false)
+            ->assertSee(route('episodes.poster', $sameSeasonEpisode), false)
+            ->assertDontSee(route('episodes.poster', $otherSeasonEpisode), false)
+            ->assertDontSee(route('episodes.poster', $unavailableEpisode), false)
             ->assertSee('aria-label="Season 5, Episode 1: Current episode (Currently playing)"', false)
             ->assertSee('episode-card-indicator is-current', false)
             ->assertSee('Current episode')

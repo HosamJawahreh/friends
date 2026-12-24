@@ -24,6 +24,16 @@ class CatalogTest extends TestCase
             ->assertDontSee('href="'.route('home').'#continue"', false);
     }
 
+    public function test_the_authenticated_site_footer_offers_the_android_apk_download(): void
+    {
+        $this->actingAs(User::factory()->create())
+            ->get(route('home'))
+            ->assertOk()
+            ->assertSee('Download Friends TV')
+            ->assertSee('href="'.asset('downloads/friends-tv.apk').'"', false)
+            ->assertSee('download="friends-tv.apk"', false);
+    }
+
     public function test_home_offers_a_friends_library_button_without_resume_progress(): void
     {
         $this->actingAs(User::factory()->create())

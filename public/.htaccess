@@ -11,6 +11,11 @@
         Options -MultiViews -Indexes
     </IfModule>
 
+    <IfModule mod_mime.c>
+        AddType application/manifest+json .webmanifest
+        AddType application/vnd.android.package-archive .apk
+    </IfModule>
+
     RewriteEngine On
 
     # Handle Authorization Header

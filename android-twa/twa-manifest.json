@@ -1,0 +1,36 @@
+{
+    "packageId": "online.friendstv.app",
+    "host": "friendstv.online",
+    "name": "Friends TV",
+    "launcherName": "Friends TV",
+    "startUrl": "/friends-library",
+    "iconUrl": "https://friendstv.online/images/branding/friends-tv-app-icon-512.png?v=4",
+    "themeColor": "#0b0b0b",
+    "themeColorDark": "#0b0b0b",
+    "navigationColor": "#0b0b0b",
+    "navigationColorDark": "#0b0b0b",
+    "navigationDividerColor": "#00000000",
+    "navigationDividerColorDark": "#00000000",
+    "backgroundColor": "#0b0b0b",
+    "display": "standalone",
+    "orientation": "default",
+    "enableNotifications": false,
+    "enableSiteSettingsShortcut": true,
+    "fallbackType": "customtabs",
+    "appVersion": "1.0.0",
+    "appVersionCode": 1,
+    "minSdkVersion": 24,
+    "webManifestUrl": "https://friendstv.online/site.webmanifest",
+    "splashScreenFadeOutDuration": 300,
+    "signingKey": {
+        "path": "./android.keystore",
+        "alias": "friendstv"
+    },
+    "fingerprints": [
+        {
+            "name": "Friends TV release",
+            "value": "3F:FD:BB:BD:D4:CA:E0:87:5B:8B:A9:44:6B:7D:92:C7:98:27:28:D9:DF:D2:BC:D6:6B:9E:C2:B2:57:60:2A:98"
+        }
+    ],
+    "shortcuts": []
+}

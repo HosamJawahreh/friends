@@ -5,10 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="theme-color" content="#0b0b0b">
-    <link rel="icon" type="image/png" sizes="32x32" href="{{ asset('images/branding/friends-tv-favicon-32.png') }}?v=3">
-    <link rel="icon" type="image/png" sizes="192x192" href="{{ asset('images/branding/friends-tv-favicon-192.png') }}?v=3">
-    <link rel="apple-touch-icon" sizes="180x180" href="{{ asset('images/branding/apple-touch-icon.png') }}?v=3">
-    <link rel="shortcut icon" href="{{ asset('favicon.ico') }}?v=3">
+    <link rel="icon" type="image/png" sizes="32x32" href="{{ asset('images/branding/friends-tv-favicon-32.png') }}?v=4">
+    <link rel="icon" type="image/png" sizes="192x192" href="{{ asset('images/branding/friends-tv-favicon-192.png') }}?v=4">
+    <link rel="apple-touch-icon" sizes="180x180" href="{{ asset('images/branding/apple-touch-icon.png') }}?v=4">
+    <link rel="shortcut icon" href="{{ asset('favicon.ico') }}?v=4">
     <link rel="manifest" href="{{ asset('site.webmanifest') }}">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="mobile-web-app-capable" content="yes">
@@ -121,5 +121,32 @@
     <main>
         @yield('content')
     </main>
+
+    @auth
+        <footer class="site-footer">
+            <div class="site-footer-inner">
+                <div class="site-footer-brand">
+                    <span>Made for the people who know every line.</span>
+                    <span>FRIENDS TV · YOUR PRIVATE LIBRARY</span>
+                </div>
+                <a class="android-app-download" href="{{ asset('downloads/friends-tv.apk') }}" download="friends-tv.apk">
+                    <span class="android-app-download-mark" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none">
+                            <path d="M7.1 8.2h9.8v8.1a1.2 1.2 0 0 1-1.2 1.2H8.3a1.2 1.2 0 0 1-1.2-1.2V8.2Z" />
+                            <path d="m5.4 4.7 1.7 2.5m11.5-2.5-1.7 2.5M7.1 8.2h9.8M9.3 5.2h5.4a2.4 2.4 0 0 1 2.4 2.4v.6H6.9v-.6a2.4 2.4 0 0 1 2.4-2.4ZM5.4 10.1v4.3m13.2-4.3v4.3M10 17.5v2m4-2v2" />
+                            <path d="M9.5 9.9v1m5 0v1" />
+                        </svg>
+                    </span>
+                    <span class="android-app-download-copy">
+                        <small>ANDROID APP</small>
+                        <strong>Download Friends TV</strong>
+                    </span>
+                    <svg class="android-app-download-arrow" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                        <path d="M12 4v11m0 0 4-4m-4 4-4-4M5 18v2h14v-2" />
+                    </svg>
+                </a>
+            </div>
+        </footer>
+    @endauth
 </body>
 </html>

@@ -330,6 +330,9 @@ if (playerPage && video) {
         button?.addEventListener('click', (event) => {
             event.preventDefault();
             showControls();
+            if (event.detail > 0) {
+                button.blur();
+            }
 
             if (event.detail === 0) {
                 window.clearTimeout(tapTimer);
@@ -342,6 +345,9 @@ if (playerPage && video) {
                 window.clearTimeout(tapTimer);
                 lastTap = 0;
                 seekBy(direction * 10);
+                if (event.detail > 0) {
+                    button.blur();
+                }
                 return;
             }
 
@@ -357,8 +363,18 @@ if (playerPage && video) {
     registerDoubleTap(document.querySelector('#tap-forward'), 1);
     document.querySelector('#play-toggle')?.addEventListener('click', playOrPause);
     document.querySelector('#center-play')?.addEventListener('click', playOrPause);
-    document.querySelector('#skip-backward')?.addEventListener('click', () => seekBy(-10));
-    document.querySelector('#skip-forward')?.addEventListener('click', () => seekBy(10));
+    const bindSeekButton = (selector, seconds) => {
+        const button = document.querySelector(selector);
+        button?.addEventListener('click', (event) => {
+            seekBy(seconds);
+            if (event.detail > 0) {
+                button.blur();
+            }
+        });
+    };
+
+    bindSeekButton('#skip-backward', -10);
+    bindSeekButton('#skip-forward', 10);
 
     seek?.addEventListener('input', () => {
         if (Number.isFinite(video.duration) && video.duration > 0) {
@@ -626,10 +642,15 @@ if (playerPage && video) {
         void saveProgress(true, true);
 
         if (nextUrl) {
+            const overlay = frame?.querySelector('#up-next-overlay');
             let seconds = 5;
             let countdownTimer;
-            frame?.insertAdjacentHTML('beforeend', '<div class="up-next-overlay" id="up-next-overlay"><div><span>Up next</span><strong>Next episode</strong><small>Starting in <b>5</b></small><button type="button" data-up-next-cancel>Cancel</button></div></div>');
-            const overlay = frame?.querySelector('#up-next-overlay');
+            if (!overlay) {
+                return;
+            }
+
+            overlay.hidden = false;
+            window.requestAnimationFrame(() => overlay.classList.add('is-visible'));
             const countdown = overlay?.querySelector('b');
             const cancel = overlay?.querySelector('[data-up-next-cancel]');
             countdownTimer = window.setInterval(() => {
@@ -642,7 +663,8 @@ if (playerPage && video) {
             }, 1000);
             cancel?.addEventListener('click', () => {
                 window.clearInterval(countdownTimer);
-                overlay?.remove();
+                overlay.hidden = true;
+                cancel.blur();
             });
         }
     });
@@ -941,8 +963,18 @@ if (moviePage && movieVideo) {
 
     document.querySelector('#movie-play-toggle')?.addEventListener('click', playOrPauseMovie);
     document.querySelector('#movie-center-play')?.addEventListener('click', playOrPauseMovie);
-    document.querySelector('#movie-skip-backward')?.addEventListener('click', () => seekMovieBy(-10));
-    document.querySelector('#movie-skip-forward')?.addEventListener('click', () => seekMovieBy(10));
+    const bindMovieSeekButton = (selector, seconds) => {
+        const button = document.querySelector(selector);
+        button?.addEventListener('click', (event) => {
+            seekMovieBy(seconds);
+            if (event.detail > 0) {
+                button.blur();
+            }
+        });
+    };
+
+    bindMovieSeekButton('#movie-skip-backward', -10);
+    bindMovieSeekButton('#movie-skip-forward', 10);
     document.querySelector('#movie-tap-backward')?.addEventListener('click', () => seekMovieBy(-10));
     document.querySelector('#movie-tap-forward')?.addEventListener('click', () => seekMovieBy(10));
     movieSeek?.addEventListener('input', () => {

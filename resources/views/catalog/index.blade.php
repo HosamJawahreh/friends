@@ -44,7 +44,5 @@
             <img src="{{ asset('images/thumbnails/duck.webp') }}" alt="A white duck in the apartment" loading="lazy">
             <img src="{{ asset('images/thumbnails/purple-frame.webp') }}" alt="The yellow frame on the purple apartment door" loading="lazy">
         </section>
-
-        <footer class="site-footer"><span>Made for the people who know every line.</span><span>FRIENDS TV · YOUR PRIVATE LIBRARY</span></footer>
     </div>
 @endsection
