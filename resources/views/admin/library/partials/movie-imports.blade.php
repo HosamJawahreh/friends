@@ -95,11 +95,15 @@
                                     <button class="text-button" type="submit">Retry download <span aria-hidden="true">↻</span></button>
                                 </form>
                             @endif
-                            @if (in_array($import->status, ['queued', 'starting', 'running', 'failed'], true))
-                                <form method="POST" action="{{ route('admin.library.movies.imports.destroy', $import) }}" data-import-cancel-form onsubmit="return confirm('{{ $import->status === 'failed' ? 'Remove this failed import?' : 'Cancel and remove this import?' }}')">
+                            @if (in_array($import->status, ['queued', 'starting', 'running', 'failed', 'cancelled'], true))
+                                <form method="POST" action="{{ route('admin.library.movies.imports.destroy', $import) }}" data-import-cancel-form onsubmit="return confirm('{{ in_array($import->status, ['failed', 'cancelled'], true) ? 'Remove this import?' : 'Cancel and remove this import?' }}')">
                                     @csrf
                                     @method('DELETE')
-                                    <button class="text-button movie-import-cancel" type="submit">{{ $import->status === 'failed' ? 'Remove failed import' : 'Cancel download' }}</button>
+                                    <button class="text-button movie-import-cancel" type="submit">{{ match ($import->status) {
+                                        'failed' => 'Remove failed import',
+                                        'cancelled' => 'Remove cancelled import',
+                                        default => 'Cancel download',
+                                    } }}</button>
                                 </form>
                             @endif
                             <a class="text-button" data-import-movie-link href="{{ $import->movie_id ? route('admin.library.movies.show', $import->movie_id) : '#' }}" @if (! $import->movie_id) hidden @endif>Open movie <span aria-hidden="true">→</span></a>

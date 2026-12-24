@@ -137,6 +137,18 @@ class QFilmConcurrentImportTest extends TestCase
         $this->assertSame('running', $active->fresh()->status);
     }
 
+    public function test_cancelled_import_can_be_removed(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        $cancelled = $this->createImport($admin, 'Cancelled Movie (2014)', 'cancelled');
+
+        $this->actingAs($admin)->delete(route('admin.library.movies.imports.destroy', $cancelled))
+            ->assertRedirect(route('admin.library.movies.create'))
+            ->assertSessionHas('status', 'Cancelled import removed.');
+
+        $this->assertDatabaseMissing('movie_imports', ['id' => $cancelled->id]);
+    }
+
     public function test_status_refresh_marks_a_missing_import_process_as_failed_and_retryable(): void
     {
         $admin = User::factory()->create(['is_admin' => true]);

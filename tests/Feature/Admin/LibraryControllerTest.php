@@ -119,6 +119,25 @@ class LibraryControllerTest extends TestCase
             ->assertSee('Failed download');
     }
 
+    public function test_recent_downloads_offer_removal_for_cancelled_imports(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        MovieImport::query()->create([
+            'user_id' => $admin->id,
+            'title' => 'Cancelled download',
+            'source' => 'QFilm',
+            'source_url' => 'https://qfilm.example/cancelled',
+            'status' => 'cancelled',
+            'phase' => 'Cancelled',
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.library.movies.create'))
+            ->assertOk()
+            ->assertSee('Cancelled download')
+            ->assertSee('Remove cancelled import');
+    }
+
     public function test_absolute_node_path_does_not_make_import_tools_unready(): void
     {
         $admin = User::factory()->create(['is_admin' => true]);

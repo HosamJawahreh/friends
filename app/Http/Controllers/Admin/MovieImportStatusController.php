@@ -121,7 +121,7 @@ class MovieImportStatusController extends Controller
     {
         $removedStatus = DB::transaction(function () use ($import): ?string {
             $currentImport = MovieImport::query()->lockForUpdate()->find($import->getKey());
-            if ($currentImport === null || ! in_array($currentImport->status, ['queued', 'starting', 'running', 'failed'], true)) {
+            if ($currentImport === null || ! in_array($currentImport->status, ['queued', 'starting', 'running', 'failed', 'cancelled'], true)) {
                 return null;
             }
 
@@ -137,10 +137,14 @@ class MovieImportStatusController extends Controller
 
         if ($removedStatus === null) {
             return redirect()->route('admin.library.movies.create')
-                ->withErrors(['import' => 'Only queued, running, or failed imports can be removed.']);
+                ->withErrors(['import' => 'Only queued, running, failed, or cancelled imports can be removed.']);
         }
 
-        $message = $removedStatus === 'failed' ? 'Failed import removed.' : 'Import cancellation requested.';
+        $message = match ($removedStatus) {
+            'failed' => 'Failed import removed.',
+            'cancelled' => 'Cancelled import removed.',
+            default => 'Import cancellation requested.',
+        };
 
         return redirect()->route('admin.library.movies.create')->with('status', $message);
     }

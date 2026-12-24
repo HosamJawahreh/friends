@@ -2697,9 +2697,14 @@ if (sourceImports) {
                     : downloadedBytes > 0 ? `${phase}, ${formatTransferSize(downloadedBytes)} transferred, total size unknown` : phase);
                 row.querySelector('[data-import-error]').textContent = item.error || '';
                 const cancelForm = row.querySelector('[data-import-cancel-form]');
-                if (cancelForm) cancelForm.hidden = !['queued', 'starting', 'running', 'failed'].includes(item.status);
+                if (cancelForm) {
+                    cancelForm.hidden = !['queued', 'starting', 'running', 'failed', 'cancelled'].includes(item.status);
+                }
                 const cancelButton = cancelForm?.querySelector('button[type="submit"]');
-                if (cancelButton) cancelButton.textContent = item.status === 'failed' ? 'Remove failed import' : 'Cancel import';
+                if (cancelButton) cancelButton.textContent = item.status === 'failed'
+                    ? 'Remove failed import'
+                    : item.status === 'cancelled' ? 'Remove cancelled import'
+                        : 'Cancel import';
                 const retryForm = row.querySelector('[data-import-retry-form]');
                 if (retryForm) retryForm.hidden = !item.can_start;
                 const link = row.querySelector('[data-import-movie-link]');
