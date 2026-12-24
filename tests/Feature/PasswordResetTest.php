@@ -29,6 +29,7 @@ class PasswordResetTest extends TestCase
         $this->assertSame($user->name, $mail->name);
         $this->assertStringContainsString('/reset-password/', $mail->resetUrl);
         $mail->assertSeeInHtml('Friends TV');
+        $mail->assertSeeInHtml('data:image/png;base64,');
     }
 
     public function test_forgot_password_page_links_back_to_sign_in(): void

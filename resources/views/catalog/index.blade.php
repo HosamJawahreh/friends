@@ -6,7 +6,7 @@
     <div class="page-shell">
         <section class="hero hero-home" style="--hero-artwork: url('{{ asset('images/hero/central-perk-cafe.webp') }}')">
             <div class="hero-copy">
-                <img class="hero-brand" src="{{ asset('images/branding/friends-tv-logo.png') }}" alt="Friends TV" width="2172" height="724">
+                <img class="hero-brand" src="{{ asset('images/branding/friends-tv-logo.webp') }}?v=3" alt="Friends TV" width="1200" height="400">
                 <h1 class="sr-only">Friends TV: The Complete Series</h1>
                 <div class="hero-series-title">The Complete Series</div>
                 <div class="hero-badges">

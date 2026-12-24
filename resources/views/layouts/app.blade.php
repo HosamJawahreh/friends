@@ -5,11 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="theme-color" content="#0b0b0b">
-    <link rel="icon" type="image/png" sizes="32x32" href="{{ asset('images/branding/friends-tv-favicon-32.png') }}?v=2">
-    <link rel="icon" type="image/png" sizes="192x192" href="{{ asset('images/branding/friends-tv-favicon-192.png') }}?v=2">
-    <link rel="icon" type="image/svg+xml" href="{{ asset('images/branding/favicon.svg') }}?v=2">
-    <link rel="apple-touch-icon" sizes="180x180" href="{{ asset('images/branding/apple-touch-icon.png') }}?v=2">
-    <link rel="shortcut icon" href="{{ asset('favicon.ico') }}?v=2">
+    <link rel="icon" type="image/png" sizes="32x32" href="{{ asset('images/branding/friends-tv-favicon-32.png') }}?v=3">
+    <link rel="icon" type="image/png" sizes="192x192" href="{{ asset('images/branding/friends-tv-favicon-192.png') }}?v=3">
+    <link rel="apple-touch-icon" sizes="180x180" href="{{ asset('images/branding/apple-touch-icon.png') }}?v=3">
+    <link rel="shortcut icon" href="{{ asset('favicon.ico') }}?v=3">
     <link rel="manifest" href="{{ asset('site.webmanifest') }}">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="mobile-web-app-capable" content="yes">
@@ -21,8 +20,8 @@
         <header class="site-header">
             <a class="brand" href="{{ route('home') }}" aria-label="Friends TV home">
                 <picture class="brand-picture">
-                    <source media="(max-width: 700px)" srcset="{{ asset('images/branding/friends-tv-logo-compact.webp') }}" type="image/webp">
-                    <img class="brand-logo" src="{{ asset('images/branding/friends-tv-logo.png') }}" alt="Friends TV" width="2172" height="724">
+                    <source media="(max-width: 700px)" srcset="{{ asset('images/branding/friends-tv-logo-compact.webp') }}?v=3" type="image/webp">
+                    <img class="brand-logo" src="{{ asset('images/branding/friends-tv-logo.webp') }}?v=3" alt="Friends TV" width="1200" height="400">
                 </picture>
             </a>
             <nav class="header-nav" aria-label="Main navigation">

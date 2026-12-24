@@ -30,4 +30,16 @@ class PrivateAccessTest extends TestCase
             ->assertSee('images/backgrounds/apartment-couch.webp')
             ->assertSee('images/hero/central-perk-cafe.webp');
     }
+
+    public function test_the_pwa_manifest_uses_the_friends_tv_app_icon(): void
+    {
+        $manifest = json_decode(file_get_contents(public_path('site.webmanifest')), true, flags: JSON_THROW_ON_ERROR);
+
+        self::assertContains([
+            'src' => '/images/branding/friends-tv-app-icon-512.png',
+            'sizes' => '512x512',
+            'type' => 'image/png',
+        ], $manifest['icons']);
+        self::assertFileExists(public_path('images/branding/friends-tv-app-icon-512.png'));
+    }
 }

@@ -1,6 +1,6 @@
 <x-mail::message>
 <div style="text-align:center;margin-bottom:24px;">
-    <img src="{{ $message->embed(public_path('images/branding/friends-tv-logo-source.png')) }}" alt="Friends TV" width="280" style="max-width:280px;height:auto;">
+    <img src="{{ $message->embed(public_path('images/branding/friends-tv-email-logo.png')) }}" alt="Friends TV" width="280" style="display:block;max-width:280px;width:100%;height:auto;margin:0 auto;">
 </div>
 
 # Reset your Friends TV password
