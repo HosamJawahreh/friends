@@ -898,7 +898,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
     .nav-full { display: none; }
     .nav-compact { display: inline; }
     .hero { grid-template-columns: 1fr; min-height: 0; margin: 16px 0 42px; }
-    .hero-home { min-height: 0; align-items: flex-end; padding-top: 56.25vw; }
+    .hero-home { display: none; }
     .hero-home::before { background: linear-gradient(0deg, #0b0b0b 18%, rgba(11,11,11,.12) 65%, rgba(7,7,7,.02) 100%), var(--hero-artwork) center top / auto 56.25vw no-repeat; }
     .hero-home .hero-copy { width: 100%; padding: 24px 22px 28px; }
     .hero-home .hero-brand { display: none; }
@@ -937,7 +937,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
     .library-managed-search { width: 100%; flex-basis: auto; }
     .library-managed-kind, .library-managed-actions { grid-column: 2; }
     .library-managed-actions { align-items: flex-start; flex-direction: row; flex-wrap: wrap; gap: 8px; }
-    .movie-grid { grid-template-columns: repeat(2, minmax(0, 150px)); justify-content: start; gap: 14px 11px; }
+    .movie-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); justify-content: stretch; gap: 14px 11px; }
     .library-pagination { align-items: stretch; flex-direction: column; gap: 10px; margin-top: 23px; }
     .library-pagination-controls { justify-content: space-between; }
     .movie-card-meta { padding: 10px; }
