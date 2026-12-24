@@ -4,12 +4,6 @@
 
 @section('content')
     <div class="page-shell">
-        <div class="home-mobile-library-prompt">
-            <a href="{{ route('friends-library.index') }}">
-                <span>Pick something to watch</span>
-                <small>Friends Library <i aria-hidden="true">→</i></small>
-            </a>
-        </div>
         <section class="hero hero-home" style="--hero-artwork: url('{{ asset('images/hero/central-perk-cafe.webp') }}')">
             <div class="hero-copy">
                 <img class="hero-brand" src="{{ asset('images/branding/friends-tv-logo.webp') }}?v=3" alt="Friends TV" width="1200" height="400">
@@ -21,9 +15,14 @@
                     <span>Comedy</span>
                 </div>
                 <p>Follow the lives, love, and laughter of six friends in New York City.</p>
-                <a class="button button-primary home-desktop-library-cta" href="{{ route('friends-library.index') }}">
-                    <span aria-hidden="true">▶</span> Pick something to watch <span class="home-library-label">Friends Library</span>
-                </a>
+                <div class="home-hero-actions {{ $continueWatchingUrl !== null ? 'has-continue' : '' }}">
+                    <a class="button button-primary home-desktop-library-cta" href="{{ route('friends-library.index') }}">
+                        <span aria-hidden="true">▶</span> Pick something to watch <span class="home-library-label">Friends Library</span>
+                    </a>
+                    @if ($continueWatchingUrl !== null)
+                        <a class="button button-secondary home-desktop-continue-cta" href="{{ $continueWatchingUrl }}">Continue Watching</a>
+                    @endif
+                </div>
             </div>
             <span class="hero-caption">NEW YORK CITY · YOUR PRIVATE COLLECTION</span>
         </section>

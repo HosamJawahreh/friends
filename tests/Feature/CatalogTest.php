@@ -24,17 +24,71 @@ class CatalogTest extends TestCase
             ->assertDontSee('href="'.route('home').'#continue"', false);
     }
 
-    public function test_home_offers_a_friends_library_prompt_without_continue_watching(): void
+    public function test_home_offers_a_friends_library_button_without_resume_progress(): void
     {
         $this->actingAs(User::factory()->create())
             ->get(route('home'))
             ->assertOk()
             ->assertSee('Pick something to watch')
             ->assertSee('Friends Library')
-            ->assertSee('home-mobile-library-prompt', false)
+            ->assertSee('home-hero-actions', false)
             ->assertSee('href="'.route('friends-library.index').'"', false)
             ->assertDontSee('Continue watching')
             ->assertDontSee('RIGHT WHERE YOU LEFT OFF');
+    }
+
+    public function test_home_continue_button_resumes_the_most_recent_movie(): void
+    {
+        $this->travelTo('2026-12-24 12:00:00');
+        $user = User::factory()->create();
+        $episode = $this->createEpisode('An Older Episode', 1, 1);
+        $movie = $this->createMovie('The Most Recent Movie', 'The.Most.Recent.Movie.mp4');
+
+        $user->watchProgress()->create([
+            'episode_id' => $episode->id,
+            'position_seconds' => 20,
+            'duration_seconds' => 100,
+        ]);
+        $this->travel(1)->seconds();
+        $user->movieWatchProgress()->create([
+            'movie_id' => $movie->id,
+            'position_seconds' => 40,
+            'duration_seconds' => 120,
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('home'))
+            ->assertOk()
+            ->assertSee('Continue Watching')
+            ->assertSee('href="'.route('movies.show', $movie).'"', false)
+            ->assertDontSee('href="'.route('episodes.show', $episode).'"', false);
+    }
+
+    public function test_home_continue_button_resumes_the_most_recent_episode(): void
+    {
+        $this->travelTo('2026-12-24 12:00:00');
+        $user = User::factory()->create();
+        $movie = $this->createMovie('An Older Movie', 'An.Older.Movie.mp4');
+        $episode = $this->createEpisode('The Most Recent Episode', 1, 1);
+
+        $user->movieWatchProgress()->create([
+            'movie_id' => $movie->id,
+            'position_seconds' => 40,
+            'duration_seconds' => 120,
+        ]);
+        $this->travel(1)->seconds();
+        $user->watchProgress()->create([
+            'episode_id' => $episode->id,
+            'position_seconds' => 20,
+            'duration_seconds' => 100,
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('home'))
+            ->assertOk()
+            ->assertSee('Continue Watching')
+            ->assertSee('href="'.route('episodes.show', $episode).'"', false)
+            ->assertDontSee('href="'.route('movies.show', $movie).'"', false);
     }
 
     public function test_friends_library_uses_library_naming_and_default_heading_copy(): void

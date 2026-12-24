@@ -103,7 +103,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .hero-caption { position: absolute; right: 24px; bottom: 15px; color: rgba(255,255,255,.66); font-size: 8px; letter-spacing: .19em; }
 .hero-home .button-primary { background: var(--orange); color: #14110a; }
 .hero-home .button-primary:hover { background: var(--orange-light); }
-.home-mobile-library-prompt { display: none; }
+.hero-home .home-hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .home-library-label { margin-left: -10px; color: rgba(20,17,10,.72); font-size: 9px; font-weight: 500; }
 .eyebrow { color: #b7aaa0; font-size: 9px; font-weight: 650; letter-spacing: .2em; }
 .eyebrow-dot { display: inline-block; width: 6px; height: 6px; margin: 0 8px 1px 0; border-radius: 50%; background: var(--teal); box-shadow: 0 0 12px rgba(107, 182, 171, .55); }
@@ -951,10 +951,12 @@ body:has(.player-page) .video-seek { height: 3px; }
     .mobile-app-nav--with-add { grid-template-columns: repeat(5, minmax(0,1fr)); }
     .mobile-app-nav--standard { grid-template-columns: repeat(5, minmax(0,1fr)); }
     .mobile-app-nav a:not(.mobile-app-add), .mobile-app-nav .mobile-app-add { position: relative; display: grid; place-items: center; align-content: center; gap: 1px; min-height: 64px; border-radius: 16px; color: #e9e9ed; text-decoration: none; }
+    .mobile-app-nav a:not(.mobile-app-add) { width: min(100%, 48px); min-width: 44px; justify-self: center; }
     .mobile-app-nav svg { width: 32px; height: 32px; fill: none; stroke: currentColor; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+    .mobile-app-nav > a:nth-child(2) svg { width: 36px; height: 36px; }
     .mobile-app-nav a:first-child svg { stroke-width: 4.2; }
     .mobile-app-nav a:first-child.is-active { color: #ffd43b; }
-    .mobile-app-nav a.is-active:not(.mobile-app-add)::after, .mobile-app-nav a.mobile-app-add.is-active::after { content: ""; position: absolute; bottom: 4px; left: 50%; width: 18px; height: 2px; border-radius: 999px; background: #ffd43b; transform: translateX(-50%); box-shadow: 0 0 8px rgba(255,212,59,.35); }
+    .mobile-app-nav a.is-active:not(.mobile-app-add)::after, .mobile-app-nav a.mobile-app-add.is-active::after { content: ""; position: absolute; bottom: 4px; left: 50%; width: 42px; height: 2px; border-radius: 999px; background: #ffd43b; transform: translateX(-50%); box-shadow: 0 0 8px rgba(255,212,59,.35); }
     .mobile-app-nav .mobile-app-add { align-self: center; width: 46px; height: 46px; justify-self: center; margin-top: -10px; border: 0; border-radius: 50%; background: transparent; box-shadow: 0 6px 16px rgba(0,0,0,.46); overflow: visible; }
     .mobile-app-nav a.mobile-app-add::after { bottom: -10px; }
     .mobile-app-nav a.mobile-app-add img, .mobile-app-nav .mobile-app-add--disabled img { width: 46px; height: 46px; object-fit: contain; }
@@ -989,12 +991,10 @@ body:has(.player-page) .video-seek { height: 3px; }
     .hero-home .hero-brand { display: none; }
     .hero-caption { display: none; }
     .hero-home .hero-copy > p { max-width: 290px; }
-    .home-mobile-library-prompt { display: block; margin: 10px 0 -7px; }
-    .home-mobile-library-prompt a { display: flex; min-height: 42px; align-items: center; justify-content: space-between; gap: 10px; padding: 0 13px; border: 1px solid rgba(255,255,255,.1); border-radius: 6px; background: linear-gradient(110deg, rgba(255,212,59,.08), rgba(255,255,255,.025) 60%); }
-    .home-mobile-library-prompt a > span { color: #f3eee7; font-size: 11px; font-weight: 650; }
-    .home-mobile-library-prompt small { color: #d3b951; font-size: 9px; white-space: nowrap; }
-    .home-mobile-library-prompt i { margin-left: 5px; font-style: normal; }
-    .hero-home .home-desktop-library-cta { display: none; }
+    .hero-home .home-hero-actions { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 8px; }
+    .hero-home .home-hero-actions:not(.has-continue) { grid-template-columns: minmax(0, 1fr); }
+    .hero-home .home-hero-actions .button { min-width: 0; gap: 6px; padding-inline: 8px; font-size: 9px; white-space: nowrap; }
+    .hero-home .home-library-label { display: none; }
     .season-hero { min-height: 0; flex-direction: column; align-items: stretch; }
     .season-hero-background { position: relative; inset: auto; display: block; width: 100%; height: auto; aspect-ratio: 1.9 / 1; object-position: center; }
     .season-hero-vignette { display: none; }

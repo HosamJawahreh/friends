@@ -12,11 +12,39 @@ class CatalogController extends Controller
 {
     public function index(Request $request): View
     {
+        $episodeProgress = $request->user()->watchProgress()
+            ->whereNull('completed_at')
+            ->where('position_seconds', '>', 0)
+            ->whereHas('episode', fn (Builder $query) => $query
+                ->where('is_available', true)
+                ->whereHas('series', fn (Builder $query) => $query->where('is_available', true)))
+            ->with('episode')
+            ->orderByDesc('updated_at')
+            ->orderByDesc('id')
+            ->first();
+
+        $movieProgress = $request->user()->movieWatchProgress()
+            ->whereNull('completed_at')
+            ->where('position_seconds', '>', 0)
+            ->whereHas('movie', fn (Builder $query) => $query->where('is_available', true))
+            ->with('movie')
+            ->orderByDesc('updated_at')
+            ->orderByDesc('id')
+            ->first();
+
+        $movieIsLatest = $movieProgress !== null
+            && ($episodeProgress === null || $movieProgress->updated_at->gt($episodeProgress->updated_at));
+
+        $continueWatchingUrl = $movieIsLatest
+            ? route('movies.show', $movieProgress->movie)
+            : ($episodeProgress === null ? null : route('episodes.show', $episodeProgress->episode));
+
         $friendsSeries = Series::query()->where('slug', 'friends')->firstOrFail();
         abort_unless($friendsSeries->is_available, 404);
         $seasonCounts = $this->availableSeasonCounts($friendsSeries);
 
         return view('catalog.index', [
+            'continueWatchingUrl' => $continueWatchingUrl,
             'seasonCounts' => $seasonCounts,
         ]);
     }
