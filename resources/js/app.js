@@ -30,6 +30,7 @@ if (playerPage && video) {
     let skipFeedbackTimer;
     let captionsEnabled = false;
     let autoplayAttempt = null;
+    let autoplayFallbackMuted = false;
 
     const showLoading = (label) => {
         if (!loading) {
@@ -252,13 +253,10 @@ if (playerPage && video) {
                 if (!video.muted) {
                     video.muted = true;
                     updateVolume();
+                    autoplayFallbackMuted = true;
 
                     try {
                         await video.play();
-                        if (status) {
-                            status.textContent = 'Playing muted. Unmute to hear audio.';
-                        }
-
                         return;
                     } catch (mutedError) {
                         error = mutedError;
@@ -273,6 +271,30 @@ if (playerPage && video) {
             .finally(() => {
                 autoplayAttempt = null;
             });
+    };
+
+    const enableAudioAfterMutedAutoplay = async () => {
+        if (!autoplayFallbackMuted) {
+            return;
+        }
+
+        autoplayFallbackMuted = false;
+        video.muted = false;
+        updateVolume();
+
+        try {
+            await video.play();
+            if (status) {
+                status.textContent = 'Playing with audio.';
+            }
+        } catch (error) {
+            video.muted = true;
+            updateVolume();
+            console.warn('Automatic audio playback was blocked.', error);
+            if (status) {
+                status.textContent = 'Playing muted. Unmute to hear audio.';
+            }
+        }
     };
 
     const updateBrightness = () => {
@@ -582,6 +604,7 @@ if (playerPage && video) {
         frame?.classList.remove('is-loading');
         updatePlaybackState();
         showControls();
+        void enableAudioAfterMutedAutoplay();
     });
     video.addEventListener('durationchange', updateTimeAndSeek);
     video.addEventListener('volumechange', updateVolume);
