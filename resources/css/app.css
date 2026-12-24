@@ -1047,7 +1047,11 @@ body:has(.player-page) .video-seek { height: 3px; }
     .art-caption strong { font-size: 17px; }
     .player-page { margin-top: 19px; }
     .player-layout { width: 100%; grid-template-columns: minmax(0, 1fr); }
-    .video-frame video { max-height: 64vh; }
+    body:has(.player-page) .video-frame {
+        height: 67.5vw;
+        aspect-ratio: auto;
+    }
+    .video-frame video { max-height: none; }
     .player-topline { padding: 12px 12px 30px; font-size: 8px; }
     .player-brand-mark { font-size: 8px; }
     .player-center-play { width: 58px; height: 58px; }

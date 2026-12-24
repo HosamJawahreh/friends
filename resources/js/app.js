@@ -63,6 +63,14 @@ if (playerPage && video) {
         }
     };
 
+    const hideLoading = () => {
+        if (loading) {
+            loading.hidden = true;
+        }
+        loading?.classList.remove('has-message');
+        frame?.classList.remove('is-loading');
+    };
+
     const saveProgress = async (keepalive = false, force = false) => {
         if (!Number.isFinite(video.duration) || video.duration <= 0) {
             return false;
@@ -550,13 +558,21 @@ if (playerPage && video) {
     });
 
     video.addEventListener('canplay', () => {
-        if (loading) {
-            loading.hidden = true;
-        }
-        frame?.classList.remove('is-loading');
+        hideLoading();
+    });
+
+    video.addEventListener('loadeddata', () => {
+        hideLoading();
+    });
+
+    video.addEventListener('playing', () => {
+        hideLoading();
     });
 
     video.addEventListener('waiting', () => {
+        if (video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) {
+            return;
+        }
         showLoading(`Buffering ${mediaLabel}`);
     });
 
@@ -594,15 +610,16 @@ if (playerPage && video) {
 
     video.addEventListener('play', updatePlaybackState);
     video.addEventListener('playing', () => {
-        if (loading) {
-            loading.hidden = true;
-        }
-        frame?.classList.remove('is-loading');
+        hideLoading();
         updatePlaybackState();
         showControls();
     });
     video.addEventListener('durationchange', updateTimeAndSeek);
     video.addEventListener('volumechange', updateVolume);
+
+    if (video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) {
+        hideLoading();
+    }
 
     video.addEventListener('ended', () => {
         updatePlaybackState();
@@ -1038,8 +1055,21 @@ if (moviePage && movieVideo) {
             movieLoading.hidden = true;
         }
     });
+    movieVideo.addEventListener('loadeddata', () => {
+        if (movieLoading) {
+            movieLoading.hidden = true;
+        }
+    });
+    movieVideo.addEventListener('playing', () => {
+        if (movieLoading) {
+            movieLoading.hidden = true;
+        }
+    });
+    if (movieVideo.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA && movieLoading) {
+        movieLoading.hidden = true;
+    }
     movieVideo.addEventListener('waiting', () => {
-        if (movieLoading && movieVideo.currentTime > 0) {
+        if (movieLoading && movieVideo.currentTime > 0 && movieVideo.readyState < HTMLMediaElement.HAVE_FUTURE_DATA) {
             movieLoading.textContent = 'Buffering movie…';
             movieLoading.hidden = false;
         }
