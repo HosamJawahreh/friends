@@ -59,13 +59,13 @@ Route::middleware(['auth', EnsureUserDeviceSession::class])->group(function (): 
         Route::get('/', [LibraryController::class, 'index'])->name('index');
         Route::get('/movies/create', [LibraryController::class, 'createMovie'])->name('movies.create');
         Route::get('/movies/source-search', [MovieImportController::class, 'search'])
-            ->middleware('throttle:30,1')
+            ->middleware('throttle:movie-source-search')
             ->name('movies.source-search');
-        Route::post('/movies/source-select', [MovieImportController::class, 'select'])->middleware('throttle:30,1')->name('movies.source-select');
-        Route::post('/movies/import', [MovieImportController::class, 'store'])->middleware('throttle:30,1')->name('movies.import');
-        Route::get('/movies/imports/status', [MovieImportStatusController::class, 'index'])->middleware('throttle:60,1')->name('movies.imports.status');
-        Route::post('/movies/imports/{import}/start', [MovieImportStatusController::class, 'start'])->middleware('throttle:30,1')->name('movies.imports.start');
-        Route::delete('/movies/imports/{import}', [MovieImportStatusController::class, 'destroy'])->middleware('throttle:10,1')->name('movies.imports.destroy');
+        Route::post('/movies/source-select', [MovieImportController::class, 'select'])->middleware('throttle:movie-source-select')->name('movies.source-select');
+        Route::post('/movies/import', [MovieImportController::class, 'store'])->middleware('throttle:movie-import-store')->name('movies.import');
+        Route::get('/movies/imports/status', [MovieImportStatusController::class, 'index'])->middleware('throttle:movie-import-status')->name('movies.imports.status');
+        Route::post('/movies/imports/{import}/start', [MovieImportStatusController::class, 'start'])->middleware('throttle:movie-import-start')->name('movies.imports.start');
+        Route::delete('/movies/imports/{import}', [MovieImportStatusController::class, 'destroy'])->middleware('throttle:movie-import-destroy')->name('movies.imports.destroy');
         Route::get('/series/create', [LibraryController::class, 'createSeries'])->name('series.create');
         Route::post('/movies', [MovieUploadController::class, 'store'])
             ->middleware('throttle:10,1')

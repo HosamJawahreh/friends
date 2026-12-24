@@ -87,6 +87,33 @@ class QFilmConcurrentImportTest extends TestCase
         }
     }
 
+    public function test_source_search_requests_do_not_consume_the_import_delete_limit(): void
+    {
+        Http::fake([
+            'qfilm.tv/browse.php*' => Http::response('<a class="title-card" href="/movie/2e4b1526d">The Equalizer</a>', 200),
+            'qfilm.tv/movie/2e4b1526d' => Http::response('<script type="application/ld+json">{"@type":"Movie","name":"The Equalizer","dateCreated":"2014"}</script>', 200),
+            'qfilm.tv/download/movie/2e4b1526d' => Http::response('<a href="https://liiivideo.com/dl/real720_h">720p 1.2 GB</a>', 200),
+            'v3-cinemeta.strem.io/catalog/movie/top/*' => Http::response(['metas' => []], 200),
+        ]);
+        Http::preventStrayRequests();
+        config(['movie_imports.providers.akwam_enabled' => false]);
+        $admin = User::factory()->create(['is_admin' => true]);
+        $import = $this->createImport($admin, 'Cancelled Movie (2014)', 'cancelled');
+
+        for ($request = 0; $request < 10; $request++) {
+            $this->actingAs($admin)
+                ->get(route('admin.library.movies.source-search', ['title' => 'The Equalizer']))
+                ->assertOk();
+        }
+
+        $this->actingAs($admin)
+            ->delete(route('admin.library.movies.imports.destroy', $import))
+            ->assertRedirect(route('admin.library.movies.create'))
+            ->assertSessionHas('status', 'Cancelled import removed.');
+
+        $this->assertDatabaseMissing('movie_imports', ['id' => $import->id]);
+    }
+
     public function test_import_status_refresh_reports_each_imports_progress_independently(): void
     {
         config(['movie_imports.max_concurrent_processes' => 3]);

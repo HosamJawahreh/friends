@@ -256,7 +256,7 @@ class QFilmImportWorkflowTest extends TestCase
         $route = Route::getRoutes()->getByName('admin.library.movies.import');
 
         $this->assertNotNull($route);
-        $this->assertContains('throttle:30,1', $route->gatherMiddleware());
+        $this->assertContains('throttle:movie-import-store', $route->gatherMiddleware());
     }
 
     public function test_qfilm_quality_selection_starts_one_independent_import_with_only_stable_source_data(): void
