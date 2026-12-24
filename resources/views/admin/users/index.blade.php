@@ -28,7 +28,7 @@
             <section class="admin-panel">
                 <div class="eyebrow">INVITE SOMEONE IN</div>
                 <h2>Create an account</h2>
-                <p class="admin-panel-copy">New accounts start with one device and no permission to create other accounts. Passwords must be at least 12 characters.</p>
+                <p class="admin-panel-copy">New accounts start with one device and must choose a new password on first login. Passwords must be at least 6 characters.</p>
 
                 <form method="POST" action="{{ route('admin.users.store') }}" class="admin-form">
                     @csrf
@@ -39,10 +39,10 @@
                     <input id="new-email" name="email" type="email" value="{{ old('email') }}" autocomplete="email" required>
 
                     <label for="new-password">Password</label>
-                    <input id="new-password" name="password" type="password" minlength="12" autocomplete="new-password" required>
+                    <input id="new-password" name="password" type="password" minlength="6" autocomplete="new-password" required>
 
                     <label for="new-password-confirmation">Confirm password</label>
-                    <input id="new-password-confirmation" name="password_confirmation" type="password" minlength="12" autocomplete="new-password" required>
+                    <input id="new-password-confirmation" name="password_confirmation" type="password" minlength="6" autocomplete="new-password" required>
 
                     <div class="account-limit-fields">
                         <div>
@@ -58,6 +58,11 @@
                     <label class="admin-checkbox">
                         <input type="checkbox" name="is_admin" value="1" @checked(old('is_admin'))>
                         <span>Allow this person to manage accounts</span>
+                    </label>
+
+                    <label class="admin-checkbox">
+                        <input type="checkbox" name="can_add_movies" value="1" @checked(old('can_add_movies'))>
+                        <span>Allow this person to add movies from search</span>
                     </label>
 
                     <button class="button button-primary button-wide" type="submit">Create account <span aria-hidden="true">→</span></button>
@@ -102,6 +107,8 @@
                                         {{ $user->active_devices_count }} / {{ $user->device_limit }} devices
                                         <span aria-hidden="true">·</span>
                                         {{ $user->children_count }} / {{ $user->child_account_limit }} created accounts
+                                        <span aria-hidden="true">·</span>
+                                        {{ $user->can_add_movies ? 'Can add movies' : 'Movie search disabled' }}
                                     </span>
                                     @if ($user->parent)
                                         <span class="account-parent-note">Created by {{ $user->parent->name }}</span>
@@ -136,11 +143,11 @@
                                             <div class="account-edit-fields">
                                                 <div>
                                                     <label for="password-{{ $user->id }}">Assign a new password <span>(optional)</span></label>
-                                                    <input id="password-{{ $user->id }}" name="password" type="password" minlength="12" autocomplete="new-password">
+                                                    <input id="password-{{ $user->id }}" name="password" type="password" minlength="6" autocomplete="new-password">
                                                 </div>
                                                 <div>
                                                     <label for="password-confirmation-{{ $user->id }}">Confirm new password</label>
-                                                    <input id="password-confirmation-{{ $user->id }}" name="password_confirmation" type="password" minlength="12" autocomplete="new-password">
+                                                    <input id="password-confirmation-{{ $user->id }}" name="password_confirmation" type="password" minlength="6" autocomplete="new-password">
                                                 </div>
                                             </div>
                                             <div class="account-row-actions">
@@ -148,6 +155,11 @@
                                                 <label class="admin-checkbox account-role">
                                                     <input type="checkbox" name="is_admin" value="1" @checked($user->is_admin) @disabled($user->is(auth()->user()))>
                                                     <span>{{ $user->is_admin ? 'Administrator' : 'Member' }}</span>
+                                                </label>
+                                                <input type="hidden" name="can_add_movies" value="0">
+                                                <label class="admin-checkbox account-role">
+                                                    <input type="checkbox" name="can_add_movies" value="1" @checked($user->can_add_movies)>
+                                                    <span>Can add movies</span>
                                                 </label>
                                                 <button class="text-button account-save" type="submit">Save changes</button>
                                             </div>

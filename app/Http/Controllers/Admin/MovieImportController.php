@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Movie;
 use App\Models\MovieImport;
+use App\Models\User;
 use App\Support\MovieImportIdentity;
 use App\Support\MovieImportProcessLauncher;
 use App\Support\MovieSourceAggregator;
@@ -47,7 +48,7 @@ class MovieImportController extends Controller
                 ? $sessionSnapshot['snapshot_id']
                 : null;
 
-            return $this->searchResults($query, $sessionSnapshot['matches'], null, $identity, $registry, $snapshotId);
+            return $this->searchResults($query, $sessionSnapshot['matches'], null, $identity, $registry, $request->user(), $snapshotId);
         }
 
         $snapshotId = $request->session()->pull('movie_search_snapshot_id');
@@ -58,7 +59,7 @@ class MovieImportController extends Controller
                 $snapshot = null;
             }
             if (is_array($snapshot) && ($snapshot['query'] ?? null) === $query && is_array($snapshot['matches'] ?? null)) {
-                return $this->searchResults($query, $snapshot['matches'], null, $identity, $registry, $snapshotId);
+                return $this->searchResults($query, $snapshot['matches'], null, $identity, $registry, $request->user(), $snapshotId);
             }
         }
 
@@ -82,9 +83,9 @@ class MovieImportController extends Controller
                 'expires_at' => now()->addMinutes(self::SEARCH_SNAPSHOT_MINUTES)->timestamp,
             ]);
 
-            return $this->searchResults($query, $matches, $error, $identity, $registry, $snapshotId);
+            return $this->searchResults($query, $matches, $error, $identity, $registry, $request->user(), $snapshotId);
         } catch (Throwable) {
-            return $this->searchResults($query, [], 'Movie search could not be completed. Try again later.', $identity, $registry);
+            return $this->searchResults($query, [], 'Movie search could not be completed. Try again later.', $identity, $registry, $request->user());
         }
     }
 
@@ -234,7 +235,7 @@ class MovieImportController extends Controller
     }
 
     /** @param list<array<string, mixed>> $matches */
-    private function searchResults(string $query, array $matches, ?string $error, MovieImportIdentity $identity, MovieSourceRegistry $registry, ?string $snapshotId = null): View
+    private function searchResults(string $query, array $matches, ?string $error, MovieImportIdentity $identity, MovieSourceRegistry $registry, User $user, ?string $snapshotId = null): View
     {
         $localMovies = Movie::query()->where('is_available', true)->get()
             ->filter(fn (Movie $movie): bool => $identity->matchesSearch($movie->title, $query))
@@ -262,7 +263,10 @@ class MovieImportController extends Controller
         }
         $diagnosticId = $error === null ? null : (string) Str::uuid();
         $searchIncomplete = $error !== null;
-        $imports = MovieImport::query()->visibleInRecentDownloads()->latest()->get();
+        $imports = MovieImport::query()->visibleInRecentDownloads()
+            ->when(! $user->is_admin, fn ($query) => $query->where('user_id', $user->id))
+            ->latest()
+            ->get();
         $metadataNotice = null;
         $technicalError = null;
         $supportedProviderIds = $registry->providerIds();

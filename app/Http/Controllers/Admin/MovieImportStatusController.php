@@ -18,10 +18,13 @@ class MovieImportStatusController extends Controller
 {
     private const RETRY_TASK_LOCK_SECONDS = 60;
 
-    public function index(MovieImportProcessInspector $inspector, MovieSourceRegistry $sources): JsonResponse
+    public function index(Request $request, MovieImportProcessInspector $inspector, MovieSourceRegistry $sources): JsonResponse
     {
         $this->markExitedProcessesAsFailed($inspector, $sources);
-        $imports = MovieImport::query()->visibleInRecentDownloads()->latest()->get();
+        $imports = MovieImport::query()->visibleInRecentDownloads()
+            ->when(! $request->user()->is_admin, fn ($query) => $query->where('user_id', $request->user()->id))
+            ->latest()
+            ->get();
         $activeCount = $imports->whereIn('status', ['starting', 'running', 'publishing'])->count();
         $queuedCount = $imports->where('status', 'queued')->count();
 
@@ -52,6 +55,8 @@ class MovieImportStatusController extends Controller
 
     public function start(Request $request, MovieImport $import, MovieSourceRegistry $sources): JsonResponse|RedirectResponse
     {
+        abort_unless($request->user()->is_admin || $import->user_id === $request->user()->id, 404);
+
         if (! $sources->supports($import->source)) {
             $message = 'This import source is no longer configured.';
 
@@ -117,8 +122,10 @@ class MovieImportStatusController extends Controller
         }
     }
 
-    public function destroy(MovieImport $import): RedirectResponse
+    public function destroy(Request $request, MovieImport $import): RedirectResponse
     {
+        abort_unless($request->user()->is_admin || $import->user_id === $request->user()->id, 404);
+
         $removedStatus = DB::transaction(function () use ($import): ?string {
             $currentImport = MovieImport::query()->lockForUpdate()->find($import->getKey());
             if ($currentImport === null || ! in_array($currentImport->status, ['queued', 'starting', 'running', 'failed', 'cancelled'], true)) {

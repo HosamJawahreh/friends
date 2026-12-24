@@ -47,7 +47,7 @@ class AdminUserManagementTest extends TestCase
     public function test_administrators_can_create_members_and_other_administrators(): void
     {
         $admin = User::factory()->create(['is_admin' => true]);
-        $password = 'a-secure-family-password';
+        $password = 'sixsix';
 
         $this->actingAs($admin)
             ->post(route('admin.users.store'), [
@@ -55,6 +55,7 @@ class AdminUserManagementTest extends TestCase
                 'email' => 'member@example.com',
                 'password' => $password,
                 'password_confirmation' => $password,
+                'can_add_movies' => '1',
             ])
             ->assertRedirect(route('admin.users.index'));
 
@@ -63,6 +64,8 @@ class AdminUserManagementTest extends TestCase
             'is_admin' => false,
             'device_limit' => 1,
             'child_account_limit' => 0,
+            'can_add_movies' => true,
+            'password_change_required' => true,
         ]);
         self::assertTrue(Hash::check($password, User::query()->where('email', 'member@example.com')->firstOrFail()->password));
 
@@ -91,8 +94,8 @@ class AdminUserManagementTest extends TestCase
             ->post(route('admin.users.store'), [
                 'name' => 'Family Member',
                 'email' => 'member@example.com',
-                'password' => '123456',
-                'password_confirmation' => '123456',
+                'password' => '12345',
+                'password_confirmation' => '12345',
             ])
             ->assertRedirect(route('admin.users.index'))
             ->assertSessionHasErrors('password');
@@ -114,6 +117,7 @@ class AdminUserManagementTest extends TestCase
                 'child_account_limit' => '2',
                 'password' => 'a-new-secure-password',
                 'password_confirmation' => 'a-new-secure-password',
+                'can_add_movies' => '1',
             ])
             ->assertRedirect(route('admin.users.index'));
 
@@ -123,6 +127,7 @@ class AdminUserManagementTest extends TestCase
             'is_admin' => true,
             'device_limit' => 3,
             'child_account_limit' => 2,
+            'can_add_movies' => true,
         ]);
         self::assertTrue(Hash::check('a-new-secure-password', $member->fresh()->password));
 
@@ -142,6 +147,7 @@ class AdminUserManagementTest extends TestCase
                 'name' => $admin->name,
                 'email' => $admin->email,
                 'is_admin' => '0',
+                'can_add_movies' => '0',
             ])
             ->assertRedirect(route('admin.users.index'))
             ->assertSessionHasErrors('is_admin');
@@ -170,10 +176,12 @@ class AdminUserManagementTest extends TestCase
                 'child_account_limit' => 0,
                 'password' => $newPassword,
                 'password_confirmation' => $newPassword,
+                'can_add_movies' => '0',
             ])
             ->assertRedirect(route('admin.users.index'));
 
         self::assertTrue(Hash::check($newPassword, $admin->fresh()->password));
+        $this->assertTrue($admin->fresh()->password_change_required);
     }
 
     public function test_administrators_can_search_and_paginate_accounts(): void

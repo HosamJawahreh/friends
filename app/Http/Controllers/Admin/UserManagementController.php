@@ -45,7 +45,8 @@ class UserManagementController extends Controller
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
-            'password' => ['required', 'string', 'min:12', 'confirmed'],
+            'password' => ['required', 'string', 'min:6', 'confirmed'],
+            'can_add_movies' => ['sometimes', 'boolean'],
             'is_admin' => ['sometimes', 'boolean'],
             'device_limit' => ['sometimes', 'required', 'integer', 'between:1,100'],
             'child_account_limit' => ['sometimes', 'required', 'integer', 'between:0,100'],
@@ -58,6 +59,8 @@ class UserManagementController extends Controller
             'is_admin' => (bool) ($data['is_admin'] ?? false),
             'device_limit' => (int) ($data['device_limit'] ?? 1),
             'child_account_limit' => (int) ($data['child_account_limit'] ?? 0),
+            'can_add_movies' => (bool) ($data['can_add_movies'] ?? false),
+            'password_change_required' => true,
         ]);
 
         return redirect()->route('admin.users.index')->with('status', 'Account created.');
@@ -71,7 +74,8 @@ class UserManagementController extends Controller
             'is_admin' => ['required', 'boolean'],
             'device_limit' => ['sometimes', 'required', 'integer', 'between:1,100'],
             'child_account_limit' => ['sometimes', 'required', 'integer', 'between:0,100'],
-            'password' => ['nullable', 'string', 'min:12', 'confirmed'],
+            'password' => ['nullable', 'string', 'min:6', 'confirmed'],
+            'can_add_movies' => ['required', 'boolean'],
         ]);
 
         if ($user->is($request->user()) && ! $data['is_admin']) {
@@ -88,11 +92,13 @@ class UserManagementController extends Controller
             'is_admin' => (bool) $data['is_admin'],
             'device_limit' => (int) ($data['device_limit'] ?? $user->device_limit),
             'child_account_limit' => (int) ($data['child_account_limit'] ?? $user->child_account_limit),
+            'can_add_movies' => (bool) $data['can_add_movies'],
         ]);
 
         if (filled($data['password'] ?? null)) {
             $user->password = $data['password'];
             $user->remember_token = Str::random(60);
+            $user->password_change_required = true;
         }
 
         $user->save();

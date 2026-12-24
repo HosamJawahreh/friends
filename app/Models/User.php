@@ -12,7 +12,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
-#[Fillable(['name', 'email', 'password', 'is_admin', 'parent_user_id', 'device_limit', 'child_account_limit'])]
+#[Fillable(['name', 'email', 'password', 'password_change_required', 'can_add_movies', 'is_admin', 'parent_user_id', 'device_limit', 'child_account_limit'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {
@@ -29,6 +29,8 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'password_change_required' => 'boolean',
+            'can_add_movies' => 'boolean',
             'is_admin' => 'boolean',
             'parent_user_id' => 'integer',
             'device_limit' => 'integer',

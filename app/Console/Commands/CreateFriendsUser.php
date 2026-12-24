@@ -32,8 +32,8 @@ class CreateFriendsUser extends Command
         $password = $this->secret('Password');
         $confirmation = $this->secret('Confirm password');
 
-        if ($name === '' || mb_strlen($password) < 12 || $password !== $confirmation) {
-            $this->components->error('Enter a name and a matching password of at least 12 characters.');
+        if ($name === '' || mb_strlen($password) < 6 || $password !== $confirmation) {
+            $this->components->error('Enter a name and a matching password of at least 6 characters.');
 
             return self::FAILURE;
         }
@@ -43,6 +43,7 @@ class CreateFriendsUser extends Command
             'email' => $email,
             'password' => Hash::make($password),
             'is_admin' => (bool) $this->option('admin'),
+            'password_change_required' => true,
         ]);
 
         $role = $this->option('admin') ? 'administrator' : 'member';

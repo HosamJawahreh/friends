@@ -8,10 +8,17 @@
         $activeMovieStudioTab = in_array($activeMovieStudioTab, ['find', 'upload', 'collection'], true)
             ? $activeMovieStudioTab
             : 'find';
+        if (! auth()->user()->can('manage-users')) {
+            $activeMovieStudioTab = 'find';
+        }
     @endphp
 
     <div class="page-shell upload-page library-studio-page">
-        <a class="back-link" href="{{ route('admin.library.index') }}"><span aria-hidden="true">←</span> Library Studio</a>
+        @can('manage-users')
+            <a class="back-link" href="{{ route('admin.library.index') }}"><span aria-hidden="true">←</span> Library Studio</a>
+        @else
+            <a class="back-link" href="{{ route('friends-library.index') }}"><span aria-hidden="true">←</span> Friends Library</a>
+        @endcan
 
         <section class="library-studio-heading">
             <div class="eyebrow"><span class="eyebrow-dot"></span> PRIVATE LIBRARY · MOVIE STUDIO</div>
@@ -34,16 +41,20 @@
                             tabindex="{{ $activeMovieStudioTab === 'find' ? '0' : '-1' }}" data-movie-studio-tab="find">
                         Find movies
                     </button>
+                    @can('manage-users')
                     <button class="movie-studio-tab" id="movie-studio-tab-upload" type="button" role="tab"
                             aria-controls="movie-studio-panel-upload" aria-selected="{{ $activeMovieStudioTab === 'upload' ? 'true' : 'false' }}"
                             tabindex="{{ $activeMovieStudioTab === 'upload' ? '0' : '-1' }}" data-movie-studio-tab="upload">
                         Add a movie
                     </button>
+                    @endcan
+                    @can('manage-users')
                     <button class="movie-studio-tab" id="movie-studio-tab-collection" type="button" role="tab"
                             aria-controls="movie-studio-panel-collection" aria-selected="{{ $activeMovieStudioTab === 'collection' ? 'true' : 'false' }}"
                             tabindex="{{ $activeMovieStudioTab === 'collection' ? '0' : '-1' }}" data-movie-studio-tab="collection">
                         Movies
                     </button>
+                    @endcan
                 </div>
 
                 <section class="movie-studio-panel" id="movie-studio-panel-find" role="tabpanel"
@@ -92,12 +103,15 @@
                     @include('admin.library.partials.movie-imports')
                 </section>
 
+                @can('manage-users')
                 <section class="movie-studio-panel" id="movie-studio-panel-upload" role="tabpanel"
                          aria-labelledby="movie-studio-tab-upload" tabindex="0" data-movie-studio-panel="upload"
                          @if ($activeMovieStudioTab !== 'upload') hidden @endif>
                     @include('admin.episodes.partials.upload-form', ['kind' => 'movie'])
                 </section>
+                @endcan
 
+                @can('manage-users')
                 <section class="movie-studio-panel" id="movie-studio-panel-collection" role="tabpanel"
                          aria-labelledby="movie-studio-tab-collection" tabindex="0" data-movie-studio-panel="collection"
                          @if ($activeMovieStudioTab !== 'collection') hidden @endif>
@@ -174,6 +188,7 @@
                         </div>
                     </section>
                 </section>
+                @endcan
             </div>
         </div>
     </div>

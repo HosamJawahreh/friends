@@ -18,6 +18,7 @@ use App\Http\Controllers\MovieProgressController;
 use App\Http\Controllers\PlayerController;
 use App\Http\Controllers\SeriesController;
 use App\Http\Controllers\WatchProgressController;
+use App\Http\Middleware\EnsurePasswordChanged;
 use App\Http\Middleware\EnsureUserDeviceSession;
 use Illuminate\Support\Facades\Route;
 
@@ -26,7 +27,7 @@ Route::middleware('guest')->group(function (): void {
     Route::post('/login', [SessionController::class, 'store'])->middleware('throttle:10,1')->name('login.store');
 });
 
-Route::middleware(['auth', EnsureUserDeviceSession::class])->group(function (): void {
+Route::middleware(['auth', EnsureUserDeviceSession::class, EnsurePasswordChanged::class])->group(function (): void {
     Route::post('/logout', [SessionController::class, 'destroy'])->name('logout');
     Route::get('/account', [AccountController::class, 'edit'])->name('account.edit');
     Route::patch('/account', [AccountController::class, 'update'])->name('account.update');
@@ -55,8 +56,7 @@ Route::middleware(['auth', EnsureUserDeviceSession::class])->group(function (): 
         Route::patch('/{user}', [UserManagementController::class, 'update'])->name('update');
         Route::delete('/{user}', [UserManagementController::class, 'destroy'])->name('destroy');
     });
-    Route::middleware('can:manage-users')->prefix('manage/library')->name('admin.library.')->group(function (): void {
-        Route::get('/', [LibraryController::class, 'index'])->name('index');
+    Route::middleware('can:add-movies')->prefix('manage/library')->name('admin.library.')->group(function (): void {
         Route::get('/movies/create', [LibraryController::class, 'createMovie'])->name('movies.create');
         Route::get('/movies/source-search', [MovieImportController::class, 'search'])
             ->middleware('throttle:movie-source-search')
@@ -66,6 +66,9 @@ Route::middleware(['auth', EnsureUserDeviceSession::class])->group(function (): 
         Route::get('/movies/imports/status', [MovieImportStatusController::class, 'index'])->middleware('throttle:movie-import-status')->name('movies.imports.status');
         Route::post('/movies/imports/{import}/start', [MovieImportStatusController::class, 'start'])->middleware('throttle:movie-import-start')->name('movies.imports.start');
         Route::delete('/movies/imports/{import}', [MovieImportStatusController::class, 'destroy'])->middleware('throttle:movie-import-destroy')->name('movies.imports.destroy');
+    });
+    Route::middleware('can:manage-users')->prefix('manage/library')->name('admin.library.')->group(function (): void {
+        Route::get('/', [LibraryController::class, 'index'])->name('index');
         Route::get('/series/create', [LibraryController::class, 'createSeries'])->name('series.create');
         Route::post('/movies', [MovieUploadController::class, 'store'])
             ->middleware('throttle:10,1')

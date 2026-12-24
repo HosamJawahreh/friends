@@ -34,11 +34,22 @@ class AccountController extends Controller
     public function update(Request $request): RedirectResponse
     {
         $user = $request->user();
+        $passwordChangeRequired = $user->password_change_required;
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
-            'current_password' => ['nullable', 'required_with:password', 'current_password'],
-            'password' => ['nullable', 'string', 'min:12', 'confirmed'],
+            'current_password' => [
+                $passwordChangeRequired ? 'required' : 'nullable',
+                'required_with:password',
+                'current_password',
+            ],
+            'password' => [
+                $passwordChangeRequired ? 'required' : 'nullable',
+                'string',
+                'min:6',
+                'different:current_password',
+                'confirmed',
+            ],
         ]);
 
         $user->name = $data['name'];
@@ -47,6 +58,7 @@ class AccountController extends Controller
         if (filled($data['password'] ?? null)) {
             $user->password = $data['password'];
             $user->remember_token = Str::random(60);
+            $user->password_change_required = false;
         }
 
         $user->save();
@@ -59,7 +71,7 @@ class AccountController extends Controller
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
-            'password' => ['required', 'string', 'min:12', 'confirmed'],
+            'password' => ['required', 'string', 'min:6', 'confirmed'],
         ]);
 
         $parent = $request->user();
@@ -82,6 +94,7 @@ class AccountController extends Controller
                 'parent_user_id' => $lockedParent->id,
                 'device_limit' => 1,
                 'child_account_limit' => 0,
+                'password_change_required' => true,
             ]);
         });
 

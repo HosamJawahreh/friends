@@ -44,7 +44,10 @@ class LibraryController extends Controller
                 ->paginate(12)
                 ->withQueryString(),
             'search' => $search,
-            'imports' => MovieImport::query()->visibleInRecentDownloads()->latest()->get(),
+            'imports' => MovieImport::query()->visibleInRecentDownloads()
+                ->when(! $request->user()->is_admin, fn (Builder $query) => $query->where('user_id', $request->user()->id))
+                ->latest()
+                ->get(),
             'importReadiness' => $readiness->check(),
             'supportedProviderIds' => $sources->providerIds(),
         ]);

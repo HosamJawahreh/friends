@@ -33,6 +33,37 @@ class AccountSelfServiceTest extends TestCase
             ->assertSee('Account creation is not enabled yet.');
     }
 
+    public function test_users_with_movie_search_permission_can_open_the_add_movie_search(): void
+    {
+        $user = User::factory()->create(['can_add_movies' => true]);
+
+        $this->actingAs($user)
+            ->get(route('friends-library.index'))
+            ->assertOk()
+            ->assertSee('Add new Movie')
+            ->assertSee(route('admin.library.movies.create'), false);
+
+        $this->actingAs($user)
+            ->get(route('admin.library.movies.create'))
+            ->assertOk()
+            ->assertSee('Find movie')
+            ->assertDontSee('Add a movie');
+    }
+
+    public function test_users_without_movie_search_permission_cannot_open_the_add_movie_search(): void
+    {
+        $user = User::factory()->create(['can_add_movies' => false]);
+
+        $this->actingAs($user)
+            ->get(route('friends-library.index'))
+            ->assertOk()
+            ->assertDontSee('Add new Movie');
+
+        $this->actingAs($user)
+            ->get(route('admin.library.movies.create'))
+            ->assertForbidden();
+    }
+
     public function test_users_can_update_their_profile_and_change_password(): void
     {
         $user = User::factory()->create([
@@ -54,6 +85,54 @@ class AccountSelfServiceTest extends TestCase
         self::assertSame('Updated Family Member', $user->name);
         self::assertSame('updated@example.com', $user->email);
         self::assertTrue(Hash::check($newPassword, $user->password));
+    }
+
+    public function test_new_accounts_must_set_a_new_password_before_accessing_the_library(): void
+    {
+        $user = User::factory()->create([
+            'password' => 'sixsix',
+            'password_change_required' => true,
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('home'))
+            ->assertRedirect(route('account.edit'))
+            ->assertSessionHas('status', 'Set a new password before continuing.');
+
+        $this->actingAs($user)
+            ->patch(route('account.update'), [
+                'name' => $user->name,
+                'email' => $user->email,
+                'current_password' => 'sixsix',
+                'password' => 'newsix',
+                'password_confirmation' => 'newsix',
+            ])
+            ->assertRedirect(route('account.edit'));
+
+        $this->assertTrue(Hash::check('newsix', $user->fresh()->password));
+        $this->assertFalse($user->fresh()->password_change_required);
+    }
+
+    public function test_forced_password_change_rejects_reusing_the_temporary_password(): void
+    {
+        $user = User::factory()->create([
+            'password' => 'sixsix',
+            'password_change_required' => true,
+        ]);
+
+        $this->actingAs($user)
+            ->from(route('account.edit'))
+            ->patch(route('account.update'), [
+                'name' => $user->name,
+                'email' => $user->email,
+                'current_password' => 'sixsix',
+                'password' => 'sixsix',
+                'password_confirmation' => 'sixsix',
+            ])
+            ->assertRedirect(route('account.edit'))
+            ->assertSessionHasErrors('password');
+
+        $this->assertTrue($user->fresh()->password_change_required);
     }
 
     public function test_users_must_provide_their_current_password_to_change_it(): void
@@ -101,6 +180,7 @@ class AccountSelfServiceTest extends TestCase
             'is_admin' => false,
             'device_limit' => 1,
             'child_account_limit' => 0,
+            'password_change_required' => true,
         ]);
         self::assertTrue(Hash::check($password, $child->password));
 

@@ -13,6 +13,9 @@
             @can('manage-users')
                 <a class="button button-primary" href="{{ route('admin.library.index') }}">Manage library <span aria-hidden="true">↑</span></a>
             @endcan
+            @can('add-movies')
+                <a class="button button-primary" href="{{ route('admin.library.movies.create') }}">Add new Movie <span aria-hidden="true">＋</span></a>
+            @endcan
         </section>
 
         <section class="content-section movie-library" aria-labelledby="movie-library-heading">

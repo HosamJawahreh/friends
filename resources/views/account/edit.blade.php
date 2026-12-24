@@ -48,14 +48,18 @@
                     <label for="profile-email">Email address</label>
                     <input id="profile-email" name="email" type="email" value="{{ old('email', $user->email) }}" autocomplete="email" required>
 
+                    @if ($user->password_change_required)
+                        <div class="admin-notice" role="status">Set a new password now to continue using your account.</div>
+                    @endif
+
                     <label for="profile-current-password">Current password <span>(needed to change password)</span></label>
-                    <input id="profile-current-password" name="current_password" type="password" autocomplete="current-password">
+                    <input id="profile-current-password" name="current_password" type="password" autocomplete="current-password" @required($user->password_change_required)>
 
                     <label for="profile-password">New password <span>(leave blank to keep it)</span></label>
-                    <input id="profile-password" name="password" type="password" minlength="12" autocomplete="new-password">
+                    <input id="profile-password" name="password" type="password" minlength="6" autocomplete="new-password" @required($user->password_change_required)>
 
                     <label for="profile-password-confirmation">Confirm new password</label>
-                    <input id="profile-password-confirmation" name="password_confirmation" type="password" minlength="12" autocomplete="new-password">
+                    <input id="profile-password-confirmation" name="password_confirmation" type="password" minlength="6" autocomplete="new-password" @required($user->password_change_required)>
 
                     <button class="button button-primary button-wide account-form-submit" type="submit">Save my details <span aria-hidden="true">→</span></button>
                 </form>
@@ -86,10 +90,10 @@
                         <input id="child-email" name="email" type="email" value="{{ old('email') }}" autocomplete="email" required>
 
                         <label for="child-password">Password</label>
-                        <input id="child-password" name="password" type="password" minlength="12" autocomplete="new-password" required>
+                        <input id="child-password" name="password" type="password" minlength="6" autocomplete="new-password" required>
 
                         <label for="child-password-confirmation">Confirm password</label>
-                        <input id="child-password-confirmation" name="password_confirmation" type="password" minlength="12" autocomplete="new-password" required>
+                        <input id="child-password-confirmation" name="password_confirmation" type="password" minlength="6" autocomplete="new-password" required>
 
                         <button class="button button-primary button-wide account-form-submit" type="submit">Create account <span aria-hidden="true">→</span></button>
                     </form>
