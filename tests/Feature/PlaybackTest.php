@@ -161,8 +161,8 @@ class PlaybackTest extends TestCase
             ->assertSee(route('episodes.stream', $episode))
             ->assertSee('poster="'.route('episodes.poster', $episode).'"', false)
             ->assertSee('id="video-frame"', false)
-            ->assertSee('data-autoplay="1"', false)
-            ->assertSee('autoplay playsinline preload="auto"', false)
+            ->assertDontSee('data-autoplay="1"', false)
+            ->assertSee('playsinline preload="metadata"', false)
             ->assertSee('id="tap-backward"', false)
             ->assertSee('id="tap-forward"', false)
             ->assertSee('class="video-frame is-loading"', false)
@@ -180,11 +180,11 @@ class PlaybackTest extends TestCase
             ->assertSee('Episode 1');
     }
 
-    public function test_next_episode_link_and_end_of_episode_url_enable_autoplay(): void
+    public function test_next_episode_link_uses_normal_navigation(): void
     {
         $episode = $this->episodeWithFile('current episode', null, 5, 1, 'Current episode');
         $nextEpisode = $this->episodeWithFile('next episode', null, 5, 2, 'Next episode');
-        $nextEpisodeUrl = route('episodes.show', ['episode' => $nextEpisode, 'autoplay' => 1]);
+        $nextEpisodeUrl = route('episodes.show', ['episode' => $nextEpisode]);
 
         $this->actingAs(User::factory()->create())
             ->get(route('episodes.show', $episode))
@@ -194,10 +194,10 @@ class PlaybackTest extends TestCase
 
         $this->get($nextEpisodeUrl)
             ->assertOk()
-            ->assertSee('data-autoplay="1"', false);
+            ->assertDontSee('data-autoplay="1"', false);
     }
 
-    public function test_series_autoplay_and_season_navigation_stay_within_the_current_series(): void
+    public function test_series_navigation_stays_within_the_current_series(): void
     {
         $series = Series::factory()->create([
             'title' => 'The Sample Show',
@@ -235,7 +235,7 @@ class PlaybackTest extends TestCase
         $this->actingAs(User::factory()->create())
             ->get(route('episodes.show', $currentEpisode))
             ->assertOk()
-            ->assertSee('data-next-url="'.route('episodes.show', ['episode' => $nextEpisode, 'autoplay' => 1]).'"', false)
+            ->assertSee('data-next-url="'.route('episodes.show', ['episode' => $nextEpisode]).'"', false)
             ->assertSee(route('series.seasons.show', ['series' => $series, 'season' => 1]), false)
             ->assertDontSee(route('episodes.show', $otherSeriesEpisode), false);
     }

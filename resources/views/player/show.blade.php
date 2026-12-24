@@ -14,14 +14,13 @@
     <div class="player-page"
          data-progress-url="{{ route('episodes.progress', $episode) }}"
          data-resume="{{ $progress && ! $progress->completed_at ? $progress->position_seconds : 0 }}"
-         data-next-url="{{ $nextEpisode ? route('episodes.show', ['episode' => $nextEpisode, 'autoplay' => 1]) : '' }}"
-         data-autoplay="1"
+         data-next-url="{{ $nextEpisode ? route('episodes.show', ['episode' => $nextEpisode]) : '' }}"
          data-media-kind="episode">
         <a class="back-link" href="{{ $series->slug === 'friends' ? route('home') : route('series.show', $series) }}"><span aria-hidden="true">←</span> Back to {{ $series->slug === 'friends' ? 'Friends episodes' : $series->title }}</a>
         <div class="player-layout">
             <section class="watch-column">
                 <div class="video-frame is-loading" id="video-frame" style="--player-poster: url('{{ $episodePosterUrl }}')">
-                    <video id="episode-player" aria-label="{{ $episode->title }}" autoplay playsinline preload="auto" poster="{{ $episodePosterUrl }}">
+                    <video id="episode-player" aria-label="{{ $episode->title }}" playsinline preload="metadata" poster="{{ $episodePosterUrl }}">
                         <source src="{{ route('episodes.stream', $episode) }}" type="video/mp4">
                         @if ($episode->subtitle_path)
                             <track kind="subtitles" src="{{ route('episodes.subtitle', $episode) }}" srclang="en" label="Subtitles">
@@ -112,7 +111,7 @@
                 <div class="player-controls-row">
                     <span class="player-gesture-hint">Double-tap either side to skip 10 seconds <span aria-hidden="true">·</span> Space to play/pause <span aria-hidden="true">·</span> ← / → to seek</span>
                     @if ($nextEpisode)
-                        <a class="next-episode-link" href="{{ route('episodes.show', ['episode' => $nextEpisode, 'autoplay' => 1]) }}">Next episode <span aria-hidden="true">→</span></a>
+                        <a class="next-episode-link" href="{{ route('episodes.show', ['episode' => $nextEpisode]) }}">Next episode <span aria-hidden="true">→</span></a>
                     @endif
                     <span class="progress-status" id="progress-status" aria-live="polite"></span>
                 </div>
