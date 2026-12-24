@@ -171,6 +171,11 @@ class MovieImportController extends Controller
         $idempotencyKey = (string) ($movie['idempotency_key'] ?? Str::uuid());
         $existingImport = MovieImport::query()->where('idempotency_key', $idempotencyKey)->first();
         if ($existingImport !== null) {
+            if ($request->boolean('inline')) {
+                return redirect()->route('friends-library.index')
+                    ->with('status', 'Movie import queued. The library will make it playable after FFprobe and FFmpeg verify the downloaded file.');
+            }
+
             return $this->redirectAfterImport($movie)
                 ->with('status', 'Movie import queued. The library will make it playable after FFprobe and FFmpeg verify the downloaded file.');
         }
@@ -228,6 +233,11 @@ class MovieImportController extends Controller
                     'error' => 'The independent movie import process could not be started.',
                 ]);
             }
+        }
+
+        if ($request->boolean('inline')) {
+            return redirect()->route('friends-library.index')
+                ->with('status', 'Movie import queued. The library will make it playable after FFprobe and FFmpeg verify the downloaded file.');
         }
 
         return $this->redirectAfterImport($movie)

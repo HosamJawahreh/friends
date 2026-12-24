@@ -18,6 +18,7 @@ if (playerPage && video) {
     const brightnessValue = document.querySelector('#brightness-value');
     const captionsToggle = document.querySelector('#captions-toggle');
     const fullscreenToggle = document.querySelector('#fullscreen-toggle');
+    const pipToggle = document.querySelector('#pip-toggle');
     const skipFeedback = document.querySelector('#skip-feedback');
     const resumeAt = Number(playerPage.dataset.resume || 0);
     const mediaKind = playerPage.dataset.mediaKind || 'episode';
@@ -476,6 +477,24 @@ if (playerPage && video) {
     video.textTracks?.addEventListener('addtrack', updateCaptions);
 
     fullscreenToggle?.addEventListener('click', toggleFullscreen);
+    pipToggle?.addEventListener('click', async () => {
+        try {
+            if (document.pictureInPictureElement) {
+                await document.exitPictureInPicture();
+            } else if (video.readyState >= 1 && document.pictureInPictureEnabled) {
+                await video.requestPictureInPicture();
+            } else if (status) {
+                status.textContent = 'Picture-in-picture is not supported by this browser.';
+            }
+        } catch (error) {
+            console.error(error);
+            if (status) {
+                status.textContent = 'Picture-in-picture could not be opened.';
+            }
+        }
+    });
+    document.addEventListener('enterpictureinpicture', () => pipToggle?.setAttribute('aria-label', 'Exit picture-in-picture'));
+    document.addEventListener('leavepictureinpicture', () => pipToggle?.setAttribute('aria-label', 'Enter picture-in-picture'));
     document.addEventListener('fullscreenchange', updateFullscreen);
     document.addEventListener('webkitfullscreenchange', updateFullscreen);
     frame?.addEventListener('pointerenter', () => showControls());
@@ -494,6 +513,46 @@ if (playerPage && video) {
             frame.classList.add('controls-hidden');
         }
     });
+    let swipeStartX = null;
+    frame?.addEventListener('pointerdown', (event) => {
+        if (event.pointerType !== 'touch' && event.pointerType !== 'pen') {
+            return;
+        }
+        swipeStartX = event.clientX;
+    });
+    frame?.addEventListener('pointerup', (event) => {
+        if (swipeStartX === null || (event.pointerType !== 'touch' && event.pointerType !== 'pen')) {
+            swipeStartX = null;
+            return;
+        }
+        const distance = event.clientX - swipeStartX;
+        if (Math.abs(distance) >= 55) {
+            seekBy(distance > 0 ? 10 : -10);
+        }
+        swipeStartX = null;
+    });
+    let longPressTimer;
+    let previousPlaybackRate = video.playbackRate;
+    frame?.addEventListener('pointerdown', (event) => {
+        if (event.pointerType !== 'touch') {
+            return;
+        }
+        previousPlaybackRate = video.playbackRate;
+        window.clearTimeout(longPressTimer);
+        longPressTimer = window.setTimeout(() => {
+            video.playbackRate = 2;
+            if (status) status.textContent = '2× playback';
+        }, 520);
+    });
+    const endLongPress = () => {
+        window.clearTimeout(longPressTimer);
+        if (video.playbackRate === 2) {
+            video.playbackRate = previousPlaybackRate;
+            if (status) status.textContent = '';
+        }
+    };
+    frame?.addEventListener('pointerup', endLongPress);
+    frame?.addEventListener('pointercancel', endLongPress);
     frame?.addEventListener('focusout', (event) => {
         if (!event.relatedTarget || !frame.contains(event.relatedTarget)) {
             showControls();
@@ -614,7 +673,24 @@ if (playerPage && video) {
         void saveProgress(true, true);
 
         if (nextUrl) {
-            window.location.assign(nextUrl);
+            let seconds = 5;
+            let countdownTimer;
+            frame?.insertAdjacentHTML('beforeend', '<div class="up-next-overlay" id="up-next-overlay"><div><span>Up next</span><strong>Next episode</strong><small>Starting in <b>5</b></small><button type="button" data-up-next-cancel>Cancel</button></div></div>');
+            const overlay = frame?.querySelector('#up-next-overlay');
+            const countdown = overlay?.querySelector('b');
+            const cancel = overlay?.querySelector('[data-up-next-cancel]');
+            countdownTimer = window.setInterval(() => {
+                seconds -= 1;
+                if (countdown) countdown.textContent = String(seconds);
+                if (seconds <= 0) {
+                    window.clearInterval(countdownTimer);
+                    window.location.assign(nextUrl);
+                }
+            }, 1000);
+            cancel?.addEventListener('click', () => {
+                window.clearInterval(countdownTimer);
+                overlay?.remove();
+            });
         }
     });
 
@@ -629,6 +705,9 @@ if (playerPage && video) {
 }
 
 const mobileMenuToggle = document.querySelector('[data-mobile-menu-toggle]');
+if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(console.error));
+}
 const mobileMenu = document.querySelector('[data-mobile-menu]');
 if (mobileMenuToggle && mobileMenu) {
     const mobileMenuCloseButtons = mobileMenu.querySelectorAll('[data-mobile-menu-close]');
@@ -2639,6 +2718,55 @@ movieSourceForm?.addEventListener('submit', async (event) => {
     }
 });
 
+const inlineMovieSourceForm = document.querySelector('[data-inline-movie-source-form]');
+inlineMovieSourceForm?.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const submitButton = inlineMovieSourceForm.querySelector('button[type="submit"]');
+    const status = document.querySelector('[data-inline-source-status]');
+    const titleInput = inlineMovieSourceForm.querySelector('input[name="title"]');
+
+    if (submitButton) {
+        submitButton.disabled = true;
+        submitButton.textContent = 'Searching…';
+    }
+    if (status) {
+        status.hidden = false;
+        status.textContent = 'Searching movie sources…';
+    }
+
+    try {
+        const searchUrl = new URL(inlineMovieSourceForm.action, window.location.href);
+        if (titleInput instanceof HTMLInputElement) {
+            searchUrl.searchParams.set('title', titleInput.value);
+        }
+
+        const response = await fetch(searchUrl, {
+            headers: { Accept: 'text/html' },
+            credentials: 'same-origin',
+        });
+        const html = await response.text();
+        if (!response.ok) {
+            throw new Error(`Search failed (HTTP ${response.status}).`);
+        }
+
+        renderInlineMovieSearchResults(html);
+        if (status) {
+            status.hidden = true;
+        }
+    } catch (error) {
+        console.error('Inline movie search failed', error);
+        if (status) {
+            status.hidden = false;
+            status.textContent = error.message || 'Search could not be completed.';
+        }
+    } finally {
+        if (submitButton) {
+            submitButton.disabled = false;
+            submitButton.textContent = 'Find movie →';
+        }
+    }
+});
+
 const renderInlineMovieSearchResults = (html) => {
     const resultDocument = new DOMParser().parseFromString(html, 'text/html');
     const resultsContainer = document.querySelector('[data-source-search-results]');
@@ -2651,6 +2779,15 @@ const renderInlineMovieSearchResults = (html) => {
         resultDocument.querySelectorAll(selector).forEach((element) => fragments.push(element.outerHTML));
     }
     resultsContainer.innerHTML = fragments.join('');
+    resultsContainer.querySelectorAll('[data-movie-import-form]').forEach((form) => {
+        if (!form.querySelector('input[name="inline"]')) {
+            const inlineInput = document.createElement('input');
+            inlineInput.type = 'hidden';
+            inlineInput.name = 'inline';
+            inlineInput.value = '1';
+            form.appendChild(inlineInput);
+        }
+    });
 
     const existingImports = document.querySelector('[data-source-imports]')?.closest('.movie-imports-panel');
     const returnedImports = resultDocument.querySelector('[data-source-imports]')?.closest('.movie-imports-panel');
@@ -2684,7 +2821,15 @@ document.addEventListener('submit', async (event) => {
         });
         const html = await response.text();
         if (response.ok) {
-            renderInlineMovieSearchResults(html);
+            const responseUrl = new URL(response.url, window.location.href);
+            if (response.redirected && responseUrl.pathname === '/friends-library') {
+                const resultsContainer = document.querySelector('[data-source-search-results]');
+                if (resultsContainer) {
+                    resultsContainer.innerHTML = '<div class="source-results-notice" role="status"><strong>Download queued</strong><p>The import is now running in Recent downloads.</p></div>';
+                }
+            } else {
+                renderInlineMovieSearchResults(html);
+            }
             document.querySelector('[data-source-search-results]')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
         } else {
             throw new Error(`Could not start download (HTTP ${response.status}).`);

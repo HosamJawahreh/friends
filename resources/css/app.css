@@ -419,6 +419,12 @@ body:has(.player-page) .video-seek { height: 3px; }
 .video-frame:-webkit-full-screen { width: 100vw; height: 100vh; max-height: none; aspect-ratio: auto; border: 0; background: #000; }
 .video-frame:-webkit-full-screen video { width: 100%; height: 100%; max-height: none; }
 .video-loading[hidden] { display: none; }
+.up-next-overlay { position: absolute; z-index: 8; right: 18px; bottom: 18px; width: min(330px, calc(100% - 36px)); padding: 15px; border: 1px solid rgba(255,255,255,.16); border-radius: 5px; background: rgba(8,8,8,.94); box-shadow: 0 18px 55px rgba(0,0,0,.55); backdrop-filter: blur(16px); }
+.up-next-overlay div { display: grid; gap: 5px; }
+.up-next-overlay span { color: var(--orange-light); font-size: 8px; letter-spacing: .16em; text-transform: uppercase; }
+.up-next-overlay strong { font-family: Georgia, serif; font-size: 19px; font-weight: 400; }
+.up-next-overlay small { color: #aaa39b; font-size: 10px; }
+.up-next-overlay button { justify-self: start; margin-top: 8px; padding: 7px 10px; border: 1px solid rgba(255,255,255,.16); border-radius: 3px; background: transparent; color: #fff; cursor: pointer; font-size: 10px; }
 
 .season-page { padding-top: 27px; }
 .season-page > .back-link { margin: 0 0 14px; }
@@ -934,9 +940,20 @@ body:has(.player-page) .video-seek { height: 3px; }
     .header-nav, .account-menu { display: none; }
     body { padding-bottom: calc(68px + env(safe-area-inset-bottom)); }
     .mobile-app-nav { position: fixed; z-index: 18; right: 10px; bottom: calc(8px + env(safe-area-inset-bottom)); left: 10px; display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 3px; padding: 7px 5px 5px; border: 1px solid rgba(255,255,255,.12); border-radius: 18px; background: rgba(15,15,15,.94); box-shadow: 0 14px 45px rgba(0,0,0,.55); backdrop-filter: blur(18px); }
-    .mobile-app-nav a { display: grid; place-items: center; gap: 2px; min-height: 48px; border-radius: 13px; color: #99938d; font-size: 17px; }
-    .mobile-app-nav a small { font-size: 8px; }
+    .mobile-app-nav a { display: grid; place-items: center; gap: 2px; min-height: 58px; border-radius: 13px; color: #99938d; }
+    .mobile-app-nav svg { width: 30px; height: 30px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .mobile-app-nav a small { font-size: 9px; }
     .mobile-app-nav a.is-active { background: rgba(247,201,72,.12); color: var(--orange-light); }
+    .library-inline-source-search { margin: 0 0 32px; padding: 20px; border: 1px solid var(--line); border-radius: 5px; background: linear-gradient(145deg, rgba(36,36,36,.92), rgba(18,18,18,.92)); }
+    .library-inline-source-heading h2 { margin: 7px 0 16px; font-family: Georgia, serif; font-size: 28px; font-weight: 400; }
+    .library-inline-source-form { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 10px; }
+    .library-inline-source-form input { min-height: 46px; padding: 0 14px; border: 1px solid rgba(255,255,255,.14); border-radius: 3px; background: #0d0d0d; color: #fff; font-size: 16px; }
+    .library-inline-source-form button { min-height: 46px; padding: 0 18px; border: 0; border-radius: 3px; background: var(--orange); color: #16110a; cursor: pointer; font-weight: 700; }
+    .library-inline-source-status { margin-top: 12px; color: #b8b0a7; font-size: 11px; }
+    .library-inline-source-results { margin-top: 20px; }
+    .library-inline-source-results:empty { display: none; }
+    .source-search-inline-results { margin-top: 22px; }
+    .source-search-inline-results:empty { display: none; }
     .mobile-menu-toggle { display: flex; width: 42px; height: 42px; flex-direction: column; align-items: center; justify-content: center; gap: 5px; margin-left: auto; border: 1px solid rgba(255,255,255,.13); border-radius: 50%; background: rgba(255,255,255,.04); cursor: pointer; }
     .mobile-menu-toggle span { display: block; width: 17px; height: 1px; background: #fff; transition: transform .2s, opacity .2s; }
     .mobile-menu-toggle[aria-expanded="true"] span:first-child { transform: translateY(6px) rotate(45deg); }
