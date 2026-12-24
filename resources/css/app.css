@@ -992,8 +992,8 @@ body:has(.player-page) .video-seek { height: 3px; }
     .nav-full { display: none; }
     .nav-compact { display: inline; }
     .hero { grid-template-columns: 1fr; min-height: 0; margin: 16px 0 42px; }
-    .hero-home { display: flex; min-height: 0; align-items: flex-end; padding-top: 56.25vw; }
-    .hero-home::before { background: linear-gradient(0deg, #0b0b0b 18%, rgba(11,11,11,.12) 65%, rgba(7,7,7,.02) 100%), var(--hero-artwork) center top / auto 56.25vw no-repeat; }
+    .hero-home { display: flex; min-height: clamp(440px, 118vw, 560px); align-items: flex-end; padding-top: 0; }
+    .hero-home::before { background: linear-gradient(0deg, rgba(7,7,7,.96) 0%, rgba(7,7,7,.74) 42%, rgba(7,7,7,.34) 70%, rgba(7,7,7,.08) 100%), var(--hero-artwork) center 42% / cover no-repeat; }
     .hero-home .hero-copy { width: 100%; padding: 24px 22px 28px; }
     .hero-home .hero-brand { display: none; }
     .hero-caption { display: none; }
@@ -1001,6 +1001,9 @@ body:has(.player-page) .video-seek { height: 3px; }
     .hero-home .home-hero-actions { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 8px; }
     .hero-home .home-hero-actions:not(.has-continue) { grid-template-columns: minmax(0, 1fr); }
     .hero-home .home-hero-actions .button { min-width: 0; gap: 6px; padding-inline: 8px; font-size: 9px; white-space: nowrap; }
+    @media (max-width: 359px) {
+        .hero-home .home-hero-actions.has-continue { grid-template-columns: minmax(0, 1fr); }
+    }
     .season-hero { min-height: 0; flex-direction: column; align-items: stretch; }
     .season-hero-background { position: relative; inset: auto; display: block; width: 100%; height: auto; aspect-ratio: 1.9 / 1; object-position: center; }
     .season-hero-vignette { display: none; }
