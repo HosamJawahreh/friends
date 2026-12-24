@@ -53,7 +53,7 @@ class CatalogTest extends TestCase
             ->assertSee('aria-label="Library"', false)
             ->assertSee('aria-label="Add movie"', false)
             ->assertSee('aria-label="Watch history"', false)
-            ->assertSee('aria-label="Profile"', false)
+            ->assertSee('aria-label="Account"', false)
             ->assertSee('images/mobile-nav/plus-button.svg', false)
             ->assertSee(route('admin.library.movies.create'), false)
             ->assertSee(route('watch-history.index'), false)
