@@ -24,12 +24,15 @@ class CatalogTest extends TestCase
             ->assertDontSee('href="'.route('home').'#continue"', false);
     }
 
-    public function test_home_does_not_render_the_continue_watching_section(): void
+    public function test_home_offers_a_friends_library_prompt_without_continue_watching(): void
     {
         $this->actingAs(User::factory()->create())
             ->get(route('home'))
             ->assertOk()
-            ->assertSee('Explore all seasons')
+            ->assertSee('Pick something to watch')
+            ->assertSee('Friends Library')
+            ->assertSee('home-mobile-library-prompt', false)
+            ->assertSee('href="'.route('friends-library.index').'"', false)
             ->assertDontSee('Continue watching')
             ->assertDontSee('RIGHT WHERE YOU LEFT OFF');
     }
