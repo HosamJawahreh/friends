@@ -8,7 +8,7 @@
             <a class="brand login-brand" href="{{ route('login') }}" aria-label="Friends TV">
                 <picture class="brand-picture">
                     <source media="(max-width: 700px)" srcset="{{ asset('images/branding/friends-tv-logo-compact.webp') }}" type="image/webp">
-                    <img class="brand-logo" src="{{ asset('images/branding/friends-tv-logo.webp') }}" alt="Friends TV" width="1200" height="400">
+                    <img class="brand-logo" src="{{ asset('images/branding/friends-tv-logo.png') }}" alt="Friends TV" width="2172" height="724">
                 </picture>
             </a>
             <div class="login-kicker"><span></span> YOUR PRIVATE LITTLE CORNER</div>

@@ -22,12 +22,12 @@
             <a class="brand" href="{{ route('home') }}" aria-label="Friends TV home">
                 <picture class="brand-picture">
                     <source media="(max-width: 700px)" srcset="{{ asset('images/branding/friends-tv-logo-compact.webp') }}" type="image/webp">
-                    <img class="brand-logo" src="{{ asset('images/branding/friends-tv-logo.webp') }}" alt="Friends TV" width="1200" height="400">
+                    <img class="brand-logo" src="{{ asset('images/branding/friends-tv-logo.png') }}" alt="Friends TV" width="2172" height="724">
                 </picture>
             </a>
             <nav class="header-nav" aria-label="Main navigation">
                 <a href="{{ route('home') }}" class="{{ request()->routeIs('home') ? 'is-active' : '' }}">Home</a>
-                <a href="{{ route('friends-library.index') }}" class="{{ request()->routeIs('friends-library.*', 'movies.*', 'series.*') ? 'is-active' : '' }}">Friends TV</a>
+                <a href="{{ route('friends-library.index') }}" class="{{ request()->routeIs('friends-library.*', 'movies.*', 'series.*') ? 'is-active' : '' }}">Friends Library</a>
                 <a href="{{ route('watch-history.index') }}" class="{{ request()->routeIs('watch-history.*') ? 'is-active' : '' }}">Watch history</a>
                 <a href="{{ route('account.edit') }}" class="{{ request()->routeIs('account.*') ? 'is-active' : '' }}">My Account</a>
                 @can('manage-users')
@@ -64,7 +64,7 @@
                         <span>01</span><strong>Home</strong><i aria-hidden="true">→</i>
                     </a>
                     <a href="{{ route('friends-library.index') }}" class="{{ request()->routeIs('friends-library.*', 'movies.*', 'series.*') ? 'is-active' : '' }}">
-                        <span>02</span><strong>Friends TV</strong><i aria-hidden="true">→</i>
+                        <span>02</span><strong>Friends Library</strong><i aria-hidden="true">→</i>
                     </a>
                     <a href="{{ route('watch-history.index') }}" class="{{ request()->routeIs('watch-history.*') ? 'is-active' : '' }}">
                         <span>03</span><strong>Watch history</strong><i aria-hidden="true">→</i>
@@ -101,13 +101,11 @@
             @can('add-movies')
                 <a href="{{ route('admin.library.movies.create') }}" class="mobile-app-add {{ request()->routeIs('admin.library.movies.create', 'admin.library.movies.source-search') ? 'is-active' : '' }}" aria-label="Add movie">
                     <img src="{{ asset('images/mobile-nav/plus-button.svg') }}" alt="" aria-hidden="true">
-                    <small>Add</small>
                 </a>
             @endcan
             @cannot('add-movies')
                 <span class="mobile-app-add mobile-app-add--disabled" role="img" aria-label="Add movie unavailable" aria-disabled="true">
                     <img src="{{ asset('images/mobile-nav/plus-button.svg') }}" alt="" aria-hidden="true">
-                    <small>Add</small>
                 </span>
             @endcannot
             <a href="{{ route('watch-history.index') }}" class="{{ request()->routeIs('watch-history.*') ? 'is-active' : '' }}" aria-label="Watch history">

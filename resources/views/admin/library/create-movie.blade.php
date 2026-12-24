@@ -17,13 +17,15 @@
         @can('manage-users')
             <a class="back-link" href="{{ route('admin.library.index') }}"><span aria-hidden="true">←</span> Library Studio</a>
         @else
-            <a class="back-link" href="{{ route('friends-library.index') }}"><span aria-hidden="true">←</span> Friends TV</a>
+            <a class="back-link" href="{{ route('friends-library.index') }}"><span aria-hidden="true">←</span> Friends Library</a>
         @endcan
 
         <section class="library-studio-heading">
             <div class="eyebrow"><span class="eyebrow-dot"></span> PRIVATE LIBRARY · MOVIE STUDIO</div>
             <h1>Movie <em>studio.</em></h1>
-            <p>Find a movie to download, add a movie to your collection, or manage the movies you already have.</p>
+            @can('manage-users')
+                <p>Find a movie to download, add a movie to your collection, or manage the movies you already have.</p>
+            @endcan
         </section>
 
         @if (session('status'))
@@ -36,11 +38,13 @@
         <div class="library-studio-column library-studio-single-column">
             <div class="movie-studio-tabs" data-movie-studio-tabs>
                 <div class="movie-studio-tab-list" role="tablist" aria-label="Movie studio sections">
+                    @can('manage-users')
                     <button class="movie-studio-tab" id="movie-studio-tab-find" type="button" role="tab"
                             aria-controls="movie-studio-panel-find" aria-selected="{{ $activeMovieStudioTab === 'find' ? 'true' : 'false' }}"
                             tabindex="{{ $activeMovieStudioTab === 'find' ? '0' : '-1' }}" data-movie-studio-tab="find">
                         Find movies
                     </button>
+                    @endcan
                     @can('manage-users')
                     <button class="movie-studio-tab" id="movie-studio-tab-upload" type="button" role="tab"
                             aria-controls="movie-studio-panel-upload" aria-selected="{{ $activeMovieStudioTab === 'upload' ? 'true' : 'false' }}"
@@ -68,7 +72,9 @@
                             </div>
                             <span class="movie-source-badges" aria-label="Movie search">SEARCH</span>
                         </div>
-                        <p class="movie-source-description">Search movie sources directly from this server. Imports run independently and become playable after FFprobe and FFmpeg verify and store the media file.</p>
+                        @can('manage-users')
+                            <p class="movie-source-description">Search movie sources directly from this server. Imports run independently and become playable after FFprobe and FFmpeg verify and store the media file.</p>
+                        @endcan
                         <form method="GET" action="{{ route('admin.library.movies.source-search') }}" class="movie-source-form">
                             <label for="source-movie-title">Movie title</label>
                             <div class="movie-source-search-control">
@@ -86,7 +92,9 @@
                                     </svg>
                                 </button>
                             </div>
-                            <p class="movie-source-hint">Choose a result and quality. The library resolves and imports the video directly on this server.</p>
+                            @can('manage-users')
+                                <p class="movie-source-hint">Choose a result and quality. The library resolves and imports the video directly on this server.</p>
+                            @endcan
                             <div class="movie-search-loading" data-movie-search-loading role="status" aria-live="polite" aria-atomic="true" hidden>
                                 <span class="video-loading-dots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>
                                 <span class="movie-search-loading-copy">

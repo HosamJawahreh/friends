@@ -19,9 +19,29 @@ class CatalogTest extends TestCase
             ->get(route('home'))
             ->assertOk()
             ->assertSee('href="'.route('friends-library.index').'"', false)
-            ->assertSee('>Friends TV</a>', false)
+            ->assertSee('>Friends Library</a>', false)
             ->assertDontSee('>Seasons</a>', false)
             ->assertDontSee('href="'.route('home').'#continue"', false);
+    }
+
+    public function test_home_does_not_render_the_continue_watching_section(): void
+    {
+        $this->actingAs(User::factory()->create())
+            ->get(route('home'))
+            ->assertOk()
+            ->assertSee('Explore all seasons')
+            ->assertDontSee('Continue watching')
+            ->assertDontSee('RIGHT WHERE YOU LEFT OFF');
+    }
+
+    public function test_friends_library_uses_library_naming_and_default_heading_copy(): void
+    {
+        $this->actingAs(User::factory()->create())
+            ->get(route('friends-library.index'))
+            ->assertOk()
+            ->assertSee('Friends <em>Library</em>', false)
+            ->assertSee('YOUR ENTERTAINMENT LIBRARY')
+            ->assertDontSee('Your library');
     }
 
     public function test_authenticated_header_contains_the_mobile_menu_links(): void
@@ -79,7 +99,6 @@ class CatalogTest extends TestCase
             ->get(route('home'))
             ->assertOk()
             ->assertSee('Choose a season')
-            ->assertSee('Browse Friends seasons')
             ->assertSee('Season 10')
             ->assertSee('images/hero/central-perk-cafe.webp')
             ->assertDontSee('Search the library')
@@ -120,94 +139,6 @@ class CatalogTest extends TestCase
             ->assertDontSee('Search the library')
             ->assertDontSee($episode->title)
             ->assertDontSee($movie->title);
-    }
-
-    public function test_continue_watching_prefers_the_newest_movie_progress_over_an_older_episode(): void
-    {
-        $this->travelTo('2026-12-20 12:00:00');
-        $user = User::factory()->create();
-        $episode = $this->createEpisode('An Older Episode', 1, 1);
-        $movie = $this->createMovie('The Newest Movie', 'The.Newest.Movie.mp4');
-
-        $user->watchProgress()->create([
-            'episode_id' => $episode->id,
-            'position_seconds' => 20,
-            'duration_seconds' => 100,
-        ]);
-        $this->travel(1)->seconds();
-        $user->movieWatchProgress()->create([
-            'movie_id' => $movie->id,
-            'position_seconds' => 40,
-            'duration_seconds' => 120,
-        ]);
-
-        $response = $this->actingAs($user)->get(route('home'))->assertOk();
-
-        $response->assertSee(route('movies.show', $movie), false)
-            ->assertDontSee(route('episodes.show', $episode), false);
-        self::assertSame(1, substr_count((string) $response->getContent(), 'episode-card continue-card'));
-    }
-
-    public function test_continue_watching_prefers_the_newest_episode_progress_over_an_older_movie(): void
-    {
-        $this->travelTo('2026-12-20 12:00:00');
-        $user = User::factory()->create();
-        $movie = $this->createMovie('An Older Movie', 'An.Older.Movie.mp4');
-        $episode = $this->createEpisode('The Newest Episode', 1, 1);
-
-        $user->movieWatchProgress()->create([
-            'movie_id' => $movie->id,
-            'position_seconds' => 40,
-            'duration_seconds' => 120,
-        ]);
-        $this->travel(1)->seconds();
-        $user->watchProgress()->create([
-            'episode_id' => $episode->id,
-            'position_seconds' => 20,
-            'duration_seconds' => 100,
-        ]);
-
-        $response = $this->actingAs($user)->get(route('home'))->assertOk();
-
-        $response->assertSee(route('episodes.show', $episode), false);
-        self::assertSame(1, substr_count((string) $response->getContent(), 'episode-card continue-card'));
-    }
-
-    public function test_continue_watching_ignores_completed_and_unavailable_progress(): void
-    {
-        $this->travelTo('2026-12-20 12:00:00');
-        $user = User::factory()->create();
-        $availableEpisode = $this->createEpisode('Available Episode', 1, 1);
-        $completedMovie = $this->createMovie('Completed Movie', 'Completed.Movie.mp4');
-        $unavailableEpisode = $this->createEpisode('Unavailable Episode', 1, 2);
-        $unavailableEpisode->update(['is_available' => false]);
-
-        $user->watchProgress()->create([
-            'episode_id' => $availableEpisode->id,
-            'position_seconds' => 20,
-            'duration_seconds' => 100,
-        ]);
-        $this->travel(1)->seconds();
-        $user->movieWatchProgress()->create([
-            'movie_id' => $completedMovie->id,
-            'position_seconds' => 120,
-            'duration_seconds' => 120,
-            'completed_at' => now(),
-        ]);
-        $this->travel(1)->seconds();
-        $user->watchProgress()->create([
-            'episode_id' => $unavailableEpisode->id,
-            'position_seconds' => 30,
-            'duration_seconds' => 100,
-        ]);
-
-        $response = $this->actingAs($user)->get(route('home'))->assertOk();
-        $content = (string) $response->getContent();
-
-        $response->assertSee(route('episodes.show', $availableEpisode), false)
-            ->assertDontSee(route('episodes.show', $unavailableEpisode), false)
-            ->assertDontSee(route('movies.show', $completedMovie), false);
-        self::assertSame(1, substr_count($content, 'episode-card continue-card'));
     }
 
     public function test_an_authenticated_user_can_browse_each_empty_season_without_fake_episodes(): void

@@ -70,6 +70,19 @@ class AccountSelfServiceTest extends TestCase
             ->assertForbidden();
     }
 
+    public function test_movie_studio_is_simplified_for_users_without_admin_management_permission(): void
+    {
+        $user = User::factory()->create(['can_add_movies' => true]);
+
+        $this->actingAs($user)
+            ->get(route('admin.library.movies.create'))
+            ->assertOk()
+            ->assertDontSee('Find a movie to download, add a movie to your collection, or manage the movies you already have.')
+            ->assertDontSee('Find movies', false)
+            ->assertDontSee('Search movie sources directly from this server.')
+            ->assertDontSee('Choose a result and quality. The library resolves and imports the video directly on this server.');
+    }
+
     public function test_users_can_update_their_profile_and_change_password(): void
     {
         $user = User::factory()->create([

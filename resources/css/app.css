@@ -297,8 +297,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .source-search-inline-results .source-results-toolbar { align-items: flex-end; }
 body:has(.player-page) .site-header { position: absolute; right: 0; left: 0; z-index: 12; border-bottom: 1px solid rgba(255,255,255,.06); background: linear-gradient(180deg, rgba(0,0,0,.88), rgba(0,0,0,.28), transparent); backdrop-filter: none; }
 body:has(.player-page) .player-page { width: 100%; max-width: none; margin: 0 auto 70px; padding: 78px 0 0; }
-body:has(.player-page) .player-layout { width: 100%; max-width: none; }
-body:has(.player-page) .video-frame { border: 0; box-shadow: none; }
 body:has(.player-page) .player-controls-row,
 body:has(.player-page) .player-title-block,
 body:has(.player-page) .player-season-episodes,
@@ -955,11 +953,10 @@ body:has(.player-page) .video-seek { height: 3px; }
     .mobile-app-nav a:first-child svg { stroke-width: 4.2; }
     .mobile-app-nav a:first-child.is-active { color: #ffd43b; }
     .mobile-app-nav a.is-active:not(.mobile-app-add)::after, .mobile-app-nav a.mobile-app-add.is-active::after { content: ""; position: absolute; bottom: 4px; left: 50%; width: 18px; height: 2px; border-radius: 999px; background: #ffd43b; transform: translateX(-50%); box-shadow: 0 0 8px rgba(255,212,59,.35); }
-    .mobile-app-nav .mobile-app-add { align-self: center; width: 46px; height: 46px; justify-self: center; margin-top: -17px; border: 0; border-radius: 50%; background: transparent; box-shadow: 0 6px 16px rgba(0,0,0,.46); overflow: visible; }
+    .mobile-app-nav .mobile-app-add { align-self: center; width: 46px; height: 46px; justify-self: center; margin-top: -10px; border: 0; border-radius: 50%; background: transparent; box-shadow: 0 6px 16px rgba(0,0,0,.46); overflow: visible; }
     .mobile-app-nav a.mobile-app-add::after { bottom: -10px; }
     .mobile-app-nav a.mobile-app-add img, .mobile-app-nav .mobile-app-add--disabled img { width: 46px; height: 46px; object-fit: contain; }
     .mobile-app-nav small { display: block; color: currentColor; font-size: 8px; line-height: 1; letter-spacing: .02em; opacity: .78; }
-    .mobile-app-nav .mobile-app-add small { margin-top: 8px; }
     .mobile-app-nav .mobile-app-add--disabled { opacity: .62; }
     @keyframes mobile-nav-ribbon { to { --mobile-nav-ribbon-angle: 360deg; } }
     @media (prefers-reduced-motion: reduce) {

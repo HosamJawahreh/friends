@@ -1,4 +1,8 @@
 <x-mail::message>
+<div style="text-align:center;margin-bottom:24px;">
+    <img src="{{ $message->embed(public_path('images/branding/friends-tv-logo-source.png')) }}" alt="Friends TV" width="280" style="max-width:280px;height:auto;">
+</div>
+
 # Reset your Friends TV password
 
 Hello {{ $name }},
