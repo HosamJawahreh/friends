@@ -20,8 +20,7 @@ return [
         )),
     ))),
     'qfilm_media_host_patterns' => [
-        '~^egy[0-9]{2}(?:devss|cccddd)?dffdvwerwe432vxcvxcvbcx321scvxv45cdsw1dfdsfsd\.visitmycityfor365days\.cc$~D',
-        '~^egy[0-9]{2}ccddddffdvwerwe432vxcvxcvbcx321scvxv45cdsw1dfdsfsd\.visitmycityfor365days\.cc$~D',
+        '~^eg(?:y|yy)[0-9]{2}(?:devssdff|cccddddff|ccddddff|ddddff|dff)dvwerwe432vxcvxcvbcx321scvxv45cdsw1dfdsfsd\.visitmycityfor365days\.cc$~D',
     ],
     'akwam_site_url' => 'https://as.akwam.tube',
     'akwam_site_hosts' => ['as.akwam.tube'],
