@@ -40,6 +40,31 @@ class CatalogTest extends TestCase
             ->assertSee(route('logout'), false);
     }
 
+    public function test_mobile_navigation_places_import_between_library_and_history_for_authorized_users(): void
+    {
+        $user = User::factory()->create(['can_add_movies' => true]);
+
+        $this->actingAs($user)
+            ->get(route('home'))
+            ->assertOk()
+            ->assertSee('mobile-app-nav--with-add', false)
+            ->assertSee('mobile-app-add', false)
+            ->assertSee(route('admin.library.movies.create'), false)
+            ->assertSee(route('watch-history.index'), false)
+            ->assertSee(route('account.edit'), false);
+    }
+
+    public function test_mobile_navigation_uses_four_items_without_import_permission(): void
+    {
+        $user = User::factory()->create(['can_add_movies' => false]);
+
+        $this->actingAs($user)
+            ->get(route('home'))
+            ->assertOk()
+            ->assertSee('mobile-app-nav--standard', false)
+            ->assertDontSee('mobile-app-add', false);
+    }
+
     public function test_an_authenticated_user_sees_friends_seasons_without_home_search_or_movie_sections(): void
     {
         $response = $this->actingAs(User::factory()->create())

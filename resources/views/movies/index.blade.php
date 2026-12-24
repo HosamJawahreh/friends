@@ -13,28 +13,7 @@
             @can('manage-users')
                 <a class="button button-primary" href="{{ route('admin.library.index') }}">Manage library <span aria-hidden="true">↑</span></a>
             @endcan
-            @can('add-movies')
-                <a class="button button-primary" href="{{ route('admin.library.movies.create') }}">Add new Movie <span aria-hidden="true">＋</span></a>
-            @endcan
         </section>
-
-        @can('add-movies')
-            <section class="library-inline-source-search" aria-labelledby="inline-source-search-heading">
-                <div class="library-inline-source-heading">
-                    <div>
-                        <div class="eyebrow">ADD SOMETHING NEW</div>
-                        <h2 id="inline-source-search-heading">Find a movie</h2>
-                    </div>
-                </div>
-                <form method="GET" action="{{ route('friends-library.source-search') }}" class="library-inline-source-form" data-inline-movie-source-form>
-                    <label class="sr-only" for="friends-library-source-title">Movie title</label>
-                    <input id="friends-library-source-title" name="title" minlength="3" maxlength="100" required autocomplete="off" placeholder="Search for a movie…">
-                    <button type="submit">Find movie <span aria-hidden="true">→</span></button>
-                </form>
-                <div class="library-inline-source-status" data-inline-source-status role="status" hidden></div>
-                <div class="library-inline-source-results" data-source-search-results></div>
-            </section>
-        @endcan
 
         <section class="content-section movie-library" aria-labelledby="movie-library-heading">
             <div class="section-heading library-heading">
