@@ -17,7 +17,7 @@
         @can('manage-users')
             <a class="back-link" href="{{ route('admin.library.index') }}"><span aria-hidden="true">←</span> Library Studio</a>
         @else
-            <a class="back-link" href="{{ route('friends-library.index') }}"><span aria-hidden="true">←</span> Friends Library</a>
+            <a class="back-link" href="{{ route('friends-library.index') }}"><span aria-hidden="true">←</span> Friends TV</a>
         @endcan
 
         <section class="library-studio-heading">
@@ -100,6 +100,7 @@
                             </div>
                         </form>
                     </section>
+                    <div class="source-search-inline-results" data-source-search-results aria-live="polite"></div>
                     @include('admin.library.partials.movie-imports')
                 </section>
 

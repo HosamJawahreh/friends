@@ -277,7 +277,7 @@ class SeriesUploadTest extends TestCase
                 'episode' => UploadedFile::fake()->create('Friends.S05E01.mp4', 1, 'video/mp4'),
             ], ['Accept' => 'application/json'])
             ->assertUnprocessable()
-            ->assertJsonPath('message', 'Friends episodes are managed by the Friends library scanner.');
+            ->assertJsonPath('message', 'Friends episodes are managed by the Friends TV scanner.');
 
         Storage::disk('local')->assertEmpty();
         $this->assertDatabaseCount('episodes', 0);

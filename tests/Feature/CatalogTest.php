@@ -19,7 +19,7 @@ class CatalogTest extends TestCase
             ->get(route('home'))
             ->assertOk()
             ->assertSee('href="'.route('friends-library.index').'"', false)
-            ->assertSee('>Friends Library</a>', false)
+            ->assertSee('>Friends TV</a>', false)
             ->assertDontSee('>Seasons</a>', false)
             ->assertDontSee('href="'.route('home').'#continue"', false);
     }

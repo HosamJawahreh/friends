@@ -59,7 +59,7 @@
                     @endif
                 @endforeach
             </select>
-            <span class="optional-label">Friends episodes stay on the existing Friends library scanner.</span>
+            <span class="optional-label">Friends episodes stay on the existing Friends TV scanner.</span>
         </label>
     @endif
 

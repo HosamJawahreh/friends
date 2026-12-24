@@ -1,13 +1,13 @@
 @extends('layouts.app')
 
-@section('title', 'Friends Library')
+@section('title', 'Friends TV')
 
 @section('content')
     <div class="page-shell movies-page">
         <section class="movies-heading">
             <div>
                 <div class="eyebrow"><span class="eyebrow-dot"></span> YOUR PRIVATE ENTERTAINMENT LIBRARY</div>
-                <h1>Friends <em>Library</em></h1>
+                <h1>Friends <em>TV</em></h1>
                 <p><em>A little place for the movies and series we love.</em></p>
             </div>
             @can('manage-users')

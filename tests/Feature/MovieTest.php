@@ -24,7 +24,7 @@ class MovieTest extends TestCase
         $this->actingAs(User::factory()->create())
             ->get('/friends-library')
             ->assertOk()
-            ->assertSee('<h1>Friends <em>Library</em></h1>', false)
+            ->assertSee('<h1>Friends <em>TV</em></h1>', false)
             ->assertSee('A little place for the movies and series we love.')
             ->assertSee('href="'.url('/friends-library').'"', false);
 

@@ -70,7 +70,7 @@ class SeriesEpisodeUploadSessionController extends Controller
 
         if ($series->slug === 'friends') {
             return response()->json([
-                'message' => 'Friends episodes are managed by the Friends library scanner.',
+                'message' => 'Friends episodes are managed by the Friends TV scanner.',
             ], 422);
         }
 
@@ -221,7 +221,7 @@ class SeriesEpisodeUploadSessionController extends Controller
 
         if ($series->slug === 'friends') {
             return response()->json([
-                'message' => 'Friends episodes are managed by the Friends library scanner.',
+                'message' => 'Friends episodes are managed by the Friends TV scanner.',
             ], 422);
         }
 

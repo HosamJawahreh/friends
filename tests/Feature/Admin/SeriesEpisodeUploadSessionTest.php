@@ -252,7 +252,7 @@ class SeriesEpisodeUploadSessionTest extends TestCase
                 $this->sessionPayload($friends),
             )
             ->assertUnprocessable()
-            ->assertJsonPath('message', 'Friends episodes are managed by the Friends library scanner.');
+            ->assertJsonPath('message', 'Friends episodes are managed by the Friends TV scanner.');
 
         Storage::disk('local')->assertEmpty();
         $this->assertDatabaseCount('episodes', 0);

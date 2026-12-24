@@ -2606,11 +2606,7 @@ movieSourceForm?.addEventListener('submit', async (event) => {
                 if (loadingDetail) loadingDetail.textContent = 'يمكنك بدء بحث جديد بعد اكتمال البحث الحالي.';
             } else {
                 const html = await response.text();
-                navigatingToResults = true;
-                document.open();
-                document.write(html);
-                document.close();
-                window.history.replaceState({}, '', response.url);
+                renderInlineMovieSearchResults(html);
             }
 
             return;
@@ -2624,11 +2620,7 @@ movieSourceForm?.addEventListener('submit', async (event) => {
         }
 
         const html = await response.text();
-        navigatingToResults = true;
-        document.open();
-        document.write(html);
-        document.close();
-        window.history.replaceState({}, '', response.url);
+        renderInlineMovieSearchResults(html);
     } catch (error) {
         if (loadingStatus) loadingStatus.dataset.state = 'error';
         if (loadingTitle) loadingTitle.textContent = 'Search could not be completed';
@@ -2643,6 +2635,65 @@ movieSourceForm?.addEventListener('submit', async (event) => {
             }
             if (loadingTitle && loadingStatus?.dataset.state === 'loading') loadingTitle.textContent = defaultTitle;
             if (loadingDetail && loadingStatus?.dataset.state === 'loading') loadingDetail.textContent = defaultDetail;
+        }
+    }
+});
+
+const renderInlineMovieSearchResults = (html) => {
+    const resultDocument = new DOMParser().parseFromString(html, 'text/html');
+    const resultsContainer = document.querySelector('[data-source-search-results]');
+    if (!resultsContainer) {
+        return;
+    }
+
+    const fragments = [];
+    for (const selector of ['.source-import-flash', '.source-results-error', '.source-results-notice', '.source-results-section', '.source-empty-state']) {
+        resultDocument.querySelectorAll(selector).forEach((element) => fragments.push(element.outerHTML));
+    }
+    resultsContainer.innerHTML = fragments.join('');
+
+    const existingImports = document.querySelector('[data-source-imports]')?.closest('.movie-imports-panel');
+    const returnedImports = resultDocument.querySelector('[data-source-imports]')?.closest('.movie-imports-panel');
+    if (existingImports && returnedImports) {
+        existingImports.outerHTML = returnedImports.outerHTML;
+    }
+};
+
+document.addEventListener('submit', async (event) => {
+    const form = event.target;
+    if (!(form instanceof HTMLFormElement) || !form.matches('[data-movie-import-form]')) {
+        return;
+    }
+    if (!document.querySelector('[data-source-search-results]')) {
+        return;
+    }
+
+    event.preventDefault();
+    const button = form.querySelector('button[type="submit"]');
+    if (button) {
+        button.disabled = true;
+        button.textContent = 'Starting download…';
+    }
+
+    try {
+        const response = await fetch(form.action, {
+            method: 'POST',
+            body: new FormData(form),
+            headers: { Accept: 'text/html' },
+            credentials: 'same-origin',
+        });
+        const html = await response.text();
+        if (response.ok) {
+            renderInlineMovieSearchResults(html);
+            document.querySelector('[data-source-search-results]')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        } else {
+            throw new Error(`Could not start download (HTTP ${response.status}).`);
+        }
+    } catch (error) {
+        console.error('Movie import start failed', error);
+        if (button) {
+            button.disabled = false;
+            button.textContent = 'Download movie';
         }
     }
 });

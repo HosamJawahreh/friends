@@ -10,7 +10,7 @@ class CreateFriendsUser extends Command
 {
     protected $signature = 'friends:create-user {email} {--admin : Grant administrator access}';
 
-    protected $description = 'Create a private Friends library account';
+    protected $description = 'Create a private Friends TV account';
 
     public function handle(): int
     {

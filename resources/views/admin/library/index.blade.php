@@ -4,12 +4,12 @@
 
 @section('content')
     <div class="page-shell upload-page library-studio-page">
-        <a class="back-link" href="{{ route('friends-library.index') }}"><span aria-hidden="true">←</span> Friends Library</a>
+        <a class="back-link" href="{{ route('friends-library.index') }}"><span aria-hidden="true">←</span> Friends TV</a>
 
         <section class="library-studio-heading">
             <div class="eyebrow"><span class="eyebrow-dot"></span> PRIVATE LIBRARY · ADMIN STUDIO</div>
             <h1>Library <em>Studio.</em></h1>
-            <p>Choose a focused workspace to add a movie or build a series collection. Your media stays private and appears in Friends Library when ready.</p>
+            <p>Choose a focused workspace to add a movie or build a series collection. Your media stays private and appears in Friends TV when ready.</p>
         </section>
 
         @if (session('status'))
@@ -37,7 +37,7 @@
                 <h2>Your private library</h2>
                 <p>{{ $movieCount }} {{ $movieCount === 1 ? 'movie' : 'movies' }} · {{ $seriesCount }} {{ $seriesCount === 1 ? 'series' : 'series' }} · {{ $episodeCount }} available {{ $episodeCount === 1 ? 'episode' : 'episodes' }}</p>
             </div>
-            <a class="button button-secondary" href="{{ route('friends-library.index') }}">Browse Friends Library <span aria-hidden="true">↗</span></a>
+            <a class="button button-secondary" href="{{ route('friends-library.index') }}">Browse Friends TV <span aria-hidden="true">↗</span></a>
         </section>
     </div>
 @endsection

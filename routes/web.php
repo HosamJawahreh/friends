@@ -18,6 +18,7 @@ use App\Http\Controllers\MovieController;
 use App\Http\Controllers\MovieProgressController;
 use App\Http\Controllers\PlayerController;
 use App\Http\Controllers\SeriesController;
+use App\Http\Controllers\WatchHistoryController;
 use App\Http\Controllers\WatchProgressController;
 use App\Http\Middleware\EnsurePasswordChanged;
 use App\Http\Middleware\EnsureUserDeviceSession;
@@ -43,6 +44,7 @@ Route::middleware(['auth', EnsureUserDeviceSession::class, EnsurePasswordChanged
         ->where('season', '([1-9]|10)')
         ->name('seasons.show');
     Route::get('/friends-library', [MovieController::class, 'index'])->name('friends-library.index');
+    Route::get('/watch-history', [WatchHistoryController::class, 'index'])->name('watch-history.index');
     Route::redirect('/movies', '/friends-library');
     Route::get('/movies/{movie}', [MovieController::class, 'show'])->name('movies.show');
     Route::get('/movies/{movie}/poster', [MovieController::class, 'poster'])->name('movies.poster');

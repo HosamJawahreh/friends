@@ -85,6 +85,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .mobile-menu-signout button { width: 100%; padding: 13px 15px; border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.04); color: #ddd; cursor: pointer; font-size: 11px; }
 .mobile-menu-signout button:hover { border-color: rgba(247,201,72,.55); color: var(--orange-light); }
 .mobile-menu-open { overflow: hidden; }
+.mobile-app-nav { display: none; }
 .text-button { padding: 7px 0; border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 11px; transition: color .2s; }
 .text-button:hover { color: var(--orange-light); }
 
@@ -265,6 +266,21 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .auth-status { margin: 0 0 20px; padding: 12px 14px; border: 1px solid rgba(92, 203, 173, .35); border-radius: 3px; background: rgba(92, 203, 173, .08); color: #b8eadf; font-size: 11px; line-height: 1.5; }
 .auth-forgot-link { display: inline-flex; align-items: center; justify-content: center; gap: 7px; margin-top: 17px; color: #b8afa6; font-size: 11px; text-align: center; transition: color .2s; }
 .auth-forgot-link:hover { color: var(--orange-light); }
+.watch-history-page { max-width: 980px; padding-top: 35px; padding-bottom: 70px; }
+.watch-history-heading { margin-bottom: 24px; }
+.watch-history-heading h1 { margin: 8px 0 5px; font-family: Georgia, serif; font-size: clamp(38px, 6vw, 58px); font-weight: 400; letter-spacing: -.04em; }
+.watch-history-heading h1 em { color: var(--orange-light); font-weight: 400; }
+.watch-history-heading p { margin: 0; color: var(--muted); font-size: 11px; }
+.watch-history-list { display: grid; gap: 10px; }
+.watch-history-row { display: grid; grid-template-columns: 150px minmax(0,1fr); align-items: center; gap: 16px; overflow: hidden; border: 1px solid rgba(255,255,255,.08); border-radius: 4px; background: var(--surface); transition: border-color .2s, transform .2s; }
+.watch-history-row:hover { border-color: rgba(247,201,72,.42); transform: translateY(-2px); }
+.watch-history-row > img { width: 150px; height: 84px; object-fit: cover; background: #111; }
+.watch-history-row > div { display: grid; min-width: 0; gap: 5px; padding-right: 16px; }
+.watch-history-row span { color: var(--orange-light); font-size: 8px; letter-spacing: .12em; }
+.watch-history-row strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: Georgia, serif; font-size: 18px; font-weight: 400; }
+.watch-history-row small { color: #989087; font-size: 9px; }
+.watch-history-row i { display: block; height: 2px; margin-top: 5px; overflow: hidden; background: rgba(255,255,255,.12); }
+.watch-history-row i b { display: block; height: 100%; background: var(--red); }
 .login-footnote { margin: 22px 0 0; color: #766f68; font-size: 9px; text-align: center; }
 .login-art { position: relative; min-height: 100%; overflow: hidden; background: #1a1a1a; }
 .login-art-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 52% center; }
@@ -275,6 +291,33 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .art-caption strong { font-family: Georgia, serif; font-size: clamp(20px, 2.2vw, 28px); font-weight: 400; line-height: 1.2; text-shadow: 0 2px 20px rgba(0,0,0,.7); }
 
 .player-page { width: 100%; margin: 28px auto 70px; padding-inline: clamp(16px, 3vw, 48px); }
+.source-search-inline-results { margin-top: 22px; }
+.source-search-inline-results:empty { display: none; }
+.source-search-inline-results .source-results-section { margin: 0; }
+.source-search-inline-results .source-results-toolbar { align-items: flex-end; }
+body:has(.player-page) .site-header { position: absolute; right: 0; left: 0; z-index: 12; border-bottom: 1px solid rgba(255,255,255,.06); background: linear-gradient(180deg, rgba(0,0,0,.88), rgba(0,0,0,.28), transparent); backdrop-filter: none; }
+body:has(.player-page) .player-page { width: 100%; max-width: none; margin: 0 auto 70px; padding: 78px 0 0; }
+body:has(.player-page) .player-layout { width: 100%; max-width: none; }
+body:has(.player-page) .video-frame { border: 0; box-shadow: none; }
+body:has(.player-page) .player-controls-row,
+body:has(.player-page) .player-title-block,
+body:has(.player-page) .player-season-episodes,
+body:has(.player-page) .season-navigation { width: min(1280px, calc(100% - clamp(32px, 6vw, 96px))); margin-inline: auto; }
+body:has(.player-page) .player-title-block { padding-inline: 0; }
+body:has(.player-page) .video-frame.controls-hidden .player-controls-overlay { opacity: 0; }
+body:has(.player-page) .player-controls-overlay { padding-bottom: 18px; }
+body:has(.player-page) .seek-control { min-height: 14px; }
+body:has(.player-page) .video-seek { height: 3px; }
+
+@media (max-width: 700px) {
+    body:has(.player-page) .site-header { position: absolute; background: linear-gradient(180deg, rgba(0,0,0,.78), transparent); }
+    body:has(.player-page) .player-page { padding-top: 65px; }
+    body:has(.player-page) .player-layout { width: 100%; }
+    body:has(.player-page) .player-controls-row,
+    body:has(.player-page) .player-title-block,
+    body:has(.player-page) .player-season-episodes,
+    body:has(.player-page) .season-navigation { width: calc(100% - 24px); }
+}
 .back-link { display: inline-flex; align-items: center; gap: 8px; margin: 0 0 17px; color: #aaa39b; font-size: 11px; transition: color .2s; }
 .back-link:hover { color: var(--orange-light); }
 .back-link span { font-size: 16px; }
@@ -889,6 +932,11 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 @media (max-width: 700px) {
     .site-header { min-height: 65px; gap: 12px; padding: 0 14px; }
     .header-nav, .account-menu { display: none; }
+    body { padding-bottom: calc(68px + env(safe-area-inset-bottom)); }
+    .mobile-app-nav { position: fixed; z-index: 18; right: 10px; bottom: calc(8px + env(safe-area-inset-bottom)); left: 10px; display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 3px; padding: 7px 5px 5px; border: 1px solid rgba(255,255,255,.12); border-radius: 18px; background: rgba(15,15,15,.94); box-shadow: 0 14px 45px rgba(0,0,0,.55); backdrop-filter: blur(18px); }
+    .mobile-app-nav a { display: grid; place-items: center; gap: 2px; min-height: 48px; border-radius: 13px; color: #99938d; font-size: 17px; }
+    .mobile-app-nav a small { font-size: 8px; }
+    .mobile-app-nav a.is-active { background: rgba(247,201,72,.12); color: var(--orange-light); }
     .mobile-menu-toggle { display: flex; width: 42px; height: 42px; flex-direction: column; align-items: center; justify-content: center; gap: 5px; margin-left: auto; border: 1px solid rgba(255,255,255,.13); border-radius: 50%; background: rgba(255,255,255,.04); cursor: pointer; }
     .mobile-menu-toggle span { display: block; width: 17px; height: 1px; background: #fff; transition: transform .2s, opacity .2s; }
     .mobile-menu-toggle[aria-expanded="true"] span:first-child { transform: translateY(6px) rotate(45deg); }
@@ -944,6 +992,10 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
     .movie-card-meta { padding: 10px; }
     .movie-card-meta strong { font-size: 10px; }
     .movie-card-description { font-size: 8px; }
+    .watch-history-row { grid-template-columns: 112px minmax(0,1fr); gap: 11px; }
+    .watch-history-row > img { width: 112px; height: 72px; }
+    .watch-history-row strong { font-size: 15px; }
+    .watch-history-row > div { padding-right: 10px; }
     .movie-watch-page { padding-top: 15px; }
     .movie-watch-heading { margin: 16px 0 18px; }
     .movie-watch-heading h1 { font-size: clamp(30px, 8vw, 38px); }
@@ -1063,6 +1115,22 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
     .account-avatar { width: 29px; height: 29px; }
     .account-edit-fields { grid-template-columns: 1fr; }
     .account-row-actions { align-items: start; flex-direction: column; gap: 4px; }
+}
+
+@media (max-width: 700px) {
+    .login-form input,
+    .account-form input,
+    .admin-form input,
+    .search-form input,
+    .movie-source-form input,
+    .source-result-download-controls select {
+        font-size: 16px;
+    }
+
+    .login-shell,
+    .login-card {
+        width: 100%;
+    }
 }
 
 @media (min-width: 701px) and (max-width: 900px) {
