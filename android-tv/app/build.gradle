@@ -1,0 +1,45 @@
+plugins {
+    id 'com.android.application'
+}
+
+def signingKeyPath = System.getenv('FRIENDS_TV_ANDROID_KEYSTORE')
+def signingStorePassword = System.getenv('BUBBLEWRAP_KEYSTORE_PASSWORD')
+def signingKeyPassword = System.getenv('BUBBLEWRAP_KEY_PASSWORD')
+
+if (!signingKeyPath || !signingStorePassword || !signingKeyPassword) {
+    throw new GradleException('Android signing configuration must be provided by build-apk.sh.')
+}
+
+android {
+    namespace 'online.friendstv.tv'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'online.friendstv.tv'
+        minSdk 24
+        targetSdk 35
+        versionCode 1
+        versionName '1.0.0'
+    }
+
+    signingConfigs {
+        release {
+            storeFile file(signingKeyPath)
+            storePassword signingStorePassword
+            keyAlias 'friendstv'
+            keyPassword signingKeyPassword
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+}

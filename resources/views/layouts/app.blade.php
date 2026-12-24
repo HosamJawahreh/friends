@@ -129,22 +129,32 @@
                     <span>Made for the people who know every line.</span>
                     <span>FRIENDS TV · YOUR PRIVATE LIBRARY</span>
                 </div>
-                <a class="android-app-download" href="{{ asset('downloads/friends-tv.apk') }}" download="friends-tv.apk">
-                    <span class="android-app-download-mark" aria-hidden="true">
-                        <svg viewBox="0 0 24 24" fill="none">
-                            <path d="M7.1 8.2h9.8v8.1a1.2 1.2 0 0 1-1.2 1.2H8.3a1.2 1.2 0 0 1-1.2-1.2V8.2Z" />
-                            <path d="m5.4 4.7 1.7 2.5m11.5-2.5-1.7 2.5M7.1 8.2h9.8M9.3 5.2h5.4a2.4 2.4 0 0 1 2.4 2.4v.6H6.9v-.6a2.4 2.4 0 0 1 2.4-2.4ZM5.4 10.1v4.3m13.2-4.3v4.3M10 17.5v2m4-2v2" />
-                            <path d="M9.5 9.9v1m5 0v1" />
+                <div class="footer-app-downloads">
+                    <a class="android-app-download" href="{{ asset('downloads/friends-tv.apk') }}" download="friends-tv.apk">
+                        <span class="android-app-download-mark">
+                            <img src="{{ asset('images/branding/friends-tv-app-icon-512.png?v=4') }}" alt="" aria-hidden="true">
+                        </span>
+                        <span class="android-app-download-copy">
+                            <small>PHONE &amp; TABLET</small>
+                            <strong>Download Android App</strong>
+                        </span>
+                        <svg class="android-app-download-arrow" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                            <path d="M12 4v11m0 0 4-4m-4 4-4-4M5 18v2h14v-2" />
                         </svg>
-                    </span>
-                    <span class="android-app-download-copy">
-                        <small>ANDROID APP</small>
-                        <strong>Download Friends TV</strong>
-                    </span>
-                    <svg class="android-app-download-arrow" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                        <path d="M12 4v11m0 0 4-4m-4 4-4-4M5 18v2h14v-2" />
-                    </svg>
-                </a>
+                    </a>
+                    <a class="android-app-download android-app-download--tv" href="{{ asset('downloads/friends-tv-smart-screen.apk') }}" download="friends-tv-smart-screen.apk">
+                        <span class="android-app-download-mark">
+                            <img src="{{ asset('images/branding/friends-tv-app-icon-512.png?v=4') }}" alt="" aria-hidden="true">
+                        </span>
+                        <span class="android-app-download-copy">
+                            <small>ANDROID SMART SCREEN</small>
+                            <strong>Download TV App</strong>
+                        </span>
+                        <svg class="android-app-download-arrow" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                            <path d="M12 4v11m0 0 4-4m-4 4-4-4M5 18v2h14v-2" />
+                        </svg>
+                    </a>
+                </div>
             </div>
         </footer>
     @endauth

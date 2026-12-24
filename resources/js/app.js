@@ -1,3 +1,83 @@
+if (/FriendsTVSmartScreen/i.test(navigator.userAgent)) {
+    document.documentElement.classList.add('smart-screen-mode');
+
+    const navigationKeys = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
+    const focusableSelector = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+    document.addEventListener('keydown', (event) => {
+        if (
+            !navigationKeys.has(event.key)
+            || event.altKey
+            || event.ctrlKey
+            || event.metaKey
+            || event.target.closest?.('input, select, textarea, [contenteditable="true"], [role="tablist"], [data-movie-studio-tab]')
+        ) {
+            return;
+        }
+
+        const activeElement = document.activeElement;
+        const visibleTargets = [...document.querySelectorAll(focusableSelector)].filter((element) => (
+            element !== activeElement
+            && element.getClientRects().length > 0
+            && getComputedStyle(element).visibility !== 'hidden'
+            && !element.matches('.player-tap-zone')
+            && !element.closest('.video-frame.controls-hidden .player-controls-overlay')
+            && !element.closest('[hidden], [inert]')
+        ));
+
+        if (activeElement === document.body || activeElement === document.documentElement) {
+            if (event.key === 'ArrowDown' || event.key === 'ArrowRight') {
+                visibleTargets.sort((first, second) => {
+                    const firstRect = first.getBoundingClientRect();
+                    const secondRect = second.getBoundingClientRect();
+
+                    return firstRect.top - secondRect.top || firstRect.left - secondRect.left;
+                });
+                visibleTargets[0]?.focus({ preventScroll: true });
+                visibleTargets[0]?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+                if (visibleTargets[0]) {
+                    event.preventDefault();
+                    event.stopImmediatePropagation();
+                }
+            }
+
+            return;
+        }
+
+        const currentRect = activeElement.getBoundingClientRect();
+        const horizontal = event.key === 'ArrowLeft' || event.key === 'ArrowRight';
+        const direction = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : -1;
+        let nearestTarget = null;
+        let nearestScore = Number.POSITIVE_INFINITY;
+
+        for (const target of visibleTargets) {
+            const targetRect = target.getBoundingClientRect();
+            const horizontalDistance = targetRect.left + targetRect.width / 2 - (currentRect.left + currentRect.width / 2);
+            const verticalDistance = targetRect.top + targetRect.height / 2 - (currentRect.top + currentRect.height / 2);
+            const primaryDistance = horizontal ? horizontalDistance * direction : verticalDistance * direction;
+
+            if (primaryDistance <= 1) {
+                continue;
+            }
+
+            const crossDistance = horizontal ? Math.abs(verticalDistance) : Math.abs(horizontalDistance);
+            const score = primaryDistance + crossDistance * 1.75;
+
+            if (score < nearestScore) {
+                nearestScore = score;
+                nearestTarget = target;
+            }
+        }
+
+        if (nearestTarget) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            nearestTarget.focus({ preventScroll: true });
+            nearestTarget.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+        }
+    }, true);
+}
+
 const playerPage = document.querySelector('.player-page');
 const video = document.querySelector('#episode-player');
 
