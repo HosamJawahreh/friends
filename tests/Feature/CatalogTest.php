@@ -49,12 +49,18 @@ class CatalogTest extends TestCase
             ->assertOk()
             ->assertSee('mobile-app-nav--with-add', false)
             ->assertSee('mobile-app-add', false)
+            ->assertSee('aria-label="Home"', false)
+            ->assertSee('aria-label="Library"', false)
+            ->assertSee('aria-label="Add movie"', false)
+            ->assertSee('aria-label="Watch history"', false)
+            ->assertSee('aria-label="Profile"', false)
+            ->assertSee('images/mobile-nav/plus-button.svg', false)
             ->assertSee(route('admin.library.movies.create'), false)
             ->assertSee(route('watch-history.index'), false)
             ->assertSee(route('account.edit'), false);
     }
 
-    public function test_mobile_navigation_uses_four_items_without_import_permission(): void
+    public function test_mobile_navigation_keeps_the_add_slot_permission_protected(): void
     {
         $user = User::factory()->create(['can_add_movies' => false]);
 
@@ -62,7 +68,9 @@ class CatalogTest extends TestCase
             ->get(route('home'))
             ->assertOk()
             ->assertSee('mobile-app-nav--standard', false)
-            ->assertDontSee('mobile-app-add', false);
+            ->assertSee('mobile-app-add--disabled', false)
+            ->assertSee('Add movie unavailable', false)
+            ->assertDontSee('href="'.route('admin.library.movies.create').'"', false);
     }
 
     public function test_an_authenticated_user_sees_friends_seasons_without_home_search_or_movie_sections(): void

@@ -69,20 +69,17 @@
                     <a href="{{ route('watch-history.index') }}" class="{{ request()->routeIs('watch-history.*') ? 'is-active' : '' }}">
                         <span>03</span><strong>Watch history</strong><i aria-hidden="true">→</i>
                     </a>
-                    <a href="{{ route('account.edit') }}" class="{{ request()->routeIs('account.*') ? 'is-active' : '' }}">
-                        <span>04</span><strong>My Account</strong><i aria-hidden="true">→</i>
-                    </a>
                     @can('add-movies')
                         <a href="{{ route('admin.library.movies.create') }}" class="{{ request()->routeIs('admin.library.movies.create', 'admin.library.movies.source-search') ? 'is-active' : '' }}">
-                            <span>05</span><strong>Add new Movie</strong><i aria-hidden="true">→</i>
+                            <span>04</span><strong>Add new Movie</strong><i aria-hidden="true">→</i>
                         </a>
                     @endcan
                     @can('manage-users')
                         <a href="{{ route('admin.library.index') }}" class="{{ request()->routeIs('admin.library.*') ? 'is-active' : '' }}">
-                            <span>06</span><strong>Library Studio</strong><i aria-hidden="true">→</i>
+                            <span>{{ auth()->user()->can('add-movies') ? '05' : '04' }}</span><strong>Library Studio</strong><i aria-hidden="true">→</i>
                         </a>
                         <a href="{{ route('admin.users.index') }}" class="{{ request()->routeIs('admin.users.*') ? 'is-active' : '' }}">
-                            <span>07</span><strong>Accounts</strong><i aria-hidden="true">→</i>
+                            <span>{{ auth()->user()->can('add-movies') ? '06' : '05' }}</span><strong>Accounts</strong><i aria-hidden="true">→</i>
                         </a>
                     @endcan
                 </nav>
@@ -94,26 +91,26 @@
         </div>
         <nav class="mobile-app-nav {{ auth()->user()->can('add-movies') ? 'mobile-app-nav--with-add' : 'mobile-app-nav--standard' }}" aria-label="Primary mobile navigation">
             <a href="{{ route('home') }}" class="{{ request()->routeIs('home') ? 'is-active' : '' }}" aria-label="Home">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.8 12 3l9 7.8v9.2a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg>
+                <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M8.5 29.2 32 9l23.5 20.2v24.2a3.7 3.7 0 0 1-3.7 3.7H39.1V42.3a6.2 6.2 0 0 0-6.2-6.2h-1.8a6.2 6.2 0 0 0-6.2 6.2v14.8H12.2a3.7 3.7 0 0 1-3.7-3.7V29.2Z"/></svg>
             </a>
             <a href="{{ route('friends-library.index') }}" class="{{ request()->routeIs('friends-library.*', 'movies.*', 'series.*') ? 'is-active' : '' }}" aria-label="Library">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18v15H3z"/><path d="M3 6l3-3h12l3 3M7 3l-2 3m6-3-2 3m6-3-2 3"/></svg>
+                <svg viewBox="0 0 64 64" aria-hidden="true"><g><rect x="10" y="29" width="44" height="28" rx="3.5"/><path d="M10.5 37.5h43M31.8 46.5v2.3" /><path d="m11 25 40.4-8.5a3.2 3.2 0 0 1 3.8 2.5l1.2 5.7L14 34.2 11 25Z"/><path d="m18.7 23.4 7 8.4m5-10.9 7 8.4m5-10.9 7 8.4"/></g></svg>
             </a>
             @can('add-movies')
-                <a href="{{ route('admin.library.movies.create') }}" class="mobile-app-add" aria-label="Import movie">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-                </a>
-                <a href="{{ route('watch-history.index') }}" class="{{ request()->routeIs('watch-history.*') ? 'is-active' : '' }}" aria-label="Watch history">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg>
+                <a href="{{ route('admin.library.movies.create') }}" class="mobile-app-add {{ request()->routeIs('admin.library.movies.create', 'admin.library.movies.source-search') ? 'is-active' : '' }}" aria-label="Add movie">
+                    <img src="{{ asset('images/mobile-nav/plus-button.svg') }}" alt="" aria-hidden="true">
                 </a>
             @endcan
             @cannot('add-movies')
-                <a href="{{ route('watch-history.index') }}" class="{{ request()->routeIs('watch-history.*') ? 'is-active' : '' }}" aria-label="Watch history">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg>
-                </a>
+                <span class="mobile-app-add mobile-app-add--disabled" role="img" aria-label="Add movie unavailable" aria-disabled="true">
+                    <img src="{{ asset('images/mobile-nav/plus-button.svg') }}" alt="" aria-hidden="true">
+                </span>
             @endcannot
-            <a href="{{ route('account.edit') }}" class="{{ request()->routeIs('account.*') ? 'is-active' : '' }}" aria-label="Account">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c.7-4 3.4-6 8-6s7.3 2 8 6"/></svg>
+            <a href="{{ route('watch-history.index') }}" class="{{ request()->routeIs('watch-history.*') ? 'is-active' : '' }}" aria-label="Watch history">
+                <svg viewBox="0 0 64 64" aria-hidden="true"><g><path d="M12.6 23.5A23.2 23.2 0 1 1 11 38.8"/><path d="M12 10.5v14.8h14.8"/><path d="M33 19v14l9 5"/></g></svg>
+            </a>
+            <a href="{{ route('account.edit') }}" class="{{ request()->routeIs('account.*') ? 'is-active' : '' }}" aria-label="Profile">
+                <svg viewBox="0 0 64 64" aria-hidden="true"><g><circle cx="32" cy="18.5" r="10.5"/><path d="M8.5 56c1.8-12.4 10.8-19.2 23.5-19.2S53.7 43.6 55.5 56"/></g></svg>
             </a>
         </nav>
     @endauth
