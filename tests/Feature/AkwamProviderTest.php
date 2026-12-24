@@ -114,6 +114,34 @@ class AkwamProviderTest extends TestCase
         $this->assertSame(947326885, $resolved['content_length']);
     }
 
+    public function test_import_resolution_accepts_the_observed_rotating_interstellar_host_family(): void
+    {
+        $host = 'aflm-s7-qzy.cdnz.quest';
+        Http::fake([
+            'mp4plus.cyou/embed-97cxjeh1d7h0.html' => Http::response(str_replace(
+                'https://'.self::MEDIA_HOST.'/media-480p.mp4',
+                'https://'.$host.'/media-480p.mp4',
+                $this->mp4PlayerHtml(),
+            ), 200),
+            $host.'/media-480p.mp4' => Http::response('', 206, [
+                'Content-Type' => 'video/mp4',
+                'Content-Range' => 'bytes 0-0/1090651934',
+                'Content-Length' => '1',
+                'Accept-Ranges' => 'bytes',
+            ]),
+        ]);
+        Http::preventStrayRequests();
+
+        $resolved = app(AkwamProvider::class)->resolveDownload([
+            'quality' => '480p',
+            'download_page_url' => 'https://mp4plus.cyou/embed-97cxjeh1d7h0.html',
+            'title' => 'Interstellar',
+        ], 'https://as.akwam.tube/ar/video/watch-interstellar-2014-translated-online-akoam-27969/', app(MediaResponseUrlValidator::class));
+
+        $this->assertSame($host, $resolved['server']);
+        $this->assertSame(1090651934, $resolved['content_length']);
+    }
+
     private function searchHtml(): string
     {
         return <<<'HTML'

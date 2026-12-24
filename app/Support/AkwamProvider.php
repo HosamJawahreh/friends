@@ -91,7 +91,7 @@ class AkwamProvider implements MovieSourceProvider
             'server' => (string) parse_url($selected['download_url'], PHP_URL_HOST),
             'filename' => $this->filename((string) ($selection['title'] ?? 'Movie'), $quality),
             'referer' => $downloadPageUrl,
-        ], $sourceUrl, $this->mediaHosts(), true, $importId);
+        ], $sourceUrl, $this->mediaHosts(), true, $importId, (array) config('movie_imports.akwam_media_host_patterns', []));
     }
 
     /** @return array<string, mixed>|null */
@@ -350,7 +350,12 @@ class AkwamProvider implements MovieSourceProvider
 
     private function approvedMediaUrl(string $url): ?string
     {
-        return $this->approvedUrl($url, $this->mediaHosts(), '/');
+        return $this->approvedUrl(
+            $url,
+            $this->mediaHosts(),
+            '/',
+            (array) config('movie_imports.akwam_media_host_patterns', []),
+        );
     }
 
     /** @return list<string> */
@@ -360,7 +365,7 @@ class AkwamProvider implements MovieSourceProvider
     }
 
     /** @param list<string> $approvedHosts */
-    private function approvedUrl(string $url, array $approvedHosts, string $pathPrefix): ?string
+    private function approvedUrl(string $url, array $approvedHosts, string $pathPrefix, ?array $hostPatterns = null): ?string
     {
         $resolved = $this->absoluteUrl($this->siteUrl('/'), $url);
         $parsed = parse_url($resolved);
@@ -368,9 +373,13 @@ class AkwamProvider implements MovieSourceProvider
         $path = (string) ($parsed['path'] ?? '');
         $approvedHosts = array_map('strtolower', $approvedHosts);
 
+        $hostApproved = in_array($host, $approvedHosts, true)
+            || collect($hostPatterns ?? [])
+                ->contains(fn (mixed $pattern): bool => is_string($pattern) && preg_match($pattern, $host) === 1);
+
         return is_array($parsed) && strtolower((string) ($parsed['scheme'] ?? '')) === 'https'
             && ! isset($parsed['user']) && ! isset($parsed['pass']) && ! isset($parsed['port'])
-            && in_array($host, $approvedHosts, true)
+            && $hostApproved
             && str_starts_with($path, $pathPrefix)
             && preg_match('/[\r\n]/', $resolved) !== 1
                 ? $resolved

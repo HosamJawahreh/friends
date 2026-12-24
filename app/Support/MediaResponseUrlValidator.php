@@ -16,10 +16,10 @@ class MediaResponseUrlValidator
     /** @param array<string, mixed> $variant
      * @return array<string, mixed>
      */
-    public function validate(array $variant, string $fallbackReferer, ?array $exactHosts = null, bool $requirePartialRange = false, ?int $importId = null): array
+    public function validate(array $variant, string $fallbackReferer, ?array $exactHosts = null, bool $requirePartialRange = false, ?int $importId = null, ?array $hostPatterns = null): array
     {
         $url = $variant['url'] ?? null;
-        if (! is_string($url) || ! $this->isApprovedUrl($url, $exactHosts)) {
+        if (! is_string($url) || ! $this->isApprovedUrl($url, $exactHosts, $hostPatterns)) {
             throw new RuntimeException('The media URL host is not approved.');
         }
 
@@ -30,7 +30,7 @@ class MediaResponseUrlValidator
         $visited = [];
 
         for ($redirect = 0; $redirect <= self::MAX_REDIRECTS; $redirect++) {
-            if (! $this->isApprovedUrl($url, $exactHosts) || isset($visited[$url])) {
+            if (! $this->isApprovedUrl($url, $exactHosts, $hostPatterns) || isset($visited[$url])) {
                 throw new RuntimeException('The media redirect chain is invalid.');
             }
             $visited[$url] = true;
@@ -65,7 +65,7 @@ class MediaResponseUrlValidator
                     }
 
                     $url = $this->resolveRedirect($url, trim($location));
-                    if (! $this->isApprovedUrl($url, $exactHosts)) {
+                    if (! $this->isApprovedUrl($url, $exactHosts, $hostPatterns)) {
                         $redirectTarget = parse_url($url);
                         $redirectHost = strtolower((string) ($redirectTarget['host'] ?? ''));
                         Log::notice('Movie media redirect rejected by exact host policy.', [
@@ -77,7 +77,7 @@ class MediaResponseUrlValidator
                             'redirect_status' => $response->status(),
                             'redirect_scheme' => is_array($redirectTarget) ? strtolower((string) ($redirectTarget['scheme'] ?? '')) : null,
                             'redirect_port' => is_array($redirectTarget) ? ($redirectTarget['port'] ?? null) : null,
-                            'host_allowlisted' => $redirectHost !== '' && $this->isHostAllowlisted($redirectHost, $exactHosts),
+                            'host_allowlisted' => $redirectHost !== '' && $this->isHostAllowlisted($redirectHost, $exactHosts, $hostPatterns),
                         ]);
                         throw new RuntimeException('A media redirect host is not approved.');
                     }
@@ -135,7 +135,7 @@ class MediaResponseUrlValidator
         throw new RuntimeException('The media redirect chain exceeded its limit.');
     }
 
-    private function isApprovedUrl(string $url, ?array $exactHosts = null): bool
+    private function isApprovedUrl(string $url, ?array $exactHosts = null, ?array $hostPatterns = null): bool
     {
         $parsed = parse_url($url);
         if (! is_array($parsed) || strtolower((string) ($parsed['scheme'] ?? '')) !== 'https'
@@ -150,7 +150,7 @@ class MediaResponseUrlValidator
             return false;
         }
 
-        return $this->isHostAllowlisted($host, $exactHosts);
+        return $this->isHostAllowlisted($host, $exactHosts, $hostPatterns);
     }
 
     private function resolveRedirect(string $url, string $location): string
@@ -183,7 +183,7 @@ class MediaResponseUrlValidator
             : '';
     }
 
-    private function isHostAllowlisted(string $host, ?array $exactHosts): bool
+    private function isHostAllowlisted(string $host, ?array $exactHosts, ?array $hostPatterns): bool
     {
         if ($exactHosts !== null) {
             if (in_array($host, array_map('strtolower', $exactHosts), true)) {
@@ -191,7 +191,8 @@ class MediaResponseUrlValidator
             }
         }
 
-        foreach (config('movie_imports.qfilm_media_host_patterns', []) as $pattern) {
+        $patterns = $hostPatterns ?? config('movie_imports.qfilm_media_host_patterns', []);
+        foreach ($patterns as $pattern) {
             if (is_string($pattern) && preg_match($pattern, $host) === 1) {
                 return true;
             }

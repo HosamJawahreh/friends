@@ -34,6 +34,9 @@ return [
             'aflm-srv1-lkf.cdnz.quest,aflam-store1-lfd.cdnz.quest',
         )),
     ))),
+    'akwam_media_host_patterns' => [
+        '~^aflm-[a-z0-9-]+\.cdnz\.quest$~D',
+    ],
     'timeouts' => [
         'media_inspection_seconds' => max(5, (int) env('MOVIE_MEDIA_INSPECTION_TIMEOUT_SECONDS', 45)),
     ],
