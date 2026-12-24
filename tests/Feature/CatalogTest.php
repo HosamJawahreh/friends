@@ -24,6 +24,22 @@ class CatalogTest extends TestCase
             ->assertDontSee('href="'.route('home').'#continue"', false);
     }
 
+    public function test_authenticated_header_contains_the_mobile_menu_links(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true, 'can_add_movies' => true]);
+
+        $this->actingAs($admin)
+            ->get(route('home'))
+            ->assertOk()
+            ->assertSee('data-mobile-menu-toggle', false)
+            ->assertSee('data-mobile-menu', false)
+            ->assertSee('Add new Movie')
+            ->assertSee(route('admin.library.movies.create'), false)
+            ->assertSee(route('admin.library.index'), false)
+            ->assertSee(route('admin.users.index'), false)
+            ->assertSee(route('logout'), false);
+    }
+
     public function test_an_authenticated_user_sees_friends_seasons_without_home_search_or_movie_sections(): void
     {
         $response = $this->actingAs(User::factory()->create())

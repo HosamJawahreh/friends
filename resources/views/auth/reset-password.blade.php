@@ -5,7 +5,13 @@
 @section('content')
     <div class="login-shell">
         <section class="login-card">
-            <div class="login-kicker"><span></span> FRIENDS TV · SECURE ACCOUNT</div>
+            <a class="brand login-brand" href="{{ route('login') }}" aria-label="Friends TV">
+                <picture class="brand-picture">
+                    <source media="(max-width: 700px)" srcset="{{ asset('images/branding/friends-tv-logo-compact.webp') }}" type="image/webp">
+                    <img class="brand-logo" src="{{ asset('images/branding/friends-tv-logo.webp') }}" alt="Friends TV" width="1200" height="400">
+                </picture>
+            </a>
+            <div class="login-kicker"><span></span> SECURE ACCOUNT · FRIENDS TV</div>
             <h1>Choose a new <em>password.</em></h1>
 
             <form method="POST" action="{{ route('password.update') }}" class="login-form">
@@ -25,6 +31,13 @@
                 @enderror
                 <button class="button button-primary button-wide" type="submit">Reset password <span aria-hidden="true">→</span></button>
             </form>
+            <a class="auth-forgot-link" href="{{ route('login') }}"><span aria-hidden="true">←</span> Back to sign in</a>
         </section>
+        <aside class="login-art" aria-label="The Friends apartment and Central Perk">
+            <img class="login-art-photo" src="{{ asset('images/backgrounds/apartment-couch.webp') }}" alt="">
+            <div class="login-art-vignette"></div>
+            <img class="login-art-perk" src="{{ asset('images/hero/central-perk-cafe.webp') }}" alt="Central Perk">
+            <div class="art-caption"><span>NEW YORK CITY · EST. 1994</span><strong>Where every story<br>feels like coming home.</strong></div>
+        </aside>
     </div>
 @endsection

@@ -628,6 +628,48 @@ if (playerPage && video) {
     updateTimeAndSeek();
 }
 
+const mobileMenuToggle = document.querySelector('[data-mobile-menu-toggle]');
+const mobileMenu = document.querySelector('[data-mobile-menu]');
+if (mobileMenuToggle && mobileMenu) {
+    const mobileMenuCloseButtons = mobileMenu.querySelectorAll('[data-mobile-menu-close]');
+    let menuCloseTimer;
+
+    const closeMobileMenu = () => {
+        mobileMenu.classList.remove('is-open');
+        mobileMenuToggle.setAttribute('aria-expanded', 'false');
+        document.body.classList.remove('mobile-menu-open');
+        window.clearTimeout(menuCloseTimer);
+        menuCloseTimer = window.setTimeout(() => {
+            mobileMenu.hidden = true;
+        }, 220);
+    };
+
+    const openMobileMenu = () => {
+        window.clearTimeout(menuCloseTimer);
+        mobileMenu.hidden = false;
+        mobileMenuToggle.setAttribute('aria-expanded', 'true');
+        document.body.classList.add('mobile-menu-open');
+        window.requestAnimationFrame(() => mobileMenu.classList.add('is-open'));
+        mobileMenu.querySelector('.mobile-menu-close')?.focus();
+    };
+
+    mobileMenuToggle.addEventListener('click', () => {
+        if (mobileMenuToggle.getAttribute('aria-expanded') === 'true') {
+            closeMobileMenu();
+        } else {
+            openMobileMenu();
+        }
+    });
+    mobileMenuCloseButtons.forEach((button) => button.addEventListener('click', closeMobileMenu));
+    mobileMenu.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') {
+            closeMobileMenu();
+            mobileMenuToggle.focus();
+        }
+    });
+    mobileMenu.querySelectorAll('a').forEach((link) => link.addEventListener('click', closeMobileMenu));
+}
+
 const moviePage = null;
 const movieVideo = null;
 

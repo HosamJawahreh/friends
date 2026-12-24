@@ -25,6 +25,9 @@
 !/public/images/branding/
 !/public/images/branding/favicon.svg
 !/public/images/branding/friends-library-favicon.png
+!/public/images/branding/friends-tv-favicon-32.png
+!/public/images/branding/friends-tv-favicon-192.png
+!/public/images/branding/apple-touch-icon.png
 /storage/*.key
 /storage/pail
 /vendor

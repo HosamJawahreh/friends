@@ -34,7 +34,9 @@ class PasswordResetTest extends TestCase
     {
         $this->get(route('password.request'))
             ->assertOk()
-            ->assertSee('Reset your')
+            ->assertSee('Forgot your')
+            ->assertSee('friends-tv-logo', false)
+            ->assertSee('login-art', false)
             ->assertSee(route('password.email'), false)
             ->assertSee(route('login'), false);
     }

@@ -17,13 +17,16 @@ class PrivateAccessTest extends TestCase
         $this->get('/register')->assertNotFound();
     }
 
-    public function test_the_login_page_uses_the_friends_tv_logo_and_provided_favicon(): void
+    public function test_the_login_page_uses_the_friends_tv_logo_and_responsive_favicon_set(): void
     {
         $this->get('/login')
             ->assertOk()
             ->assertSee('images/branding/friends-tv-logo.webp')
             ->assertSee('images/branding/friends-tv-logo-compact.webp')
-            ->assertSee('images/branding/friends-library-favicon.png')
+            ->assertSee('images/branding/friends-tv-favicon-32.png')
+            ->assertSee('images/branding/friends-tv-favicon-192.png')
+            ->assertSee('images/branding/apple-touch-icon.png')
+            ->assertSee('favicon.ico')
             ->assertSee('images/backgrounds/apartment-couch.webp')
             ->assertSee('images/hero/central-perk-cafe.webp');
     }
