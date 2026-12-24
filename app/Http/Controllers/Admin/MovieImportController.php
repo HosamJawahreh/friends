@@ -7,7 +7,8 @@ use App\Models\Movie;
 use App\Models\MovieImport;
 use App\Support\MovieImportIdentity;
 use App\Support\MovieImportProcessLauncher;
-use App\Support\QFilmProvider;
+use App\Support\MovieSourceAggregator;
+use App\Support\MovieSourceRegistry;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -22,11 +23,11 @@ class MovieImportController extends Controller
 {
     private const SEARCH_SNAPSHOT_MINUTES = 10;
 
-    private const SEARCH_SNAPSHOT_SESSION_KEY = 'qfilm_search_snapshot';
+    private const SEARCH_SNAPSHOT_SESSION_KEY = 'movie_search_snapshot';
 
-    private const SEARCH_SNAPSHOT_SESSION_MARKER = 'qfilm_search_snapshot_session';
+    private const SEARCH_SNAPSHOT_SESSION_MARKER = 'movie_search_snapshot_session';
 
-    public function search(Request $request, MovieImportIdentity $identity, QFilmProvider $qfilm): View|RedirectResponse|Response
+    public function search(Request $request, MovieImportIdentity $identity, MovieSourceAggregator $aggregator, MovieSourceRegistry $registry): View|RedirectResponse|Response
     {
         $data = $request->validate([
             'title' => ['required', 'string', 'min:3', 'max:100'],
@@ -46,10 +47,10 @@ class MovieImportController extends Controller
                 ? $sessionSnapshot['snapshot_id']
                 : null;
 
-            return $this->qfilmSearchResults($query, $sessionSnapshot['matches'], null, $identity, $snapshotId);
+            return $this->searchResults($query, $sessionSnapshot['matches'], null, $identity, $registry, $snapshotId);
         }
 
-        $snapshotId = $request->session()->pull('qfilm_search_snapshot_id');
+        $snapshotId = $request->session()->pull('movie_search_snapshot_id');
         if (is_string($snapshotId) && preg_match('/^[0-9a-f-]{36}$/i', $snapshotId) === 1) {
             try {
                 $snapshot = Cache::get($this->searchSnapshotCacheKey((int) $request->user()->getKey(), $snapshotId));
@@ -57,12 +58,14 @@ class MovieImportController extends Controller
                 $snapshot = null;
             }
             if (is_array($snapshot) && ($snapshot['query'] ?? null) === $query && is_array($snapshot['matches'] ?? null)) {
-                return $this->qfilmSearchResults($query, $snapshot['matches'], null, $identity, $snapshotId);
+                return $this->searchResults($query, $snapshot['matches'], null, $identity, $registry, $snapshotId);
             }
         }
 
         try {
-            $matches = $qfilm->search($query);
+            $aggregate = $aggregator->search($query);
+            $matches = $aggregate['matches'];
+            $error = $aggregate['error'];
             $snapshotId = (string) Str::uuid();
             try {
                 Cache::put($this->searchSnapshotCacheKey((int) $request->user()->getKey(), $snapshotId), [
@@ -79,13 +82,13 @@ class MovieImportController extends Controller
                 'expires_at' => now()->addMinutes(self::SEARCH_SNAPSHOT_MINUTES)->timestamp,
             ]);
 
-            return $this->qfilmSearchResults($query, $matches, null, $identity, $snapshotId);
+            return $this->searchResults($query, $matches, $error, $identity, $registry, $snapshotId);
         } catch (Throwable) {
-            return $this->qfilmSearchResults($query, [], 'QFilm search could not be completed. Try again later.', $identity);
+            return $this->searchResults($query, [], 'Movie search could not be completed. Try again later.', $identity, $registry);
         }
     }
 
-    public function select(Request $request): View|RedirectResponse
+    public function select(Request $request, MovieSourceRegistry $registry): View|RedirectResponse
     {
         $token = $request->validate(['candidate' => ['required', 'string', 'max:20000']])['candidate'];
         try {
@@ -94,7 +97,8 @@ class MovieImportController extends Controller
             return back()->withErrors(['candidate' => 'This movie preview has expired. Search again.']);
         }
 
-        if (! is_array($movie) || ($movie['provider'] ?? null) !== 'QFilm'
+        if (! is_array($movie) || ! is_string($movie['provider'] ?? null)
+            || ! $registry->supports($movie['provider'])
             || ! is_string($movie['title'] ?? null) || ! is_string($movie['source_url'] ?? null)
             || ! is_array($movie['quality_options'] ?? null) || $movie['quality_options'] === []) {
             return back()->withErrors(['candidate' => 'This movie preview is invalid. Search again.']);
@@ -108,7 +112,7 @@ class MovieImportController extends Controller
         return view('admin.library.movie-selected', ['movie' => $movie, 'token' => $token]);
     }
 
-    public function store(Request $request, MovieImportIdentity $identity): View|RedirectResponse
+    public function store(Request $request, MovieImportIdentity $identity, MovieSourceRegistry $registry): View|RedirectResponse
     {
         $data = $request->validate([
             'candidate' => ['required', 'string', 'max:20000'],
@@ -125,20 +129,38 @@ class MovieImportController extends Controller
             ? ($movie['quality_options'][(int) $data['variant']] ?? null)
             : null;
         $provider = is_array($movie) ? ($movie['provider'] ?? null) : null;
-        if (! is_array($movie) || $provider !== 'QFilm'
+        if (! is_array($movie) || ! is_string($provider) || ! $registry->supports($provider)
             || ! is_string($movie['title'] ?? null) || ! is_string($movie['source_url'] ?? null)
             || ! is_array($variant) || ! is_string($variant['quality'] ?? null)
-            || preg_match('/^\d{3,4}p$/', $variant['quality']) !== 1
-            || ! is_string($variant['download_page_url'] ?? null)) {
+            || preg_match('/^\d{3,4}p$/', $variant['quality']) !== 1) {
             return back()->withErrors(['variant' => 'This download choice has expired. Select the movie again.']);
         }
+        $candidates = is_array($variant['candidates'] ?? null) ? $variant['candidates'] : [];
+        if ($candidates === [] && is_string($variant['download_page_url'] ?? null)) {
+            $candidates = [[
+                'provider' => $provider,
+                'source_url' => $movie['source_url'],
+                'download_page_url' => $variant['download_page_url'],
+            ]];
+        }
+        $candidates = array_values(array_filter($candidates, function (mixed $candidate) use ($registry): bool {
+            return is_array($candidate)
+                && is_string($candidate['provider'] ?? null)
+                && $registry->supports($candidate['provider'])
+                && is_string($candidate['source_url'] ?? null)
+                && is_string($candidate['download_page_url'] ?? null);
+        }));
+        if ($candidates === []) {
+            return back()->withErrors(['variant' => 'This download choice has expired. Select the movie again.']);
+        }
+        $primaryCandidate = $candidates[0];
 
         $title = trim($movie['title']);
         $idempotencyKey = (string) ($movie['idempotency_key'] ?? Str::uuid());
         $existingImport = MovieImport::query()->where('idempotency_key', $idempotencyKey)->first();
         if ($existingImport !== null) {
             return $this->redirectAfterImport($movie)
-                ->with('status', 'QFilm import queued. The library will make it playable after FFprobe and FFmpeg verify the downloaded file.');
+                ->with('status', 'Movie import queued. The library will make it playable after FFprobe and FFmpeg verify the downloaded file.');
         }
         if ($title === '' || mb_strlen($title) > 255 || $identity->exists($title)) {
             return back()->withErrors(['candidate' => 'This movie is already in the library or cannot be imported.']);
@@ -153,25 +175,28 @@ class MovieImportController extends Controller
             'user_id' => $request->user()->getKey(),
             'title' => $displayTitle,
             'description' => Str::limit(trim(strip_tags((string) ($movie['description'] ?? ''))), 2000, ''),
-            'source' => 'QFilm',
-            'source_url' => $movie['source_url'],
+            'source' => $primaryCandidate['provider'],
+            'source_url' => $primaryCandidate['source_url'],
             'poster_url' => $movie['poster_url'] ?? null,
             'status' => 'queued',
             'phase' => 'Queued',
             'progress_percent' => 0,
             'downloaded_bytes' => 0,
             'source_metadata' => [
-                'provider' => 'QFilm',
+                'provider' => $primaryCandidate['provider'],
                 'external_id' => (string) ($movie['external_id'] ?? ''),
                 'original_title' => (string) ($movie['original_title'] ?? $title),
                 'year' => is_numeric($year) ? (int) $year : null,
                 'genres' => $movie['genres'] ?? [],
                 'duration' => $movie['duration'] ?? null,
                 'imdb_id' => $movie['imdb_id'] ?? null,
-                'metadata_sources' => $movie['metadata_sources'] ?? ['QFilm'],
+                'metadata_sources' => $movie['metadata_sources'] ?? [],
                 'metadata_field_sources' => $movie['metadata_field_sources'] ?? [],
+                'download_candidates' => $candidates,
+                'selected_provider' => $primaryCandidate['provider'],
+                'selected_source_url' => $primaryCandidate['source_url'],
                 'selected_quality' => $variant['quality'],
-                'selected_download_page_url' => $variant['download_page_url'],
+                'selected_download_page_url' => $primaryCandidate['download_page_url'],
             ],
         ]);
 
@@ -179,25 +204,26 @@ class MovieImportController extends Controller
             try {
                 app(MovieImportProcessLauncher::class)->launch($import);
             } catch (Throwable $exception) {
-                Log::error('QFilm import process launch failed.', [
+                Log::error('Movie import process launch failed.', [
                     'import_id' => $import->getKey(),
+                    'provider' => $import->source,
                     'exception' => $exception::class,
                 ]);
                 $import->update([
                     'status' => 'failed',
                     'phase' => 'Launch failed',
                     'process_id' => null,
-                    'error' => 'The independent QFilm import process could not be started.',
+                    'error' => 'The independent movie import process could not be started.',
                 ]);
             }
         }
 
         return $this->redirectAfterImport($movie)
-            ->with('status', 'QFilm import queued. The library will make it playable after FFprobe and FFmpeg verify the downloaded file.');
+            ->with('status', 'Movie import queued. The library will make it playable after FFprobe and FFmpeg verify the downloaded file.');
     }
 
     /** @param list<array<string, mixed>> $matches */
-    private function qfilmSearchResults(string $query, array $matches, ?string $error, MovieImportIdentity $identity, ?string $snapshotId = null): View
+    private function searchResults(string $query, array $matches, ?string $error, MovieImportIdentity $identity, MovieSourceRegistry $registry, ?string $snapshotId = null): View
     {
         $localMovies = Movie::query()->where('is_available', true)->get()
             ->filter(fn (Movie $movie): bool => $identity->matchesSearch($movie->title, $query))
@@ -215,7 +241,7 @@ class MovieImportController extends Controller
                 continue;
             }
             $result['quality_options'] = is_array($result['quality_options'] ?? null) ? $result['quality_options'] : [];
-            $result['metadata_sources'] = is_array($result['metadata_sources'] ?? null) ? $result['metadata_sources'] : ['QFilm'];
+            $result['metadata_sources'] = is_array($result['metadata_sources'] ?? null) ? $result['metadata_sources'] : [];
             $result['description'] = Str::limit(trim(strip_tags((string) ($result['description'] ?? ''))), 220);
             $result['search_query'] = $query;
             $result['search_snapshot_id'] = $snapshotId;
@@ -223,33 +249,17 @@ class MovieImportController extends Controller
             $result['token'] = Crypt::encryptString(json_encode($result, JSON_THROW_ON_ERROR));
             $results[] = $result;
         }
-        $hasDownloadOptions = collect($results)->contains(fn (array $result): bool => $result['quality_options'] !== []);
-        $status = $error !== null ? 'SEARCH_FAILED' : ($results === [] ? 'NO_RESULTS_RETURNED' : ($hasDownloadOptions ? 'MATCH_FOUND' : 'METADATA_ONLY'));
-        $providerDisplayDiagnostics = [[
-            'name' => 'QFilm',
-            'status' => $status,
-            'label' => match ($status) {
-                'MATCH_FOUND' => 'Download options found',
-                'METADATA_ONLY' => 'Metadata only',
-                'NO_RESULTS_RETURNED' => 'No results returned',
-                default => 'Unavailable',
-            },
-            'message' => $error ?? match ($status) {
-                'MATCH_FOUND' => 'QFilm listed download qualities. The chosen media is checked before its import starts.',
-                'METADATA_ONLY' => 'QFilm movie details were found, but no downloadable quality was listed.',
-                default => 'QFilm returned no matching movie cards for this search.',
-            },
-        ]];
         $diagnosticId = $error === null ? null : (string) Str::uuid();
         $searchIncomplete = $error !== null;
         $imports = MovieImport::query()->visibleInRecentDownloads()->latest()->get();
         $metadataNotice = null;
         $technicalError = null;
+        $supportedProviderIds = $registry->providerIds();
 
         return view('admin.library.movie-source-results', compact(
             'query', 'results', 'error', 'diagnosticId', 'localMovies',
-            'providerDisplayDiagnostics', 'searchIncomplete', 'technicalError',
-            'imports', 'metadataNotice',
+            'searchIncomplete', 'technicalError', 'imports', 'metadataNotice',
+            'supportedProviderIds',
         ));
     }
 
@@ -261,7 +271,7 @@ class MovieImportController extends Controller
             session()->flash(self::SEARCH_SNAPSHOT_SESSION_MARKER, true);
             $snapshotId = $movie['search_snapshot_id'] ?? null;
             if (is_string($snapshotId) && preg_match('/^[0-9a-f-]{36}$/i', $snapshotId) === 1) {
-                session()->flash('qfilm_search_snapshot_id', $snapshotId);
+                session()->flash('movie_search_snapshot_id', $snapshotId);
             }
 
             return redirect()->route('admin.library.movies.source-search', ['title' => $query]);
@@ -272,6 +282,6 @@ class MovieImportController extends Controller
 
     private function searchSnapshotCacheKey(int $userId, string $snapshotId): string
     {
-        return 'qfilm:search-snapshot:'.$userId.':'.$snapshotId;
+        return 'movie-source:search-snapshot:'.$userId.':'.$snapshotId;
     }
 }

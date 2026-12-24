@@ -18,6 +18,12 @@ class QFilmConcurrentImportTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config(['movie_imports.providers.akwam_enabled' => false]);
+    }
+
     public function test_four_import_slots_allow_parallel_downloads_and_a_waiting_import_takes_a_released_slot(): void
     {
         config(['movie_imports.max_concurrent_processes' => 4]);
@@ -74,7 +80,7 @@ class QFilmConcurrentImportTest extends TestCase
             $this->assertIsResource($first);
             $this->assertIsResource($second);
             $this->actingAs($admin)->get(route('admin.library.movies.source-search', ['title' => 'The Equalizer']))
-                ->assertOk()->assertSee('The Equalizer')->assertSee('Metadata from QFilm');
+                ->assertOk()->assertSee('The Equalizer')->assertSee('Available qualities')->assertDontSee('QFilm');
         } finally {
             $slots->release($first);
             $slots->release($second);

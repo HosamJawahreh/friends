@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\MovieImport;
 use App\Support\MovieImportProcessInspector;
 use App\Support\MovieImportProcessLauncher;
+use App\Support\MovieSourceRegistry;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -17,9 +18,9 @@ class MovieImportStatusController extends Controller
 {
     private const RETRY_TASK_LOCK_SECONDS = 60;
 
-    public function index(MovieImportProcessInspector $inspector): JsonResponse
+    public function index(MovieImportProcessInspector $inspector, MovieSourceRegistry $sources): JsonResponse
     {
-        $this->markExitedProcessesAsFailed($inspector);
+        $this->markExitedProcessesAsFailed($inspector, $sources);
         $imports = MovieImport::query()->visibleInRecentDownloads()->latest()->get();
         $activeCount = $imports->whereIn('status', ['starting', 'running', 'publishing'])->count();
         $queuedCount = $imports->where('status', 'queued')->count();
@@ -30,7 +31,7 @@ class MovieImportStatusController extends Controller
                 'active' => $activeCount,
                 'queued' => $queuedCount,
             ],
-            'imports' => $imports->map(function (MovieImport $import): array {
+            'imports' => $imports->map(function (MovieImport $import) use ($sources): array {
 
                 return [
                     'id' => $import->getKey(),
@@ -42,17 +43,17 @@ class MovieImportStatusController extends Controller
                     'quality' => $import->source_metadata['selected_quality'] ?? null,
                     'error' => $import->error,
                     'movie_url' => $import->movie_id ? route('admin.library.movies.show', $import->movie_id) : null,
-                    'can_start' => $import->source === 'QFilm' && $import->status === 'failed',
+                    'can_start' => $sources->supports($import->source) && $import->status === 'failed',
                     'start_warning' => null,
                 ];
             }),
         ]);
     }
 
-    public function start(Request $request, MovieImport $import): JsonResponse|RedirectResponse
+    public function start(Request $request, MovieImport $import, MovieSourceRegistry $sources): JsonResponse|RedirectResponse
     {
-        if ($import->source !== 'QFilm') {
-            $message = 'This import provider is no longer configured.';
+        if (! $sources->supports($import->source)) {
+            $message = 'This import source is no longer configured.';
 
             return $request->expectsJson()
                 ? response()->json(['message' => $message], 410)
@@ -93,15 +94,16 @@ class MovieImportStatusController extends Controller
             try {
                 app(MovieImportProcessLauncher::class)->launch($import->fresh());
             } catch (\Throwable $exception) {
-                Log::error('QFilm import retry process launch failed.', [
+                Log::error('Movie import retry process launch failed.', [
                     'import_id' => $import->getKey(),
+                    'provider' => $import->source,
                     'exception' => $exception::class,
                 ]);
                 $import->update([
                     'status' => 'failed',
                     'phase' => 'Launch failed',
                     'process_id' => null,
-                    'error' => 'The independent QFilm import process could not be started.',
+                    'error' => 'The independent movie import process could not be started.',
                 ]);
 
                 return response()->json(['message' => 'The movie import process could not be started.'], 500);
@@ -109,7 +111,7 @@ class MovieImportStatusController extends Controller
 
             return $request->expectsJson()
                 ? response()->json(['status' => 'queued', 'import_id' => $import->getKey()], 202)
-                : redirect()->route('admin.library.movies.create')->with('status', 'QFilm import queued for retry.');
+                : redirect()->route('admin.library.movies.create')->with('status', 'Movie import queued for retry.');
         } finally {
             $importLock->release();
         }
@@ -143,17 +145,18 @@ class MovieImportStatusController extends Controller
         return redirect()->route('admin.library.movies.create')->with('status', $message);
     }
 
-    private function markExitedProcessesAsFailed(MovieImportProcessInspector $inspector): void
+    private function markExitedProcessesAsFailed(MovieImportProcessInspector $inspector, MovieSourceRegistry $sources): void
     {
-        MovieImport::query()->where('source', 'QFilm')->where('status', 'queued')->whereNull('process_id')
+        $providerIds = $sources->providerIds();
+        MovieImport::query()->whereIn('source', $providerIds)->where('status', 'queued')->whereNull('process_id')
             ->where('updated_at', '<=', now()->subMinute())
             ->update([
                 'status' => 'failed',
                 'phase' => 'Failed',
-                'error' => 'The detached QFilm process did not claim this import. Retry it to start a new process.',
+                'error' => 'The detached movie import process did not claim this import. Retry it to start a new process.',
             ]);
 
-        MovieImport::query()->where('source', 'QFilm')->whereIn('status', ['starting', 'running', 'publishing'])
+        MovieImport::query()->whereIn('source', $providerIds)->whereIn('status', ['starting', 'running', 'publishing'])
             ->whereNotNull('process_id')->get(['id', 'process_id', 'status'])->each(function (MovieImport $import) use ($inspector): void {
                 $processRunning = $inspector->isRunning((int) $import->process_id, (int) $import->getKey());
                 if ($processRunning !== false) {
@@ -167,7 +170,7 @@ class MovieImportStatusController extends Controller
                         'status' => 'failed',
                         'phase' => 'Failed',
                         'process_id' => null,
-                        'error' => 'The QFilm import process exited unexpectedly. Retry this import.',
+                        'error' => 'The movie import process exited unexpectedly. Retry this import.',
                     ]);
             });
     }

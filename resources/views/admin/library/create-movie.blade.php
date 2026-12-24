@@ -55,9 +55,9 @@
                                 <div class="eyebrow"><span class="eyebrow-dot"></span> SOURCE SEARCH</div>
                                 <h2>Find movie details</h2>
                             </div>
-                            <span class="movie-source-badges" aria-label="Movie source">QFilm</span>
+                            <span class="movie-source-badges" aria-label="Movie search">SEARCH</span>
                         </div>
-                        <p class="movie-source-description">Search QFilm directly from this server. Imports run independently and become playable after FFprobe and FFmpeg verify and store the media file.</p>
+                        <p class="movie-source-description">Search movie sources directly from this server. Imports run independently and become playable after FFprobe and FFmpeg verify and store the media file.</p>
                         <form method="GET" action="{{ route('admin.library.movies.source-search') }}" class="movie-source-form">
                             <label for="source-movie-title">Movie title</label>
                             <div class="movie-source-search-control">
@@ -75,7 +75,7 @@
                                     </svg>
                                 </button>
                             </div>
-                            <p class="movie-source-hint">Choose a QFilm result and quality. The library resolves and imports the video directly on this server.</p>
+                            <p class="movie-source-hint">Choose a result and quality. The library resolves and imports the video directly on this server.</p>
                             <div class="movie-search-loading" data-movie-search-loading role="status" aria-live="polite" aria-atomic="true" hidden>
                                 <span class="video-loading-dots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>
                                 <span class="movie-search-loading-copy">
@@ -83,7 +83,7 @@
                                         Searching movie source
                                     </strong>
                                     <small data-movie-search-detail data-default-text="Checking available sources and verifying matching movies.">
-                                        Checking the selected provider.
+                                        Checking the selected movie source.
                                     </small>
                                 </span>
                             </div>

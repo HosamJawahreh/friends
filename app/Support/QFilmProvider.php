@@ -6,11 +6,16 @@ use Illuminate\Support\Facades\Http;
 use RuntimeException;
 use Throwable;
 
-class QFilmProvider
+class QFilmProvider implements MovieSourceProvider
 {
     private const MAX_RESULTS = 20;
 
     public function __construct(private CinemetaMetadataEnricher $cinemeta) {}
+
+    public function providerId(): string
+    {
+        return 'QFilm';
+    }
 
     /** @return list<array<string, mixed>> */
     public function search(string $query): array
@@ -41,7 +46,7 @@ class QFilmProvider
             try {
                 $movie = $this->movie($url);
                 if ($movie !== null) {
-                    $results[] = $this->cinemeta->enrich($movie);
+                    $results[] = $this->cinemeta->enrich($movie, $this->providerId());
                 }
             } catch (RuntimeException) {
                 // A malformed detail page should not hide other valid search cards.
@@ -76,10 +81,11 @@ class QFilmProvider
             'quality' => $quality['quality'],
             'displayed_size' => $quality['displayed_size'],
             'download_page_url' => $downloadPageUrl,
+            'provider' => $this->providerId(),
         ], $this->qualityOptions($this->document($downloadResponse)));
 
         return [
-            'provider' => 'QFilm',
+            'provider' => $this->providerId(),
             'external_id' => $externalId,
             'title' => $title,
             'original_title' => $title,
@@ -119,6 +125,7 @@ class QFilmProvider
         ])));
 
         return $validator->validate([
+            'provider' => $this->providerId(),
             'url' => $selected['download_url'],
             'quality' => $quality,
             'server' => (string) parse_url($selected['download_url'], PHP_URL_HOST),

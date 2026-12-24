@@ -8,6 +8,7 @@ use App\Models\Movie;
 use App\Models\MovieImport;
 use App\Models\Series;
 use App\Support\MovieImportReadiness;
+use App\Support\MovieSourceRegistry;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -23,7 +24,7 @@ class LibraryController extends Controller
         ]);
     }
 
-    public function createMovie(Request $request, MovieImportReadiness $readiness): View
+    public function createMovie(Request $request, MovieImportReadiness $readiness, MovieSourceRegistry $sources): View
     {
         $filters = $request->validate([
             'q' => ['nullable', 'string', 'max:100'],
@@ -45,6 +46,7 @@ class LibraryController extends Controller
             'search' => $search,
             'imports' => MovieImport::query()->visibleInRecentDownloads()->latest()->get(),
             'importReadiness' => $readiness->check(),
+            'supportedProviderIds' => $sources->providerIds(),
         ]);
     }
 

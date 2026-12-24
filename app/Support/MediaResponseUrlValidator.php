@@ -68,8 +68,8 @@ class MediaResponseUrlValidator
                     if (! $this->isApprovedUrl($url, $exactHosts)) {
                         $redirectTarget = parse_url($url);
                         $redirectHost = strtolower((string) ($redirectTarget['host'] ?? ''));
-                        Log::notice('QFilm media redirect rejected by exact host policy.', [
-                            'provider' => 'QFilm',
+                        Log::notice('Movie media redirect rejected by exact host policy.', [
+                            'provider' => $variant['provider'] ?? 'Movie source',
                             'import_id' => $importId,
                             'quality' => $variant['quality'] ?? null,
                             'source_host' => strtolower((string) parse_url((string) ($variant['url'] ?? ''), PHP_URL_HOST)),
@@ -87,7 +87,8 @@ class MediaResponseUrlValidator
 
                 if (! in_array($response->status(), [200, 206], true)) {
                     $responseContentType = strtolower(trim(explode(';', (string) $response->header('Content-Type'), 2)[0]));
-                    Log::notice('QFilm media endpoint returned an error response.', [
+                    Log::notice('Movie media endpoint returned an error response.', [
+                        'provider' => $variant['provider'] ?? 'Movie source',
                         'import_id' => $importId,
                         'quality' => $variant['quality'] ?? null,
                         'media_host' => $host,
@@ -96,9 +97,9 @@ class MediaResponseUrlValidator
                     ]);
 
                     $message = match ($response->status()) {
-                        419 => 'The QFilm download link expired. Search again and retry this quality.',
-                        429 => 'QFilm is temporarily rate limiting this download. Wait a moment or choose another quality.',
-                        default => 'The QFilm media endpoint returned HTTP '.$response->status().'. Try another quality or retry later.',
+                        419 => 'The download link expired. Search again and retry this quality.',
+                        429 => 'The source is temporarily rate limiting this download. Wait a moment or choose another quality.',
+                        default => 'The media endpoint returned HTTP '.$response->status().'. Try another quality or retry later.',
                     };
 
                     throw new RuntimeException($message);

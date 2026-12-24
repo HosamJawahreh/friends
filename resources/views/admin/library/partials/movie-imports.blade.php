@@ -44,7 +44,7 @@
                             <div class="movie-import-heading">
                                 <div class="movie-import-title-group">
                                     <strong>{{ $import->title }}</strong>
-                                    <small>{{ $import->source }} <span aria-hidden="true">·</span> {{ $import->source_metadata['selected_quality'] ?? 'Quality pending' }}</small>
+                                    <small>{{ $import->source_metadata['selected_quality'] ?? 'Quality pending' }}</small>
                                 </div>
                                 <span class="movie-import-state movie-import-state--{{ $import->status }}" data-import-state>{{ $import->phase ?? ucfirst($import->status) }}</span>
                             </div>
@@ -89,7 +89,7 @@
                             <p class="movie-import-error" data-import-error>{{ $import->error }}</p>
                         </div>
                         <div class="movie-import-actions">
-                            @if ($import->source === 'QFilm')
+                            @if (in_array($import->source, $supportedProviderIds, true))
                                 <form method="POST" action="{{ route('admin.library.movies.imports.start', $import) }}" data-import-retry-form @if ($import->status !== 'failed') hidden @endif>
                                     @csrf
                                     <button class="text-button" type="submit">Retry download <span aria-hidden="true">↻</span></button>

@@ -7,8 +7,8 @@ use App\Models\MovieImport;
 use App\Support\MediaResponseUrlValidator;
 use App\Support\MovieImportIdentity;
 use App\Support\MovieLibraryWriter;
+use App\Support\MovieSourceRegistry;
 use App\Support\PosterArtworkGenerator;
-use App\Support\QFilmProvider;
 use Illuminate\Contracts\Process\InvokedProcess;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Support\Facades\Http;
@@ -26,7 +26,7 @@ class ImportMovie
 
     public function __construct(public int $importId) {}
 
-    public function handle(MovieImportIdentity $identity, MovieLibraryWriter $writer, PosterArtworkGenerator $posters, MediaResponseUrlValidator $mediaValidator, QFilmProvider $qfilm, ?ExecutableFinder $executableFinder = null): void
+    public function handle(MovieImportIdentity $identity, MovieLibraryWriter $writer, PosterArtworkGenerator $posters, MediaResponseUrlValidator $mediaValidator, MovieSourceRegistry $sources, ?ExecutableFinder $executableFinder = null): void
     {
         $executableFinder ??= new ExecutableFinder;
         $diagnosticId = (string) Str::uuid();
@@ -41,27 +41,33 @@ class ImportMovie
         $import = MovieImport::query()->findOrFail($this->importId);
         $sourceUrl = $import->source_url;
         $metadata = $import->source_metadata ?? [];
-        $downloadVariant = [
-            'provider' => 'QFilm',
-            'quality' => (string) ($metadata['selected_quality'] ?? ''),
-            'download_page_url' => (string) ($metadata['selected_download_page_url'] ?? ''),
-            'title' => $import->title,
-        ];
-        $isQFilmPayloadValid = $import->source === 'QFilm'
-            && is_array($downloadVariant)
-            && is_string($downloadVariant['download_page_url'] ?? null)
-            && is_string($downloadVariant['quality'] ?? null)
-            && preg_match('/^\d{3,4}p$/', $downloadVariant['quality']) === 1;
-        if (! $isQFilmPayloadValid) {
+        $quality = (string) ($metadata['selected_quality'] ?? '');
+        $downloadCandidates = is_array($metadata['download_candidates'] ?? null)
+            ? $metadata['download_candidates']
+            : [];
+        if ($downloadCandidates === []) {
+            $downloadCandidates = [[
+                'provider' => $import->source,
+                'source_url' => $sourceUrl,
+                'download_page_url' => $metadata['selected_download_page_url'] ?? null,
+            ]];
+        }
+        $downloadCandidates = array_values(array_filter($downloadCandidates, function (mixed $candidate) use ($sources): bool {
+            return is_array($candidate)
+                && is_string($candidate['provider'] ?? null)
+                && $sources->supports($candidate['provider'])
+                && is_string($candidate['source_url'] ?? null)
+                && is_string($candidate['download_page_url'] ?? null);
+        }));
+        if ($downloadCandidates === [] || preg_match('/^\d{3,4}p$/', $quality) !== 1) {
             $import->update([
                 'status' => 'failed',
                 'phase' => 'Source unavailable',
-                'error' => 'The selected QFilm movie did not provide a valid download selection.',
+                'error' => 'The selected movie did not provide a valid download selection.',
             ]);
 
             return;
         }
-        $downloadCandidates = [['provider' => 'QFilm', 'source_url' => $sourceUrl, 'variant' => $downloadVariant]];
         $directory = 'movies/.imports/'.$import->getKey();
         $posterPath = null;
         $disk = Storage::disk('local');
@@ -81,23 +87,31 @@ class ImportMovie
             }
 
             $temporary = $directory.'/movie.mp4';
-            $lastError = 'The selected QFilm movie did not provide a valid download selection.';
+            $lastError = 'The selected movie did not provide a valid download selection.';
             $downloaded = false;
             foreach ($downloadCandidates as $candidate) {
                 $provider = $candidate['provider'];
                 $sourceUrl = $candidate['source_url'];
                 $import->update(['phase' => 'Resolving download']);
                 try {
-                    $downloadVariant = $qfilm->resolveDownload($candidate['variant'], $sourceUrl, $mediaValidator, $this->importId);
+                    $providerImplementation = $sources->provider($provider);
+                    if ($providerImplementation === null) {
+                        throw new RuntimeException('The selected movie source is no longer configured.');
+                    }
+                    $downloadVariant = $providerImplementation->resolveDownload([
+                        'provider' => $provider,
+                        'quality' => $quality,
+                        'download_page_url' => $candidate['download_page_url'],
+                        'title' => $import->title,
+                    ], $sourceUrl, $mediaValidator, $this->importId);
                 } catch (Throwable $exception) {
-                    $lastError = $this->sanitizeDiagnosticText($exception->getMessage());
+                    $lastError = 'The selected movie source could not be resolved. Try another quality.';
                     Log::notice('Movie provider media response failed preflight validation.', [
                         'diagnostic_id' => $diagnosticId,
                         'import_id' => $this->importId,
                         'provider' => $provider,
-                        'quality' => $candidate['variant']['quality'] ?? null,
-                        'server' => $candidate['variant']['server'] ?? null,
-                        'reason' => $lastError,
+                        'quality' => $quality,
+                        'reason' => $this->sanitizeDiagnosticText($exception->getMessage()),
                     ]);
 
                     continue;

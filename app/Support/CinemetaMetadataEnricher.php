@@ -13,7 +13,7 @@ class CinemetaMetadataEnricher
     private array $metadataByImdbId = [];
 
     /** @param array<string, mixed> $movie @return array<string, mixed> */
-    public function enrich(array $movie): array
+    public function enrich(array $movie, string $provider = 'QFilm'): array
     {
         $title = trim((string) ($movie['title'] ?? ''));
         $year = $movie['year'] ?? null;
@@ -46,10 +46,10 @@ class CinemetaMetadataEnricher
         }
 
         $movie['imdb_id'] = $imdbId;
-        $movie['metadata_sources'] = ['QFilm', 'Cinemeta'];
+        $movie['metadata_sources'] = [$provider, 'Cinemeta'];
         $movie['metadata_field_sources'] = [
-            'description' => $description !== '' ? 'Cinemeta' : 'QFilm',
-            'poster' => $posterUrl !== null ? 'Cinemeta' : 'QFilm',
+            'description' => $description !== '' ? 'Cinemeta' : $provider,
+            'poster' => $posterUrl !== null ? 'Cinemeta' : $provider,
         ];
 
         return $movie;

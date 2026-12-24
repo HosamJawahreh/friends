@@ -80,7 +80,7 @@ class LibraryControllerTest extends TestCase
             ->assertSee('IN YOUR COLLECTION')
             ->assertSee('name="tab" value="collection"', false)
             ->assertSee('data-import-empty', false)
-            ->assertSee('No active downloads right now.');
+            ->assertSee('No recent downloads right now.');
     }
 
     public function test_movie_studio_opens_the_requested_tab(): void
@@ -96,7 +96,7 @@ class LibraryControllerTest extends TestCase
             ->assertSee('data-movie-studio-panel="collection"', false);
     }
 
-    public function test_recent_movie_downloads_only_render_active_imports(): void
+    public function test_recent_movie_downloads_render_active_and_failed_imports(): void
     {
         $admin = User::factory()->create(['is_admin' => true]);
 
@@ -116,7 +116,7 @@ class LibraryControllerTest extends TestCase
             ->assertSee('Queued download')
             ->assertSee('Running download')
             ->assertDontSee('Finished download')
-            ->assertDontSee('Failed download');
+            ->assertSee('Failed download');
     }
 
     public function test_absolute_node_path_does_not_make_import_tools_unready(): void

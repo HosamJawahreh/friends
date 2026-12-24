@@ -7,10 +7,12 @@ use RuntimeException;
 
 class MovieImportProcessLauncher
 {
+    public function __construct(private MovieSourceRegistry $sources) {}
+
     public function launch(MovieImport $import): int
     {
-        if ($import->source !== 'QFilm' || ! in_array($import->status, ['queued', 'starting'], true)) {
-            throw new RuntimeException('Only queued QFilm imports can be launched.');
+        if (! $this->sources->supports($import->source) || ! in_array($import->status, ['queued', 'starting'], true)) {
+            throw new RuntimeException('Only queued configured movie imports can be launched.');
         }
         $php = trim((string) config('movie_imports.php_binary', PHP_BINARY));
         $artisan = base_path('artisan');

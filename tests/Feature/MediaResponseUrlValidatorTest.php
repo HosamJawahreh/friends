@@ -100,7 +100,7 @@ class MediaResponseUrlValidatorTest extends TestCase
 
         Http::assertSentCount(1);
         Log::shouldHaveReceived('notice')->once()->with(
-            'QFilm media redirect rejected by exact host policy.',
+            'Movie media redirect rejected by exact host policy.',
             \Mockery::on(fn (array $context): bool => $context['import_id'] === 17
                 && $context['redirect_host'] === 'redirect.cdn.test'
                 && $context['redirect_status'] === 302
@@ -139,8 +139,8 @@ class MediaResponseUrlValidatorTest extends TestCase
         });
 
         foreach ([
-            419 => 'The QFilm download link expired. Search again and retry this quality.',
-            429 => 'QFilm is temporarily rate limiting this download. Wait a moment or choose another quality.',
+            419 => 'The download link expired. Search again and retry this quality.',
+            429 => 'The source is temporarily rate limiting this download. Wait a moment or choose another quality.',
         ] as $status => $message) {
             $responseStatus = $status;
 
@@ -157,7 +157,7 @@ class MediaResponseUrlValidatorTest extends TestCase
 
         Http::assertSentCount(2);
         Log::shouldHaveReceived('notice')->twice()->with(
-            'QFilm media endpoint returned an error response.',
+            'Movie media endpoint returned an error response.',
             \Mockery::on(fn (array $context): bool => in_array($context['http_status'] ?? null, [419, 429], true)
                 && $context['media_host'] === 'liiivideo.com'
                 && $context['import_id'] === 42

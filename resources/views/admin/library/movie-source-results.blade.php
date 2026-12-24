@@ -58,36 +58,9 @@
             <div class="source-results-notice" role="status"><p>{{ $metadataNotice }}</p></div>
         @endif
 
-        <section class="admin-panel source-provider-panel" aria-label="Source status">
-            <div class="source-provider-heading">
-                <div>
-                    <div class="eyebrow">SOURCE AVAILABILITY</div>
-                    <h2>Search coverage</h2>
-                </div>
-                <span class="source-provider-count">{{ count($providerDisplayDiagnostics) }} source{{ count($providerDisplayDiagnostics) === 1 ? '' : 's' }} checked</span>
-            </div>
-
-            @if ($providerDisplayDiagnostics !== [])
-                <ul class="source-provider-list">
-                    @foreach ($providerDisplayDiagnostics as $provider)
-                        <li class="source-provider-card source-provider-card--{{ strtolower($provider['status']) }}">
-                            <span class="source-provider-indicator" aria-hidden="true"></span>
-                            <span class="source-provider-copy">
-                                <strong>{{ $provider['name'] }}</strong>
-                                <small>{{ $provider['message'] }}</small>
-                            </span>
-                            <span class="source-provider-state">{{ $provider['label'] }}</span>
-                        </li>
-                    @endforeach
-                </ul>
-            @else
-                <p class="source-provider-empty">No provider returned a result.</p>
-            @endif
-        </section>
-
         @if ($searchIncomplete && ($results !== [] || $localMovies->isNotEmpty()))
             <div class="source-results-notice" role="status">
-                <strong>The selected provider could not complete this search</strong>
+                <strong>One movie source could not complete this search</strong>
                 <p>You can retry the search now.</p>
             </div>
         @endif
@@ -142,12 +115,11 @@
                                         Poster unavailable
                                     </span>
                                 @endif
-                                <span class="source-result-art-label">{{ strtoupper($result['provider'] ?? 'MOVIE SOURCE') }}</span>
+                                <span class="source-result-art-label">MOVIE</span>
                             </div>
                             <div class="source-result-copy">
-                                <span class="source-result-source">Metadata from {{ implode(' + ', $result['metadata_sources'] ?? [$result['provider'] ?? 'movie source']) }}</span>
                                 <h3>{{ $result['title'] }}</h3>
-                                <p class="source-result-description">{{ $result['description'] ?: 'QFilm did not provide an editorial synopsis for this movie.' }}</p>
+                                <p class="source-result-description">{{ $result['description'] ?: 'No editorial synopsis was provided for this movie.' }}</p>
                                 @if (! empty($result['year']))<small class="source-result-file">Release year: {{ $result['year'] }}</small>@endif
                                 @if (! empty($result['genres']))<small class="source-result-file">Genres: {{ implode(', ', $result['genres']) }}</small>@endif
                                 @if (! empty($result['director']))<small class="source-result-file">Director: {{ implode(', ', $result['director']) }}</small>@endif
@@ -200,7 +172,7 @@
                     @if ($searchIncomplete)
                         <div class="eyebrow">SEARCH INCOMPLETE</div>
                         <h2>Movie source search is unavailable</h2>
-                        <p>The selected provider could not complete this request. Try the search again or add the movie manually.</p>
+                        <p>The movie source could not complete this request. Try the search again or add the movie manually.</p>
                         <a href="{{ route('admin.library.movies.create') }}">Return to Movie Studio <span aria-hidden="true">→</span></a>
                     @else
                         <div class="eyebrow">NO MATCHES FOUND</div>

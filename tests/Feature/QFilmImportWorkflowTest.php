@@ -22,6 +22,12 @@ class QFilmImportWorkflowTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config(['movie_imports.providers.akwam_enabled' => false]);
+    }
+
     public function test_qfilm_search_runs_directly_in_laravel_while_imports_are_independent(): void
     {
         Http::fake([
@@ -39,13 +45,13 @@ class QFilmImportWorkflowTest extends TestCase
 
         $response->assertOk()
             ->assertSee('The Equalizer')
-            ->assertSee('Metadata from QFilm')
-            ->assertSee('Download options found')
+            ->assertSee('Available qualities')
             ->assertSee('Download quality for The Equalizer')
             ->assertSee('Download movie')
             ->assertSee('name="variant"', false)
             ->assertSee('name="_token"', false)
-            ->assertSee(route('admin.library.movies.import'), false);
+            ->assertSee(route('admin.library.movies.import'), false)
+            ->assertDontSee('QFilm');
     }
 
     public function test_search_results_show_live_download_status_when_the_total_size_is_not_known_yet(): void
@@ -226,8 +232,8 @@ class QFilmImportWorkflowTest extends TestCase
 
         $searchResponse = $this->actingAs($admin)->get(route('admin.library.movies.source-search', ['title' => 'The Equalizer']))
             ->assertOk()
-            ->assertSee('Metadata from QFilm + Cinemeta')
-            ->assertSee('A man protects a young girl from violent gangsters.');
+            ->assertSee('A man protects a young girl from violent gangsters.')
+            ->assertDontSee('QFilm');
         $this->assertSame(1, preg_match('/name="candidate"\s+value="([^"]+)"/', $searchResponse->getContent(), $matches));
         $candidate = html_entity_decode($matches[1], ENT_QUOTES | ENT_HTML5);
 
@@ -282,7 +288,7 @@ class QFilmImportWorkflowTest extends TestCase
         $token = Crypt::encryptString(json_encode($candidate, JSON_THROW_ON_ERROR));
 
         $this->actingAs($admin)->post(route('admin.library.movies.source-select'), ['candidate' => $token])
-            ->assertOk()->assertSee('720p · 1.2 GB')->assertSee('QFilm movie details');
+            ->assertOk()->assertSee('720p · 1.2 GB')->assertSee('Open movie details')->assertDontSee('QFilm');
         $this->actingAs($admin)->post(route('admin.library.movies.import'), ['candidate' => $token, 'variant' => 0])
             ->assertRedirect(route('admin.library.movies.source-search', ['title' => 'The Equalizer']));
         $this->actingAs($admin)->post(route('admin.library.movies.import'), ['candidate' => $token, 'variant' => 0])
