@@ -3,6 +3,8 @@
 namespace App\Support;
 
 use App\Models\Movie;
+use App\Models\User;
+use App\Notifications\NewMovieAvailable;
 use Illuminate\Support\Facades\Log;
 
 class MovieLibraryWriter
@@ -50,6 +52,10 @@ class MovieLibraryWriter
                 'error' => $poster['error'],
             ]);
         }
+
+        User::query()->whereNotNull('email')->each(function (User $user) use ($movie): void {
+            $user->notify((new NewMovieAvailable($movie))->afterCommit());
+        });
 
         return [
             'movie' => $movie,

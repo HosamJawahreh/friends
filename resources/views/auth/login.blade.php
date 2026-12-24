@@ -15,6 +15,10 @@
             <h1>Good to see<br>you <em>again.</em></h1>
             <p class="login-copy">Sign in to pick up right where your last episode left off.</p>
 
+            @if (session('status'))
+                <div class="auth-status" role="status">{{ session('status') }}</div>
+            @endif
+
             <form method="POST" action="{{ route('login.store') }}" class="login-form">
                 @csrf
                 <label for="email">Email address</label>
@@ -35,6 +39,7 @@
                 </label>
 
                 <button class="button button-primary button-wide" type="submit">Come on in <span aria-hidden="true">→</span></button>
+                <a class="auth-forgot-link" href="{{ route('password.request') }}">Forgot your password?</a>
             </form>
             <p class="login-footnote">A private library for your people. No public sign-ups.</p>
         </section>
