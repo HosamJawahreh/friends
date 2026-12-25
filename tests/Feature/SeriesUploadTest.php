@@ -104,7 +104,8 @@ class SeriesUploadTest extends TestCase
             ->assertSee('data-studio-panel="find"', false)
             ->assertSee('data-studio-panel="create"', false)
             ->assertSee('data-studio-panel="collection"', false)
-            ->assertSee('Filmohub series import')
+            ->assertSee('Series search and import')
+            ->assertDontSee('Filmohub')
             ->assertSee('name="tab" value="collection"', false);
     }
 

@@ -9,7 +9,7 @@
         </a>
 
         <section class="library-studio-heading source-results-heading">
-            <div class="eyebrow"><span class="eyebrow-dot"></span> FILMOHUB SERIES SEARCH</div>
+            <div class="eyebrow"><span class="eyebrow-dot"></span> SERIES SEARCH</div>
             <div class="source-results-heading-row">
                 <div>
                     <h1>Review <em>results.</em></h1>
@@ -73,7 +73,7 @@
                 </div>
             </section>
         @else
-            <div class="library-studio-empty">No Filmohub series matched this search. Try the original title or a shorter query.</div>
+            <div class="library-studio-empty">No series matched this search. Try the original title or a shorter query.</div>
         @endif
     </div>
 @endsection

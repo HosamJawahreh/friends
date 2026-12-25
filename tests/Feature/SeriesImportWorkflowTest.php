@@ -43,7 +43,8 @@ class SeriesImportWorkflowTest extends TestCase
         $this->actingAs($member)
             ->get(route('admin.library.series.create'))
             ->assertOk()
-            ->assertSee('Filmohub series import')
+            ->assertSee('Series search and import')
+            ->assertDontSee('Filmohub')
             ->assertDontSee('Create a series entry')
             ->assertDontSee('data-studio-tab="create"', false);
         $this->post(route('admin.library.series.store'), [
@@ -52,11 +53,17 @@ class SeriesImportWorkflowTest extends TestCase
         ])->assertForbidden();
 
         $search = $this->get(route('admin.library.series.import.search').'?query=Sherlock');
-        $search->assertOk()->assertViewIs('admin.library.series-import-search-results');
+        $search->assertOk()
+            ->assertViewIs('admin.library.series-import-search-results')
+            ->assertDontSee('Filmohub');
         $candidate = $search->viewData('results')[0]['candidate_token'];
 
         $preview = $this->post(route('admin.library.series.import.preview'), ['candidate' => $candidate]);
-        $preview->assertOk()->assertViewIs('admin.library.series-import-preview');
+        $preview->assertOk()
+            ->assertViewIs('admin.library.series-import-preview')
+            ->assertDontSee('Filmohub')
+            ->assertDontSee('Subf2m')
+            ->assertDontSee('SubDL');
         $this->assertCount(4, $preview->viewData('catalog')['episodes']);
         $this->assertSame('en', $preview->viewData('catalog')['original_language']);
 

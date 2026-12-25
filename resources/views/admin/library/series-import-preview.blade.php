@@ -18,9 +18,9 @@
                     <div class="eyebrow">IMPORT PREVIEW</div>
                     <h2>{{ count($catalog['episodes']) }} episodes · {{ max(array_column($catalog['episodes'], 'season_number')) }} seasons</h2>
                     @if (in_array($catalog['original_language'], ['ar', 'ara'], true))
-                        <p class="admin-panel-copy">This series is originally Arabic. Embedded subtitle streams will be removed, and no external translation or subtitle will be added.</p>
+                        <p class="admin-panel-copy">This series is originally Arabic. Embedded subtitle streams will be removed, and no extra translation or subtitle will be added.</p>
                     @else
-                        <p class="admin-panel-copy">A fresh download link is resolved for each episode. Embedded subtitle streams are removed; matching Arabic subtitles are searched on Subf2m first, with SubDL as a fallback.</p>
+                        <p class="admin-panel-copy">A fresh download link is resolved for each episode. Embedded subtitle streams are removed, and matching Arabic subtitles are searched automatically.</p>
                     @endif
                 </div>
             </div>

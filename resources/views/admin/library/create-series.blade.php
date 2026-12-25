@@ -25,7 +25,7 @@
                 @if ($canManageSeries)
                     Find a series to import, create a series and add episodes, or manage the series already in your library.
                 @else
-                    Search Filmohub for a series to add to your library and follow its import progress.
+                    Search for a series to add to your library and follow its import progress.
                 @endif
             </p>
         </section>
@@ -66,8 +66,8 @@
                         <div class="upload-panel-heading">
                             <div>
                                 <div class="eyebrow">IMPORT A COMPLETE SERIES</div>
-                                <h2>Filmohub series import</h2>
-                                <p class="admin-panel-copy">Search Filmohub by title, review the matching series, then queue all available non-dubbed 720p episodes across every season. Existing episodes are kept.</p>
+                                <h2>Series search and import</h2>
+                                <p class="admin-panel-copy">Search by title, review a match, then queue all available non-dubbed 720p episodes across every season. Existing episodes are kept.</p>
                             </div>
                         </div>
                         <form class="series-create-form" method="GET" action="{{ route('admin.library.series.import.search') }}">
@@ -76,7 +76,7 @@
                                 <input name="query" type="search" value="{{ old('query') }}" maxlength="100" minlength="2" required autocomplete="off" placeholder="e.g. Sherlock">
                                 @error('query') <span class="form-error">{{ $message }}</span> @enderror
                             </label>
-                            <button class="button button-primary" type="submit">Search Filmohub <span aria-hidden="true">⌕</span></button>
+                            <button class="button button-primary" type="submit">Search series <span aria-hidden="true">⌕</span></button>
                         </form>
                     </section>
 
