@@ -310,7 +310,8 @@ class MovieTest extends TestCase
             ->assertSee('id="brightness-toggle"', false)
             ->assertSee('preload="metadata"', false)
             ->assertSee(route('movies.stream', $movie), false)
-            ->assertSee(route('movies.poster', ['movie' => $movie, 'library' => 1]), false)
+            ->assertSee('poster="'.asset('images/backgrounds/cinematic-movie-placeholder.webp').'"', false)
+            ->assertDontSee(route('movies.poster', ['movie' => $movie, 'library' => 1]), false)
             ->assertDontSee('controls=""', false);
     }
 
