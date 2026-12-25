@@ -265,11 +265,13 @@ if (playerPage && video) {
 
         window.clearTimeout(hideControlsTimer);
         frame.classList.remove('controls-hidden');
+        updateCaptionPosition();
 
         if (hideAfterDelay && !video.paused) {
             hideControlsTimer = window.setTimeout(() => {
                 if (!document.activeElement?.matches(':focus-visible') && brightnessPopover?.hidden !== false) {
                     frame.classList.add('controls-hidden');
+                    updateCaptionPosition();
                 }
             }, 2800);
         }
@@ -384,8 +386,13 @@ if (playerPage && video) {
             return;
         }
 
-        const controlsHeight = document.querySelector('#player-controls')?.getBoundingClientRect().height ?? 0;
-        const safeLine = Math.max(55, Math.min(84, Math.floor(((frameHeight - controlsHeight - 12) / frameHeight) * 100)));
+        const controlsVisible = !frame.classList.contains('controls-hidden');
+        const controlsHeight = controlsVisible
+            ? document.querySelector('#player-controls')?.getBoundingClientRect().height ?? 0
+            : 0;
+        const safeLine = controlsVisible
+            ? Math.max(55, Math.min(92, Math.floor(((frameHeight - controlsHeight - 12) / frameHeight) * 100)))
+            : 92;
 
         for (const track of video.textTracks) {
             if (!track.cues) {
@@ -403,6 +410,7 @@ if (playerPage && video) {
                 cue.position = 50;
                 cue.positionAlign = 'center';
                 cue.size = 90;
+                cue.align = 'center';
             }
         }
     };
@@ -577,8 +585,14 @@ if (playerPage && video) {
     });
     document.addEventListener('enterpictureinpicture', () => pipToggle?.setAttribute('aria-label', 'Exit picture-in-picture'));
     document.addEventListener('leavepictureinpicture', () => pipToggle?.setAttribute('aria-label', 'Enter picture-in-picture'));
-    document.addEventListener('fullscreenchange', updateFullscreen);
-    document.addEventListener('webkitfullscreenchange', updateFullscreen);
+    document.addEventListener('fullscreenchange', () => {
+        updateFullscreen();
+        updateCaptionPosition();
+    });
+    document.addEventListener('webkitfullscreenchange', () => {
+        updateFullscreen();
+        updateCaptionPosition();
+    });
     frame?.addEventListener('pointerenter', () => showControls());
     frame?.addEventListener('pointermove', () => showControls());
     frame?.addEventListener('pointerleave', (event) => {
@@ -593,6 +607,7 @@ if (playerPage && video) {
 
             window.clearTimeout(hideControlsTimer);
             frame.classList.add('controls-hidden');
+            updateCaptionPosition();
         }
     });
     let swipeStartX = null;
