@@ -27,26 +27,10 @@
             @elseif ($isWatched)
                 <span class="episode-card-indicator is-watched" aria-hidden="true">✓</span>
             @endif
+            <span class="season-episode-title" aria-hidden="true">Episode {{ $episode->episode_number }}</span>
             <span class="progress-track{{ $isWatched ? ' is-complete' : '' }}" aria-hidden="true">
                 <span style="width: {{ $isWatched ? 100 : $percent }}%"></span>
             </span>
         </a>
     @endforeach
 </div>
-
-<ul class="episode-status-legend" aria-label="Episode status legend">
-    <li>
-        <span class="episode-legend-indicator is-current" aria-hidden="true">
-            <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
-        </span>
-        <span>Currently Playing</span>
-    </li>
-    <li>
-        <span class="episode-legend-indicator is-watched" aria-hidden="true">✓</span>
-        <span>Watched</span>
-    </li>
-    <li>
-        <span class="episode-legend-progress" aria-hidden="true"><i></i></span>
-        <span>In Progress</span>
-    </li>
-</ul>

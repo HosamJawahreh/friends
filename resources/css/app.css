@@ -383,6 +383,9 @@ html.smart-screen-mode .player-page { padding-inline: clamp(32px, 5vw, 88px); }
 .series-hero-copy { max-width: 850px; }
 .series-hero-copy h1 { margin: 0 0 10px; font-family: Georgia, serif; font-size: clamp(38px, 5vw, 64px); font-weight: 400; letter-spacing: -.05em; }
 .series-hero-copy p { margin: 0; color: #b7afa7; font-size: 12px; line-height: 1.7; }
+.series-hero--compact { margin: 16px 0 24px; }
+.series-hero--compact .series-hero-copy h1 { margin-bottom: 7px; font-size: clamp(32px, 4.5vw, 52px); }
+.series-hero--compact .series-hero-copy p { max-width: 680px; }
 .series-season-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; }
 .series-page .series-season-grid { grid-template-columns: repeat(auto-fill, 150px); justify-content: start; gap: 18px 14px; }
 .series-season-card { min-width: 0; transition: transform .2s ease; }
@@ -630,6 +633,7 @@ body:has(.player-page) .video-seek { height: 3px; }
 .episode-card-dots i:nth-child(2), .season-title-dots i:nth-child(2) { background: #ffc629; box-shadow: 0 0 9px rgba(255,198,41,.35); }
 .episode-card-dots i:nth-child(3), .season-title-dots i:nth-child(3) { background: #2e9be8; box-shadow: 0 0 9px rgba(46,155,232,.35); }
 .season-episode-number { position: relative; z-index: 2; color: #fff8e9; font-family: Georgia, "Times New Roman", serif; font-size: clamp(27px, 2.4vw, 40px); font-variant-numeric: tabular-nums; font-weight: 400; letter-spacing: -.06em; line-height: 1; text-shadow: 0 2px 5px rgba(0,0,0,.58), 0 6px 18px rgba(0,0,0,.65); transition: transform .24s ease, color .24s ease, opacity .2s ease; }
+.season-episode-title { position: absolute; z-index: 2; right: 8px; bottom: 18px; left: 8px; overflow: hidden; color: #c7bdb2; font-size: 8px; line-height: 1.2; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
 .episode-card-play-icon { position: absolute; z-index: 3; top: 50%; left: 50%; display: grid; width: 24px; height: 24px; place-items: center; border: 1px solid rgba(255,255,255,.32); border-radius: 50%; background: rgba(12,11,11,.82); box-shadow: 0 4px 14px rgba(0,0,0,.24); color: var(--orange-light); opacity: 0; transform: translate(-50%, -50%) scale(.88); transition: opacity .2s ease, transform .2s ease; backdrop-filter: blur(7px); }
 .episode-card-play-icon svg { width: 12px; height: 12px; fill: currentColor; }
 .season-episode-card:hover .episode-card-play-icon, .season-episode-card:focus-visible .episode-card-play-icon { opacity: 1; transform: translate(-50%, -50%) scale(1); }

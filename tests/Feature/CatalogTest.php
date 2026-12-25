@@ -282,7 +282,7 @@ class CatalogTest extends TestCase
             ->assertSee('class="season-episode-card is-in-progress"', false)
             ->assertSee('style="width: 35%"', false)
             ->assertSee('aria-label="Season 1, Episode 3: New episode"', false)
-            ->assertSee('Episode status legend', false);
+            ->assertDontSee('Episode status legend', false);
     }
 
     public function test_friends_season_pages_do_not_mix_episodes_from_other_series(): void

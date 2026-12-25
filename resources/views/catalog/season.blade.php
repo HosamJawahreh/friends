@@ -15,7 +15,7 @@
             <div class="season-hero-vignette"></div>
             <div class="season-hero-copy">
                 <div class="season-hero-details">
-                    <div class="eyebrow"><span class="eyebrow-dot"></span> FRIENDS TV · THE COMPLETE SERIES</div>
+                    <div class="eyebrow"><span class="eyebrow-dot"></span> FRIENDS · THE COMPLETE SERIES</div>
                     <h1>Season <em>{{ $seasonLabel }}</em></h1>
                     <p>{{ $totalEpisodes }} {{ $totalEpisodes === 1 ? 'episode' : 'episodes' }} in your private collection</p>
                     <a class="button button-primary" href="#season-episodes">Browse episodes <span aria-hidden="true">↓</span></a>
@@ -27,8 +27,8 @@
         <section class="content-section season-episodes" id="season-episodes">
             <div class="section-heading library-heading season-listing-heading">
                 <div>
-                    <div class="eyebrow">THE LAUGHS, THE LOVE, THE LITTLE MOMENTS</div>
-                    <h2><span>Season</span> <em>{{ $seasonLabel }}</em> Episodes <span class="season-title-dots" aria-hidden="true"><i></i><i></i><i></i></span></h2>
+                    <div class="eyebrow">Season {{ $seasonLabel }}</div>
+                    <h2>Episodes</h2>
                 </div>
                 <form class="search-form" method="GET" action="{{ route('seasons.show', $season) }}" role="search">
                     <label class="sr-only" for="season-search">Search Season {{ $season }} episodes</label>
