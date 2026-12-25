@@ -3251,6 +3251,27 @@ if (seriesImports) {
                     listItem.querySelector('[data-series-import-item-title]').textContent = episode.title;
                     listItem.querySelector('[data-series-import-item-state]').textContent = episode.phase || episode.status;
 
+                    const episodeDownload = listItem.querySelector('[data-series-import-item-download]');
+                    if (episodeDownload) {
+                        const downloadedBytes = Math.max(0, Number(episode.downloaded_bytes) || 0);
+                        const totalBytes = Math.max(0, Number(episode.total_bytes) || 0);
+                        if (episode.status === 'running' && (downloadedBytes > 0 || totalBytes > 0)) {
+                            const formatBytes = (value) => {
+                                const megabytes = value / 1048576;
+                                return megabytes >= 1024
+                                    ? `${(megabytes / 1024).toFixed(2)} GB`
+                                    : `${megabytes.toFixed(1)} MB`;
+                            };
+                            episodeDownload.textContent = totalBytes > 0
+                                ? `${formatBytes(downloadedBytes)} of ${formatBytes(totalBytes)}`
+                                : `${formatBytes(downloadedBytes)} downloaded`;
+                            episodeDownload.hidden = false;
+                        } else {
+                            episodeDownload.textContent = '';
+                            episodeDownload.hidden = true;
+                        }
+                    }
+
                     const subtitleLabel = {
                         attached: 'Arabic subtitles added',
                         no_match: 'No Arabic subtitles matched this release',

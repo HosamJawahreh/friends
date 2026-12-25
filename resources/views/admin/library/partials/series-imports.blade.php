@@ -73,6 +73,16 @@
                                                 <span class="series-import-episode-status" data-series-import-item-state>{{ $item->phase ?? ucfirst($item->status) }}</span>
                                             </div>
                                             <span class="series-import-episode-title" data-series-import-item-title>{{ $item->title }}</span>
+                                            @if ($item->status === 'running' && ($item->downloaded_bytes > 0 || $item->total_bytes > 0))
+                                                <span class="series-import-episode-download" data-series-import-item-download>
+                                                    {{ number_format($item->downloaded_bytes / 1048576, 1) }} MB
+                                                    @if ($item->total_bytes)
+                                                        of {{ number_format($item->total_bytes / 1048576, 1) }} MB
+                                                    @endif
+                                                </span>
+                                            @else
+                                                <span class="series-import-episode-download" data-series-import-item-download hidden></span>
+                                            @endif
                                             <span class="series-import-episode-subtitle" data-series-import-subtitle-status @if (! $subtitleLabel) hidden @endif>{{ $subtitleLabel }}</span>
                                             <span class="series-import-episode-error" data-series-import-item-error @if (! $item->error) hidden @endif>{{ $item->error }}</span>
                                         </li>
