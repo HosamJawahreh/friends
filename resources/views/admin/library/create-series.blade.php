@@ -24,7 +24,7 @@
 
         <section class="library-studio-heading">
             <div class="eyebrow"><span class="eyebrow-dot"></span> PRIVATE LIBRARY · SERIES STUDIO</div>
-            <h1>Series <em>studio.</em></h1>
+            <h1>Series</h1>
             <p>
                 @if ($canManageSeries)
                     Find a series to import, create a series and add episodes, or manage the series already in your library.

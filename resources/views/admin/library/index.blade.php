@@ -35,6 +35,16 @@
                     <strong>{{ $activeImportCount }}</strong>
                     <small>{{ $failedImportCount }} failed</small>
                 </a>
+                <a class="admin-stat-card" href="{{ route('admin.users.index') }}">
+                    <span>Accounts</span>
+                    <strong>{{ $userCount }}</strong>
+                    <small>Family members and admins</small>
+                </a>
+                <div class="admin-stat-card admin-stat-card--health">
+                    <span>System</span>
+                    <strong>{{ count($importReadiness['missing']) === 0 ? 'Ready' : 'Attention' }}</strong>
+                    <small>{{ count($importReadiness['missing']) === 0 ? 'Imports can run' : count($importReadiness['missing']).' setup issue'.(count($importReadiness['missing']) === 1 ? '' : 's') }}</small>
+                </div>
             </section>
 
             <section class="admin-action-grid" aria-label="Admin shortcuts">
@@ -49,6 +59,20 @@
                     <span>Import, upload episodes, and edit series.</span>
                 </a>
             </section>
+
+            @if (count($importReadiness['missing']) > 0)
+                <section class="admin-panel admin-health-panel" aria-labelledby="admin-health-heading">
+                    <div>
+                        <div class="eyebrow">SYSTEM HEALTH</div>
+                        <h2 id="admin-health-heading">Setup needs attention</h2>
+                        <ul class="admin-health-list">
+                            @foreach ($importReadiness['missing'] as $issue)
+                                <li>{{ $issue }}</li>
+                            @endforeach
+                        </ul>
+                    </div>
+                </section>
+            @endif
 
             <section class="admin-panel library-studio-overview">
                 <div>

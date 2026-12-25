@@ -181,6 +181,8 @@ class MovieUploadTest extends TestCase
             ->assertSee('Add or manage movies')
             ->assertSee('Add or manage series')
             ->assertSee('Active imports')
+            ->assertSee('Accounts')
+            ->assertSee('System')
             ->assertSee('admin-sidebar-nav', false)
             ->assertDontSee('name="movie"', false)
             ->assertDontSee('name="season_count"', false);

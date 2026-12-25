@@ -8,6 +8,7 @@ use App\Models\Movie;
 use App\Models\MovieImport;
 use App\Models\Series;
 use App\Models\SeriesImport;
+use App\Models\User;
 use App\Support\MovieImportReadiness;
 use App\Support\MovieSourceRegistry;
 use Illuminate\Database\Eloquent\Builder;
@@ -16,16 +17,18 @@ use Illuminate\View\View;
 
 class LibraryController extends Controller
 {
-    public function index(): View
+    public function index(MovieImportReadiness $readiness): View
     {
         return view('admin.library.index', [
             'movieCount' => Movie::query()->where('is_available', true)->count(),
             'seriesCount' => Series::query()->where('is_available', true)->count(),
             'episodeCount' => Episode::query()->where('is_available', true)->count(),
+            'userCount' => User::query()->count(),
             'activeImportCount' => MovieImport::query()->whereIn('status', ['queued', 'starting', 'running', 'finalizing'])->count()
                 + SeriesImport::query()->whereIn('status', ['queued', 'starting', 'running', 'finalizing'])->count(),
             'failedImportCount' => MovieImport::query()->where('status', 'failed')->count()
                 + SeriesImport::query()->where('status', 'failed')->count(),
+            'importReadiness' => $readiness->check(),
         ]);
     }
 

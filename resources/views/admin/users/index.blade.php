@@ -9,7 +9,7 @@
         <div class="admin-heading">
             <div>
                 <div class="eyebrow"><span class="eyebrow-dot"></span> PRIVATE HOUSEHOLD</div>
-                <h1>Manage <em>accounts.</em></h1>
+                <h1>Accounts</h1>
                 <p>Create accounts, set device and account-creation allowances, and securely reset passwords.</p>
             </div>
             <a class="button button-secondary" href="{{ route('home') }}">Back to library <span aria-hidden="true">←</span></a>

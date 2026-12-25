@@ -26,7 +26,7 @@
 
         <section class="library-studio-heading">
             <div class="eyebrow"><span class="eyebrow-dot"></span> PRIVATE LIBRARY · MOVIE STUDIO</div>
-            <h1>Movie <em>studio.</em></h1>
+            <h1>Movies</h1>
             @can('manage-users')
                 <p>Find a movie to download, add a movie to your collection, or manage the movies you already have.</p>
             @endcan

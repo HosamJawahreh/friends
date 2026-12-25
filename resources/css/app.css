@@ -693,12 +693,15 @@ body:has(.player-page) .video-seek { height: 3px; }
 .admin-sidebar-nav a strong { font-size: 10px; font-weight: 600; }
 .admin-sidebar-nav a:hover, .admin-sidebar-nav a.is-active { border-color: rgba(247,201,72,.18); background: rgba(247,201,72,.07); color: #fff; }
 .admin-sidebar-back { margin-top: auto; padding: 12px 8px 4px; border-top: 1px solid var(--line); color: var(--orange-light); font-size: 9px; }
-.admin-stat-grid { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 12px; margin-bottom: 18px; }
+.admin-stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px,1fr)); gap: 12px; margin-bottom: 18px; }
 .admin-stat-card { display: grid; gap: 6px; min-height: 118px; padding: 16px; border: 1px solid rgba(255,255,255,.09); border-radius: 5px; background: linear-gradient(145deg,#201f1d,#151515); }
 .admin-stat-card:hover, .admin-stat-card:focus-visible { border-color: rgba(247,201,72,.38); }
 .admin-stat-card > span { color: #aaa39b; font-size: 9px; letter-spacing: .06em; text-transform: uppercase; }
 .admin-stat-card strong { font-family: Georgia,serif; font-size: 34px; font-weight: 400; }
 .admin-stat-card small { color: #817a73; font-size: 9px; }
+.admin-stat-card--health strong { color: #d4bd78; font-size: 24px; }
+.admin-health-panel { margin-bottom: 18px; }
+.admin-health-list { display: grid; gap: 7px; margin: 10px 0 0; padding-left: 18px; color: #c7bfb5; font-size: 10px; line-height: 1.55; }
 .admin-action-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; margin-bottom: 18px; }
 .admin-action-card { display: grid; gap: 7px; min-height: 128px; padding: 18px; border: 1px solid rgba(255,255,255,.09); border-radius: 5px; background: rgba(255,255,255,.025); }
 .admin-action-card strong { font-family: Georgia,serif; font-size: 20px; font-weight: 400; }
