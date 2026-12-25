@@ -7,14 +7,18 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Throwable;
 
-class SubdlSubtitleProvider
+class SubdlSubtitleProvider implements SubtitleProvider
 {
     private const API_URL = 'https://api.subdl.com/api/v1/subtitles';
 
     private const MAX_SUBTITLE_BYTES = 25_000_000;
 
     /**
-     * @return array{path: string|null, status: 'attached'|'no_match'|'not_configured'|'unavailable'}
+     * @return array{
+     *     path: string|null,
+     *     status: 'attached'|'no_match'|'not_configured'|'unavailable',
+     *     metadata?: array{provider: string, release?: string, uploader?: string}
+     * }
      */
     public function downloadBestMatch(
         string $title,
@@ -23,6 +27,7 @@ class SubdlSubtitleProvider
         ?int $seasonNumber,
         ?int $episodeNumber,
         string $targetPath,
+        ?string $releaseName = null,
     ): array {
         $apiKey = config('services.subdl.api_key');
         if (! is_string($apiKey) || trim($apiKey) === '') {
@@ -75,7 +80,14 @@ class SubdlSubtitleProvider
             fn (mixed $candidate): bool => is_array($candidate)
                 && $this->matchesRequest($candidate, $seasonNumber, $episodeNumber),
         ));
-        usort($candidates, fn (array $left, array $right): int => $this->candidateScore($right) <=> $this->candidateScore($left));
+        usort($candidates, function (array $left, array $right) use ($releaseName): int {
+            $releaseMatch = $this->releaseMatchScore($right, $releaseName)
+                <=> $this->releaseMatchScore($left, $releaseName);
+
+            return $releaseMatch !== 0
+                ? $releaseMatch
+                : $this->candidateScore($right) <=> $this->candidateScore($left);
+        });
         $candidates = array_slice($candidates, 0, 10);
 
         foreach ($candidates as $candidate) {
@@ -98,8 +110,9 @@ class SubdlSubtitleProvider
                     continue;
                 }
 
-                $contents = $this->utf8Contents($contents);
-                if (! $this->containsSubtitleCues($contents, $extension)) {
+                $contents = SubtitleText::toUtf8($contents);
+                if ($contents === null || ! SubtitleText::containsArabic($contents)
+                    || ! $this->containsSubtitleCues($contents, $extension)) {
                     continue;
                 }
 
@@ -125,7 +138,19 @@ class SubdlSubtitleProvider
                     return ['path' => null, 'status' => 'unavailable'];
                 }
 
-                return ['path' => $path, 'status' => 'attached'];
+                $metadata = ['provider' => 'SubDL'];
+                if (is_string($candidate['release_name'] ?? null) && trim($candidate['release_name']) !== '') {
+                    $metadata['release'] = trim($candidate['release_name']);
+                }
+                foreach (['uploader', 'author'] as $key) {
+                    if (is_string($candidate[$key] ?? null) && trim($candidate[$key]) !== '') {
+                        $metadata['uploader'] = trim($candidate[$key]);
+
+                        break;
+                    }
+                }
+
+                return ['path' => $path, 'status' => 'attached', 'metadata' => $metadata];
             }
         }
 
@@ -192,12 +217,21 @@ class SubdlSubtitleProvider
     /** @param array<string, mixed> $candidate */
     private function candidateScore(array $candidate): int
     {
-        $releaseName = mb_strtolower((string) ($candidate['release_name'] ?? ''));
+        $candidateRelease = mb_strtolower((string) ($candidate['release_name'] ?? ''));
 
         return (int) ($candidate['num_downloads'] ?? 0)
             + ((int) ($candidate['rating'] ?? 0) * 100)
-            + (str_contains($releaseName, '720p') ? 20 : 0)
-            + (str_contains($releaseName, 'bluray') ? 10 : 0);
+            + (str_contains($candidateRelease, '720p') ? 20 : 0)
+            + (str_contains($candidateRelease, 'bluray') ? 10 : 0);
+    }
+
+    /** @param array<string, mixed> $candidate */
+    private function releaseMatchScore(array $candidate, ?string $releaseName): int
+    {
+        $sourceTokens = array_unique(preg_split('/[^a-z0-9]+/i', mb_strtolower((string) $releaseName), -1, PREG_SPLIT_NO_EMPTY) ?: []);
+        $candidateTokens = array_unique(preg_split('/[^a-z0-9]+/i', mb_strtolower((string) ($candidate['release_name'] ?? '')), -1, PREG_SPLIT_NO_EMPTY) ?: []);
+
+        return count(array_intersect($sourceTokens, $candidateTokens));
     }
 
     /**
@@ -338,15 +372,6 @@ class SubdlSubtitleProvider
         }
 
         return preg_match('/\d{2}:\d{2}:\d{2}[,.]\d{3}\s+-->/m', $contents) === 1 ? 'srt' : null;
-    }
-
-    private function utf8Contents(string $contents): string
-    {
-        if (! mb_check_encoding($contents, 'UTF-8')) {
-            $contents = mb_convert_encoding($contents, 'UTF-8', 'Windows-1256');
-        }
-
-        return ltrim($contents, "\xEF\xBB\xBF");
     }
 
     private function containsSubtitleCues(string $contents, string $extension): bool

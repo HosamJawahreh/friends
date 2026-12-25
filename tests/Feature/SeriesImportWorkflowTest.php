@@ -216,7 +216,8 @@ class SeriesImportWorkflowTest extends TestCase
             $this->assertSame('complete', $item->status);
             $this->assertSame('attached', $item->subtitle_status);
             $this->assertSame($expectedSubtitlePath, $episode->subtitle_path);
-            $this->assertSame(['selected_quality' => '720p'], $item->source_metadata);
+            $this->assertSame('720p', $item->source_metadata['selected_quality']);
+            $this->assertSame('SubDL', $item->source_metadata['subtitle_metadata']['provider']);
             Storage::disk('local')->assertExists($episode->disk_path);
             Storage::disk('local')->assertExists($expectedSubtitlePath);
         }
@@ -287,7 +288,7 @@ class SeriesImportWorkflowTest extends TestCase
         Http::assertSentCount(1);
     }
 
-    public function test_subtitle_retry_requires_a_configured_subdl_key(): void
+    public function test_admins_can_queue_subtitle_retries_without_a_subdl_key(): void
     {
         config(['services.subdl.api_key' => null]);
         Storage::fake('local');
@@ -295,7 +296,11 @@ class SeriesImportWorkflowTest extends TestCase
         $admin = User::factory()->create(['is_admin' => true]);
         $state = $this->completedSubtitleEpisodes($admin);
         $launcher = \Mockery::mock(SeriesImportProcessLauncher::class);
-        $launcher->shouldNotReceive('launch');
+        $launcher->shouldReceive('launch')
+            ->once()
+            ->with(\Mockery::on(fn (SeriesImport $import): bool => $import->status === 'queued'
+                && $import->items()->where('status', 'queued')->count() === 2))
+            ->andReturn(8175);
         $this->app->instance(SeriesImportProcessLauncher::class, $launcher);
 
         $response = $this->actingAs($admin)
@@ -303,9 +308,9 @@ class SeriesImportWorkflowTest extends TestCase
             ->post(route('admin.library.series.imports.retry-subtitles', $state['import']));
 
         $response->assertRedirect(route('admin.library.index'))
-            ->assertSessionHas('error', 'SubDL is not configured. Set SUBDL_API_KEY and reload the application before retrying subtitles.');
-        $this->assertSame('complete', $state['import']->fresh()->status);
-        $this->assertSame('complete', $state['items'][0]->fresh()->status);
+            ->assertSessionHas('status', 'Arabic subtitle lookup queued for 2 completed episode(s).');
+        $this->assertSame('queued', $state['import']->fresh()->status);
+        $this->assertSame(2, $state['import']->items()->where('status', 'queued')->count());
     }
 
     public function test_members_cannot_retry_subtitles_for_completed_episodes(): void

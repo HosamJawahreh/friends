@@ -348,11 +348,6 @@ class SeriesImportController extends Controller
 
     public function retrySubtitles(SeriesImport $seriesImport, SeriesImportProcessLauncher $launcher): RedirectResponse
     {
-        $apiKey = config('services.subdl.api_key');
-        if (! is_string($apiKey) || trim($apiKey) === '') {
-            return back()->with('error', 'SubDL is not configured. Set SUBDL_API_KEY and reload the application before retrying subtitles.');
-        }
-
         $retry = DB::transaction(function () use ($seriesImport): array {
             $import = SeriesImport::query()
                 ->with('series')

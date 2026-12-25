@@ -7,10 +7,10 @@ use App\Models\Episode;
 use App\Models\SeriesImport;
 use App\Models\SeriesImportItem;
 use App\Support\FilmohubSeriesProvider;
+use App\Support\FilmohubSubtitleProvider;
 use App\Support\MediaResponseUrlValidator;
 use App\Support\PrivatePosterManager;
 use App\Support\SeriesPosterManager;
-use App\Support\SubdlSubtitleProvider;
 use Illuminate\Contracts\Process\InvokedProcess;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
@@ -29,7 +29,7 @@ class ImportFilmohubSeries
     public function handle(
         FilmohubSeriesProvider $provider,
         MediaResponseUrlValidator $mediaValidator,
-        SubdlSubtitleProvider $subtitles,
+        FilmohubSubtitleProvider $subtitles,
         PrivatePosterManager $posters,
         SeriesPosterManager $seriesPosters,
         ?ExecutableFinder $executableFinder = null,
@@ -124,7 +124,7 @@ class ImportFilmohubSeries
         SeriesImportItem $item,
         FilmohubSeriesProvider $provider,
         MediaResponseUrlValidator $mediaValidator,
-        SubdlSubtitleProvider $subtitles,
+        FilmohubSubtitleProvider $subtitles,
         PrivatePosterManager $posters,
         ExecutableFinder $executableFinder,
         string $temporaryDirectory,
@@ -192,6 +192,7 @@ class ImportFilmohubSeries
                         'selected_quality' => '720p',
                         'selected_server' => $variant['server'] ?? null,
                         'source_bytes' => $variant['content_length'] ?? null,
+                        'selected_filename' => $variant['filename'] ?? $resolved['filename'],
                     ],
                 ]);
                 $import->update(['total_bytes' => $variant['content_length'] ?? null]);
@@ -251,6 +252,9 @@ class ImportFilmohubSeries
                     $item->season_number,
                     $item->episode_number,
                     $subtitleTarget,
+                    is_string($item->source_metadata['selected_filename'] ?? null)
+                        ? $item->source_metadata['selected_filename']
+                        : null,
                 );
             }
             $this->ensureImportIsRunning();
@@ -292,12 +296,19 @@ class ImportFilmohubSeries
             ]);
         }
 
+        $itemSourceMetadata = $item->source_metadata ?? [];
+        if (is_array($subtitle['metadata'] ?? null)) {
+            $itemSourceMetadata['subtitle_metadata'] = $subtitle['metadata'];
+        } else {
+            unset($itemSourceMetadata['subtitle_metadata']);
+        }
         $item->update([
             'status' => 'complete',
             'phase' => 'Complete',
             'progress_percent' => 100,
             'downloaded_bytes' => $disk->size($destination),
             'subtitle_status' => $subtitle['status'],
+            'source_metadata' => $itemSourceMetadata,
             'error' => null,
         ]);
     }
@@ -306,7 +317,7 @@ class ImportFilmohubSeries
         SeriesImport $import,
         SeriesImportItem $item,
         Episode $episode,
-        SubdlSubtitleProvider $subtitles,
+        FilmohubSubtitleProvider $subtitles,
     ): void {
         $this->ensureImportIsRunning();
         $item->update([
@@ -333,6 +344,9 @@ class ImportFilmohubSeries
                 $item->season_number,
                 $item->episode_number,
                 dirname($episode->disk_path).'/'.pathinfo($episode->disk_path, PATHINFO_FILENAME),
+                is_string($item->source_metadata['selected_filename'] ?? null)
+                    ? $item->source_metadata['selected_filename']
+                    : null,
             );
 
         $this->ensureImportIsRunning();
@@ -345,13 +359,18 @@ class ImportFilmohubSeries
 
         $sourceMetadata = $item->source_metadata ?? [];
         unset($sourceMetadata['subtitle_only_retry']);
+        if (is_array($subtitle['metadata'] ?? null)) {
+            $sourceMetadata['subtitle_metadata'] = $subtitle['metadata'];
+        } else {
+            unset($sourceMetadata['subtitle_metadata']);
+        }
         $item->update([
             'status' => 'complete',
             'phase' => 'Complete',
             'progress_percent' => 100,
             'subtitle_status' => $subtitle['status'],
-            'error' => null,
             'source_metadata' => $sourceMetadata,
+            'error' => null,
         ]);
     }
 

@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Exceptions\MovieImportCancelledException;
 use App\Models\MovieImport;
+use App\Support\FilmohubSubtitleProvider;
 use App\Support\MediaResponseUrlValidator;
 use App\Support\MovieImportIdentity;
 use App\Support\MovieLibraryWriter;
@@ -27,8 +28,16 @@ class ImportMovie
 
     public function __construct(public int $importId) {}
 
-    public function handle(MovieImportIdentity $identity, MovieLibraryWriter $writer, PosterArtworkGenerator $posters, MediaResponseUrlValidator $mediaValidator, MovieSourceRegistry $sources, SubdlSubtitleProvider $subtitles, ?ExecutableFinder $executableFinder = null): void
-    {
+    public function handle(
+        MovieImportIdentity $identity,
+        MovieLibraryWriter $writer,
+        PosterArtworkGenerator $posters,
+        MediaResponseUrlValidator $mediaValidator,
+        MovieSourceRegistry $sources,
+        SubdlSubtitleProvider $subtitles,
+        FilmohubSubtitleProvider $filmohubSubtitles,
+        ?ExecutableFinder $executableFinder = null,
+    ): void {
         $executableFinder ??= new ExecutableFinder;
         $diagnosticId = (string) Str::uuid();
         $claimed = MovieImport::query()->whereKey($this->importId)->where('status', 'starting')->where('process_id', getmypid())->update([
@@ -182,17 +191,22 @@ class ImportMovie
                 : null;
             $subtitle = $import->source === 'Filmohub' && in_array($originalLanguage, ['ar', 'ara'], true)
                 ? ['path' => null, 'status' => 'skipped_arabic_source']
-                : $subtitles->downloadBestMatch(
+                : ($import->source === 'Filmohub' ? $filmohubSubtitles : $subtitles)->downloadBestMatch(
                     $import->title,
                     $year,
                     is_string($metadata['imdb_id'] ?? null) ? $metadata['imdb_id'] : null,
                     null,
                     null,
                     $directory.'/Movie.Import.'.$import->getKey(),
+                    is_string($metadata['selected_filename'] ?? null) ? $metadata['selected_filename'] : null,
                 );
-            $import->source_metadata = array_merge($import->source_metadata ?? [], [
+            $importMetadata = array_merge($import->source_metadata ?? [], [
                 'subtitle_status' => $subtitle['status'],
             ]);
+            if (is_array($subtitle['metadata'] ?? null)) {
+                $importMetadata['subtitle_metadata'] = $subtitle['metadata'];
+            }
+            $import->source_metadata = $importMetadata;
             $import->save();
 
             $import->update(['phase' => 'Saving movie', 'progress_percent' => 97]);

@@ -7,6 +7,7 @@ use App\Models\Movie;
 use App\Models\MovieImport;
 use App\Models\User;
 use App\Support\FilmohubMovieProvider;
+use App\Support\FilmohubSubtitleProvider;
 use App\Support\MovieImportProcessLauncher;
 use App\Support\MovieLibraryWriter;
 use App\Support\SubdlSubtitleProvider;
@@ -14,14 +15,18 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Storage;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class FilmohubMovieImportLanguageTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_arabic_filmohub_movie_does_not_request_an_external_subtitle(): void
-    {
+    #[DataProvider('filmLanguageCases')]
+    public function test_filmohub_movie_automatically_uses_the_appropriate_subtitle_workflow(
+        string $originalLanguage,
+        string $expectedSubtitleStatus,
+    ): void {
         Storage::fake('local');
         Process::preventStrayProcesses();
         config([
@@ -47,7 +52,7 @@ class FilmohubMovieImportLanguageTest extends TestCase
             'poster_url' => null,
             'genres' => ['Drama'],
             'source_url' => 'https://www.filmohub.com/foreign/movie/the-blue-caftan',
-            'original_language' => 'ar',
+            'original_language' => $originalLanguage,
             'quality_options' => [[
                 'quality' => '720p',
                 'displayed_size' => '',
@@ -64,9 +69,18 @@ class FilmohubMovieImportLanguageTest extends TestCase
         ]);
         $this->app->instance(FilmohubMovieProvider::class, $filmohub);
 
-        $subtitles = \Mockery::mock(SubdlSubtitleProvider::class);
-        $subtitles->shouldNotReceive('downloadBestMatch');
-        $this->app->instance(SubdlSubtitleProvider::class, $subtitles);
+        $subdlSubtitles = \Mockery::mock(SubdlSubtitleProvider::class);
+        $subdlSubtitles->shouldNotReceive('downloadBestMatch');
+        $this->app->instance(SubdlSubtitleProvider::class, $subdlSubtitles);
+        $filmohubSubtitles = \Mockery::mock(FilmohubSubtitleProvider::class);
+        if (in_array($originalLanguage, ['ar', 'ara'], true)) {
+            $filmohubSubtitles->shouldNotReceive('downloadBestMatch');
+        } else {
+            $filmohubSubtitles->shouldReceive('downloadBestMatch')
+                ->once()
+                ->andReturn(['path' => null, 'status' => 'no_match']);
+        }
+        $this->app->instance(FilmohubSubtitleProvider::class, $filmohubSubtitles);
         $launcher = \Mockery::mock(MovieImportProcessLauncher::class);
         $launcher->shouldReceive('launch')->once()->andReturn(8172);
         $this->app->instance(MovieImportProcessLauncher::class, $launcher);
@@ -120,9 +134,9 @@ class FilmohubMovieImportLanguageTest extends TestCase
         ])->assertRedirect();
 
         $import = MovieImport::query()->sole();
-        $this->assertSame('ar', $import->source_metadata['original_language']);
+        $this->assertSame($originalLanguage, $import->source_metadata['original_language']);
         $this->assertSame(
-            'ar',
+            $originalLanguage,
             $import->source_metadata['download_candidates'][0]['original_language'],
         );
         $import->update(['status' => 'starting', 'process_id' => getmypid()]);
@@ -131,8 +145,16 @@ class FilmohubMovieImportLanguageTest extends TestCase
 
         $movie = Movie::query()->sole();
         $this->assertSame('complete', $import->fresh()->status, (string) $import->fresh()->error);
-        $this->assertSame('skipped_arabic_source', $movie->source_metadata['subtitle_status']);
+        $this->assertSame($expectedSubtitleStatus, $movie->source_metadata['subtitle_status']);
         $this->assertNull($movie->subtitle_path);
         $this->assertNull($movie->subtitle_language);
+    }
+
+    public static function filmLanguageCases(): array
+    {
+        return [
+            'arabic source needs no external subtitle' => ['ar', 'skipped_arabic_source'],
+            'non-arabic source uses automatic subtitle lookup' => ['en', 'no_match'],
+        ];
     }
 }
