@@ -39,6 +39,11 @@ return [
         'api_key' => env('SUBDL_API_KEY'),
     ],
 
+    'subsource' => [
+        'api_key' => env('SUBSOURCE_API_KEY'),
+        'base_url' => env('SUBSOURCE_API_BASE_URL', 'https://api.subsource.net/api/v1'),
+    ],
+
     'ffmpeg_binary' => env('FFMPEG_BINARY'),
     'ffprobe_binary' => env('FFPROBE_BINARY'),
     'ffmpeg_ca_file' => env('FFMPEG_CA_FILE'),
