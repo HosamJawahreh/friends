@@ -20,7 +20,7 @@
                     @if (in_array($catalog['original_language'], ['ar', 'ara'], true))
                         <p class="admin-panel-copy">This series is originally Arabic. Embedded subtitle streams will be removed, and no external translation or subtitle will be added.</p>
                     @else
-                        <p class="admin-panel-copy">A fresh download link is resolved for each episode. Embedded subtitle streams are removed; matching Arabic SubDL subtitles are added when available.</p>
+                        <p class="admin-panel-copy">A fresh download link is resolved for each episode. Embedded subtitle streams are removed; matching Arabic subtitles are searched on Subf2m first, with SubDL as a fallback.</p>
                     @endif
                 </div>
             </div>

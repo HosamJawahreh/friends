@@ -11,6 +11,7 @@ use App\Support\FilmohubSubtitleProvider;
 use App\Support\MediaResponseUrlValidator;
 use App\Support\PrivatePosterManager;
 use App\Support\SeriesPosterManager;
+use App\Support\Subf2mSubtitleProvider;
 use Illuminate\Contracts\Process\InvokedProcess;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
@@ -358,7 +359,8 @@ class ImportFilmohubSeries
         }
 
         $sourceMetadata = $item->source_metadata ?? [];
-        unset($sourceMetadata['subtitle_only_retry']);
+        unset($sourceMetadata['subtitle_only_retry'], $sourceMetadata['subtitle_auto_retry_in_progress']);
+        $sourceMetadata['subtitle_auto_retry_attempted'] = true;
         if (is_array($subtitle['metadata'] ?? null)) {
             $sourceMetadata['subtitle_metadata'] = $subtitle['metadata'];
         } else {
@@ -575,6 +577,25 @@ class ImportFilmohubSeries
             'progress_percent' => (int) floor($completed / max(1, $import->total_episodes) * 100),
             'error' => $failed > 0 ? $failed.' episode(s) failed. Retry the failed episodes to continue.' : null,
         ]);
+
+        $import->items()
+            ->where('status', 'complete')
+            ->whereIn('subtitle_status', SeriesImport::RETRYABLE_SUBTITLE_STATUSES)
+            ->orderBy('id')
+            ->chunkById(100, function ($items): void {
+                foreach ($items as $item) {
+                    $sourceMetadata = $item->source_metadata ?? [];
+                    if (isset($sourceMetadata['subtitle_auto_retry_after'])
+                        || ($sourceMetadata['subtitle_auto_retry_attempted'] ?? false) === true) {
+                        continue;
+                    }
+
+                    $sourceMetadata['subtitle_auto_retry_after'] = now()
+                        ->addHours(Subf2mSubtitleProvider::CACHE_HOURS)
+                        ->toIso8601String();
+                    $item->update(['source_metadata' => $sourceMetadata]);
+                }
+            });
     }
 
     private function aggregateProgress(SeriesImport $import, SeriesImportItem $item, int $itemProgress): int

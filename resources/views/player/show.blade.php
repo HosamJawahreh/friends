@@ -23,7 +23,7 @@
                     <video id="episode-player" aria-label="{{ $episode->title }}" playsinline preload="metadata" poster="{{ $episodePosterUrl }}">
                         <source src="{{ route('episodes.stream', $episode) }}" type="video/mp4">
                         @if ($episode->subtitle_path)
-                            <track kind="subtitles" src="{{ route('episodes.subtitle', $episode) }}" srclang="{{ $episode->subtitle_language ?? 'en' }}" label="{{ $episode->subtitle_language === 'ar' ? 'Arabic' : 'Subtitles' }}">
+                            <track kind="subtitles" src="{{ route('episodes.subtitle', $episode) }}" srclang="{{ $episode->subtitle_language ?? 'en' }}" label="{{ $episode->subtitle_language === 'ar' ? 'Arabic' : 'Subtitles' }}" default>
                         @endif
                         Your browser does not support HTML video.
                     </video>
@@ -92,9 +92,9 @@
                                     <option value="2">2×</option>
                                 </select>
                                 <button class="player-icon-button captions-toggle" id="captions-toggle" type="button"
-                                        aria-label="{{ $episode->subtitle_path ? 'Turn subtitles on' : 'No subtitles available for this episode' }}"
-                                        aria-pressed="false"
-                                        title="{{ $episode->subtitle_path ? 'Subtitles off' : 'No subtitle file available' }}"
+                                        aria-label="{{ $episode->subtitle_path ? 'Turn subtitles off' : 'No subtitles available for this episode' }}"
+                                        aria-pressed="{{ $episode->subtitle_path ? 'true' : 'false' }}"
+                                        title="{{ $episode->subtitle_path ? 'Subtitles on' : 'No subtitle file available' }}"
                                         @disabled(! $episode->subtitle_path)>
                                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h16v13H4zM7 10h4m2 0h4M7 14h3m3 0h4"/></svg>
                                 </button>

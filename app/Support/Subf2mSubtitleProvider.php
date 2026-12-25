@@ -25,7 +25,7 @@ class Subf2mSubtitleProvider implements SubtitleProvider
 
     private const MAX_PAGE_BYTES = 5_000_000;
 
-    private const CACHE_HOURS = 6;
+    public const CACHE_HOURS = 6;
 
     private const USER_AGENT = 'FriendsTV/1.0 (authorized subtitle client)';
 

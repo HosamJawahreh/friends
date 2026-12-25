@@ -10,7 +10,7 @@ use App\Support\MovieImportIdentity;
 use App\Support\MovieLibraryWriter;
 use App\Support\MovieSourceRegistry;
 use App\Support\PosterArtworkGenerator;
-use App\Support\SubdlSubtitleProvider;
+use App\Support\Subf2mSubtitleProvider;
 use Illuminate\Contracts\Process\InvokedProcess;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Support\Facades\Http;
@@ -34,7 +34,6 @@ class ImportMovie
         PosterArtworkGenerator $posters,
         MediaResponseUrlValidator $mediaValidator,
         MovieSourceRegistry $sources,
-        SubdlSubtitleProvider $subtitles,
         FilmohubSubtitleProvider $filmohubSubtitles,
         ?ExecutableFinder $executableFinder = null,
     ): void {
@@ -185,24 +184,34 @@ class ImportMovie
                 throw new RuntimeException(mb_substr($lastError, 0, 500));
             }
 
-            $year = preg_match('/\b((?:19|20)\d{2})\b/', $import->title, $yearMatch) === 1 ? (int) $yearMatch[1] : null;
+            $subtitleMetadata = $import->source_metadata ?? [];
+            $year = is_numeric($subtitleMetadata['year'] ?? null)
+                ? (int) $subtitleMetadata['year']
+                : (preg_match('/\b((?:19|20)\d{2})\b/', $import->title, $yearMatch) === 1 ? (int) $yearMatch[1] : null);
             $originalLanguage = is_string($import->source_metadata['original_language'] ?? null)
                 ? strtolower($import->source_metadata['original_language'])
                 : null;
-            $subtitle = $import->source === 'Filmohub' && in_array($originalLanguage, ['ar', 'ara'], true)
+            $subtitle = in_array($originalLanguage, ['ar', 'ara'], true)
                 ? ['path' => null, 'status' => 'skipped_arabic_source']
-                : ($import->source === 'Filmohub' ? $filmohubSubtitles : $subtitles)->downloadBestMatch(
-                    $import->title,
+                : $filmohubSubtitles->downloadBestMatch(
+                    is_string($subtitleMetadata['original_title'] ?? null) ? $subtitleMetadata['original_title'] : $import->title,
                     $year,
-                    is_string($metadata['imdb_id'] ?? null) ? $metadata['imdb_id'] : null,
+                    is_string($subtitleMetadata['imdb_id'] ?? null) ? $subtitleMetadata['imdb_id'] : null,
                     null,
                     null,
                     $directory.'/Movie.Import.'.$import->getKey(),
-                    is_string($metadata['selected_filename'] ?? null) ? $metadata['selected_filename'] : null,
+                    is_string($subtitleMetadata['selected_filename'] ?? null) ? $subtitleMetadata['selected_filename'] : null,
                 );
             $importMetadata = array_merge($import->source_metadata ?? [], [
                 'subtitle_status' => $subtitle['status'],
             ]);
+            if (in_array($subtitle['status'], ['no_match', 'not_configured', 'unavailable'], true)) {
+                $importMetadata['subtitle_auto_retry_after'] = now()
+                    ->addHours(Subf2mSubtitleProvider::CACHE_HOURS)
+                    ->toIso8601String();
+            } else {
+                unset($importMetadata['subtitle_auto_retry_after']);
+            }
             if (is_array($subtitle['metadata'] ?? null)) {
                 $importMetadata['subtitle_metadata'] = $subtitle['metadata'];
             }

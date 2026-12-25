@@ -2,7 +2,7 @@
     <video id="episode-player" aria-label="{{ $title }}" playsinline preload="metadata" poster="{{ $posterUrl }}">
         <source src="{{ $streamUrl }}" type="video/mp4">
         @if ($subtitleAvailable && $subtitleUrl)
-            <track kind="subtitles" src="{{ $subtitleUrl }}" srclang="{{ $subtitleLanguage ?? 'en' }}" label="{{ $subtitleLabel ?? 'Subtitles' }}">
+            <track kind="subtitles" src="{{ $subtitleUrl }}" srclang="{{ $subtitleLanguage ?? 'en' }}" label="{{ $subtitleLabel ?? 'Subtitles' }}" default>
         @endif
         Your browser does not support HTML video.
     </video>
@@ -71,10 +71,10 @@
                     <option value="2">2×</option>
                 </select>
                 <button class="player-icon-button captions-toggle" id="captions-toggle" type="button"
-                        aria-label="No subtitles available"
-                        aria-pressed="false"
-                        title="No subtitle file available"
-                        disabled>
+                        aria-label="{{ $subtitleAvailable && $subtitleUrl ? 'Turn subtitles off' : 'No subtitles available' }}"
+                        aria-pressed="{{ $subtitleAvailable && $subtitleUrl ? 'true' : 'false' }}"
+                        title="{{ $subtitleAvailable && $subtitleUrl ? 'Subtitles on' : 'No subtitle file available' }}"
+                        @disabled(! $subtitleAvailable || ! $subtitleUrl)>
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h16v13H4zM7 10h4m2 0h4M7 14h3m3 0h4"/></svg>
                 </button>
                 <button class="player-icon-button" id="fullscreen-toggle" type="button" aria-label="Enter fullscreen">

@@ -10,7 +10,6 @@ use App\Support\FilmohubMovieProvider;
 use App\Support\FilmohubSubtitleProvider;
 use App\Support\MovieImportProcessLauncher;
 use App\Support\MovieLibraryWriter;
-use App\Support\SubdlSubtitleProvider;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
@@ -69,9 +68,6 @@ class FilmohubMovieImportLanguageTest extends TestCase
         ]);
         $this->app->instance(FilmohubMovieProvider::class, $filmohub);
 
-        $subdlSubtitles = \Mockery::mock(SubdlSubtitleProvider::class);
-        $subdlSubtitles->shouldNotReceive('downloadBestMatch');
-        $this->app->instance(SubdlSubtitleProvider::class, $subdlSubtitles);
         $filmohubSubtitles = \Mockery::mock(FilmohubSubtitleProvider::class);
         if (in_array($originalLanguage, ['ar', 'ara'], true)) {
             $filmohubSubtitles->shouldNotReceive('downloadBestMatch');
@@ -148,6 +144,11 @@ class FilmohubMovieImportLanguageTest extends TestCase
         $this->assertSame($expectedSubtitleStatus, $movie->source_metadata['subtitle_status']);
         $this->assertNull($movie->subtitle_path);
         $this->assertNull($movie->subtitle_language);
+        if ($expectedSubtitleStatus === 'no_match') {
+            $this->assertArrayHasKey('subtitle_auto_retry_after', $movie->source_metadata);
+        } else {
+            $this->assertArrayNotHasKey('subtitle_auto_retry_after', $movie->source_metadata);
+        }
     }
 
     public static function filmLanguageCases(): array

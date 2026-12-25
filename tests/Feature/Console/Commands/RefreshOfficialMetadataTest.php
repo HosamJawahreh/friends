@@ -96,6 +96,39 @@ class RefreshOfficialMetadataTest extends TestCase
         Http::assertSentCount(9);
     }
 
+    public function test_command_does_not_apply_series_metadata_for_a_wrong_release_year(): void
+    {
+        Storage::fake('local');
+        Http::fake([
+            'www.filmohub.com/api/search/stream*' => Http::response(
+                $this->catalogEvent(
+                    'Sherlock',
+                    2012,
+                    19885,
+                    'Wrong release overview.',
+                    'sherlock',
+                    'tv',
+                ),
+                200,
+                ['Content-Type' => 'text/event-stream'],
+            ),
+        ]);
+        Http::preventStrayRequests();
+        $series = Series::factory()->create([
+            'title' => 'Sherlock (2010)',
+            'slug' => 'sherlock-2010',
+            'description' => 'Existing series overview.',
+            'poster_path' => null,
+        ]);
+
+        $this->artisan('friends:refresh-official-metadata', ['--force' => true])
+            ->assertFailed();
+
+        $this->assertSame('Existing series overview.', $series->fresh()->description);
+        $this->assertNull($series->fresh()->poster_path);
+        Storage::disk('local')->assertMissing('series/sherlock-2010/poster.webp');
+    }
+
     private function catalogEvent(
         string $title,
         int $year,

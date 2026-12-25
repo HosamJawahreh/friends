@@ -303,8 +303,9 @@ class PlaybackTest extends TestCase
             ->get(route('episodes.show', $episode))
             ->assertOk()
             ->assertSee('id="captions-toggle"', false)
-            ->assertSee('aria-label="Turn subtitles on"', false)
-            ->assertSee('aria-pressed="false"', false)
+            ->assertSee('aria-label="Turn subtitles off"', false)
+            ->assertSee('aria-pressed="true"', false)
+            ->assertSee('default', false)
             ->assertSee(route('episodes.subtitle', $episode));
     }
 

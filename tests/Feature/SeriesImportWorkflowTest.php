@@ -199,6 +199,21 @@ class SeriesImportWorkflowTest extends TestCase
         Storage::disk('local')->assertExists($state['episodes'][0]->disk_path);
     }
 
+    public function test_members_cannot_remove_series_imports(): void
+    {
+        Storage::fake('local');
+        $admin = User::factory()->create(['is_admin' => true]);
+        $state = $this->completedSubtitleEpisodes($admin);
+        $state['import']->update(['status' => 'failed', 'process_id' => null]);
+        $member = User::factory()->create(['is_admin' => false]);
+
+        $this->actingAs($member)
+            ->delete(route('admin.library.series.imports.destroy', $state['import']))
+            ->assertForbidden();
+
+        $this->assertModelExists($state['import']);
+    }
+
     public function test_members_cannot_start_a_series_import(): void
     {
         Http::preventStrayRequests();
@@ -325,6 +340,7 @@ class SeriesImportWorkflowTest extends TestCase
 
     public function test_subtitle_retry_leaves_completed_episode_complete_when_subdl_has_no_match(): void
     {
+        $this->travelTo('2026-01-01 00:00:00');
         config(['services.subdl.api_key' => 'test-subdl-key']);
         Storage::fake('local');
         Http::fake([
@@ -350,6 +366,8 @@ class SeriesImportWorkflowTest extends TestCase
 
         $this->assertSame('complete', $item->fresh()->status);
         $this->assertSame('no_match', $item->fresh()->subtitle_status);
+        $this->assertTrue($item->fresh()->source_metadata['subtitle_auto_retry_attempted']);
+        $this->assertArrayNotHasKey('subtitle_auto_retry_after', $item->fresh()->source_metadata);
         $this->assertNull($state['episodes'][0]->fresh()->subtitle_path);
         Storage::disk('local')->assertExists($state['episodes'][0]->disk_path);
         Http::assertSentCount(1);
@@ -403,6 +421,7 @@ class SeriesImportWorkflowTest extends TestCase
         string $expectedSubtitleStatus,
         ?string $expectedSubtitlePath,
     ): void {
+        $this->travelTo('2026-01-01 00:00:00');
         Storage::fake('local');
         Process::preventStrayProcesses();
         config([
@@ -422,9 +441,10 @@ class SeriesImportWorkflowTest extends TestCase
             ]),
         ];
         if ($originalLanguage !== 'ar') {
-            $responses = [
-                ...$responses,
-                'api.subdl.com/api/v1/subtitles*' => Http::response(['subtitles' => [[
+            $responses['subf2m.co/subtitles/searchbytitle*'] = Http::response('Temporarily unavailable', 503);
+            $responses['api.subdl.com/api/v1/subtitles*'] = $expectedSubtitleStatus === 'no_match'
+                ? Http::response(['subtitles' => []], 200)
+                : Http::response(['subtitles' => [[
                     'language' => 'Arabic',
                     'season' => 1,
                     'episode' => 1,
@@ -434,13 +454,14 @@ class SeriesImportWorkflowTest extends TestCase
                         'file_name' => 'Sherlock.S01E01.ar.srt',
                         'url' => 'https://dl.subdl.com/subtitle/sherlock-s01e01',
                     ]],
-                ]]], 200),
-                'dl.subdl.com/subtitle/sherlock-s01e01' => Http::response(
+                ]]], 200);
+            if ($expectedSubtitleStatus === 'attached') {
+                $responses['dl.subdl.com/subtitle/sherlock-s01e01'] = Http::response(
                     "1\n00:00:01,000 --> 00:00:02,000\nمرحبا\n",
                     200,
                     ['Content-Type' => 'text/plain; charset=UTF-8'],
-                ),
-            ];
+                );
+            }
         }
         Http::fake($responses);
         Http::preventStrayRequests();
@@ -525,13 +546,21 @@ class SeriesImportWorkflowTest extends TestCase
         } else {
             Storage::disk('local')->assertExists($episode->subtitle_path);
         }
-        Http::assertSentCount($expectedSubtitlePath === null ? 2 : 4);
+        if ($expectedSubtitleStatus === 'no_match') {
+            $this->assertSame('2026-01-01T06:00:00+00:00', $item->fresh()->source_metadata['subtitle_auto_retry_after']);
+        }
+        Http::assertSentCount(match ($expectedSubtitleStatus) {
+            'attached' => 5,
+            'no_match' => 4,
+            default => 2,
+        });
     }
 
     public static function subtitleCases(): array
     {
         return [
             'non-Arabic source downloads a matching Arabic subtitle' => ['en', 'attached', 'arabic-subtitle'],
+            'non-Arabic source schedules one cached-search recheck after a no-match' => ['en', 'no_match', null],
             'Arabic source skips external subtitle lookup' => ['ar', 'skipped_arabic_source', null],
         ];
     }

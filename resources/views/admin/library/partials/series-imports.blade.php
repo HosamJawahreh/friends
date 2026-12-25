@@ -52,7 +52,7 @@
                                 @elseif ($item->subtitle_status === 'not_configured')
                                     · SubDL key not configured
                                 @elseif ($item->subtitle_status === 'unavailable')
-                                    · SubDL unavailable
+                                    · Subtitle providers unavailable
                                 @elseif ($item->subtitle_status === 'skipped_arabic_source')
                                     · Original Arabic; external subtitles skipped
                                 @endif

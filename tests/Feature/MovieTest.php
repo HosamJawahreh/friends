@@ -130,7 +130,9 @@ class MovieTest extends TestCase
             ->get(route('movies.show', $movie))
             ->assertOk()
             ->assertSee(route('movies.subtitle', $movie))
-            ->assertSee('srclang="ar" label="Arabic"', false);
+            ->assertSee('srclang="ar" label="Arabic" default', false)
+            ->assertSee('aria-label="Turn subtitles off"', false)
+            ->assertSee('aria-pressed="true"', false);
     }
 
     public function test_movie_subtitle_endpoint_serves_srt_as_private_webvtt(): void

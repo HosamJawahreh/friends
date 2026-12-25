@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Support\MovieImportProcessLauncher;
 use App\Support\MovieLibraryWriter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Storage;
@@ -86,6 +87,7 @@ class AkwamImportWorkflowTest extends TestCase
             'services.subdl.api_key' => 'test-subdl-key',
         ]);
         Http::fake([
+            'subf2m.co/subtitles/searchbytitle*' => Http::response('Temporarily unavailable', 503),
             'qfilm.tv/download/movie/2e4b1526d' => Http::response('<a href="https://liiivideo.com/dl/fail480_h">480p direct</a>', 200),
             'liiivideo.com/dl/fail480_h' => Http::response('', 404),
             'mp4plus.cyou/embed-m9hv8jz8rse7.html' => Http::response($this->akwamMp4PlayerHtml(), 200),
@@ -182,6 +184,10 @@ class AkwamImportWorkflowTest extends TestCase
         $this->assertSame('ar', $movie->subtitle_language);
         $this->assertSame('attached', $movie->source_metadata['subtitle_status']);
         Storage::disk('local')->assertExists($movie->subtitle_path);
+        Http::assertSent(fn (Request $request): bool => str_starts_with(
+            $request->url(),
+            'https://subf2m.co/subtitles/searchbytitle',
+        ));
     }
 
     public function test_failed_akwam_import_can_be_retried_by_the_provider_neutral_status_controller(): void

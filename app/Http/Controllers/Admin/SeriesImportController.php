@@ -439,6 +439,8 @@ class SeriesImportController extends Controller
                 ];
                 $sourceMetadata = $item->source_metadata ?? [];
                 $sourceMetadata['subtitle_only_retry'] = true;
+                $sourceMetadata['subtitle_auto_retry_attempted'] = true;
+                unset($sourceMetadata['subtitle_auto_retry_after']);
                 $item->update([
                     'status' => 'queued',
                     'phase' => 'Retrying Arabic subtitles',

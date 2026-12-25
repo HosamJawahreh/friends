@@ -109,7 +109,7 @@ if (playerPage && video) {
     let saving = null;
     let hideControlsTimer;
     let skipFeedbackTimer;
-    let captionsEnabled = false;
+    let captionsEnabled = Boolean(video.querySelector('track[kind="subtitles"]'));
 
     const showLoading = (label) => {
         if (!loading) {
@@ -371,6 +371,40 @@ if (playerPage && video) {
 
         captionsToggle.setAttribute('aria-pressed', String(captionsEnabled));
         captionsToggle.setAttribute('aria-label', captionsEnabled ? 'Turn subtitles off' : 'Turn subtitles on');
+        updateCaptionPosition();
+    };
+
+    const updateCaptionPosition = () => {
+        if (typeof VTTCue === 'undefined' || !frame) {
+            return;
+        }
+
+        const frameHeight = frame.clientHeight;
+        if (frameHeight === 0) {
+            return;
+        }
+
+        const controlsHeight = document.querySelector('#player-controls')?.getBoundingClientRect().height ?? 0;
+        const safeLine = Math.max(55, Math.min(84, Math.floor(((frameHeight - controlsHeight - 12) / frameHeight) * 100)));
+
+        for (const track of video.textTracks) {
+            if (!track.cues) {
+                continue;
+            }
+
+            for (const cue of track.cues) {
+                if (!(cue instanceof VTTCue)) {
+                    continue;
+                }
+
+                cue.snapToLines = false;
+                cue.line = safeLine;
+                cue.lineAlign = 'end';
+                cue.position = 50;
+                cue.positionAlign = 'center';
+                cue.size = 90;
+            }
+        }
     };
 
     const updateFullscreen = () => {
@@ -518,6 +552,11 @@ if (playerPage && video) {
         showControls();
     });
     video.textTracks?.addEventListener('addtrack', updateCaptions);
+    video.querySelectorAll('track[kind="subtitles"]').forEach((track) => {
+        track.addEventListener('load', updateCaptionPosition, { once: true });
+    });
+    window.addEventListener('resize', updateCaptionPosition);
+    updateCaptions();
 
     fullscreenToggle?.addEventListener('click', toggleFullscreen);
     pipToggle?.addEventListener('click', async () => {
@@ -3153,7 +3192,7 @@ if (seriesImports) {
                         attached: ' · Arabic subtitles added',
                         no_match: ' · No Arabic match',
                         not_configured: ' · SubDL key not configured',
-                        unavailable: ' · SubDL unavailable',
+                        unavailable: ' · Subtitle providers unavailable',
                         skipped_arabic_source: ' · Original Arabic; external subtitles skipped',
                     }[episode.subtitle_status] || '';
                     listItem.textContent = `S${String(episode.season_number).padStart(2, '0')} · E${String(episode.episode_number).padStart(2, '0')} — ${episode.title}: ${episode.phase || episode.status}${subtitleLabel}${episode.error ? ` — ${episode.error}` : ''}`;
