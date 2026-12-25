@@ -72,9 +72,8 @@ class CatalogTest extends TestCase
         $this->actingAs($user)
             ->get(route('friends-library.index'))
             ->assertOk()
-            ->assertSee('Continue Watching')
-            ->assertSee('href="'.route('movies.show', $movie).'"', false)
-            ->assertDontSee('href="'.route('episodes.show', $episode).'"', false);
+            ->assertDontSee('friends-home-continue', false)
+            ->assertDontSee('Continue Watching');
     }
 
     public function test_home_continue_button_resumes_the_most_recent_episode(): void
@@ -99,8 +98,8 @@ class CatalogTest extends TestCase
         $this->actingAs($user)
             ->get(route('friends-library.index'))
             ->assertOk()
-            ->assertSee('Continue Watching')
-            ->assertSee('href="'.route('episodes.show', $episode).'"', false);
+            ->assertDontSee('friends-home-continue', false)
+            ->assertDontSee('Continue Watching');
     }
 
     public function test_friends_library_uses_library_naming_and_default_heading_copy(): void
@@ -195,13 +194,12 @@ class CatalogTest extends TestCase
             ->assertSee('Choose a season')
             ->assertDontSee('class="movie-library"', false)
             ->assertDontSee('id="library-search"', false)
-            ->assertSee('friends-recent-section', false)
             ->assertDontSee($episode->title)
-            ->assertSee($movie->title)
+            ->assertDontSee($movie->title)
             ->assertDontSee($unavailableMovie->title);
     }
 
-    public function test_friends_home_shows_recently_added_movies_and_series(): void
+    public function test_friends_home_does_not_show_recently_added_media(): void
     {
         $this->createMovie('A Newly Added Movie', 'A.New.Movie.mp4');
         Series::factory()->create([
@@ -213,9 +211,9 @@ class CatalogTest extends TestCase
         $this->actingAs(User::factory()->create())
             ->get(route('friends-library.index'))
             ->assertOk()
-            ->assertSee('Recently added')
-            ->assertSee('A Newly Added Movie')
-            ->assertSee('A Newly Added Series')
+            ->assertDontSee('Recently added')
+            ->assertDontSee('A Newly Added Movie')
+            ->assertDontSee('A Newly Added Series')
             ->assertDontSee('A FEW FAMILIAR THINGS');
     }
 
@@ -229,7 +227,7 @@ class CatalogTest extends TestCase
             ->assertOk()
             ->assertDontSee('Search the library')
             ->assertDontSee($episode->title)
-            ->assertSee('friends-recent-section', false);
+            ->assertDontSee('Recently added');
     }
 
     public function test_an_authenticated_user_can_browse_each_empty_season_without_fake_episodes(): void

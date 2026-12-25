@@ -46,8 +46,8 @@ class AccountSelfServiceTest extends TestCase
         $this->actingAs($user)
             ->get(route('home'))
             ->assertOk()
-            ->assertSee('Find a movie')
-            ->assertSee('Find a series')
+            ->assertDontSee('Find a movie')
+            ->assertDontSee('Find a series')
             ->assertSee(route('admin.library.movies.create'), false);
 
         $this->actingAs($user)
@@ -64,7 +64,7 @@ class AccountSelfServiceTest extends TestCase
         $this->actingAs($user)
             ->get(route('home'))
             ->assertOk()
-            ->assertSee('Find a movie')
+            ->assertDontSee('Find a movie')
             ->assertSee(route('admin.library.movies.create'), false);
 
         $this->actingAs($user)

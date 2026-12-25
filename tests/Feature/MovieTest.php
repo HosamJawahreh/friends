@@ -41,11 +41,8 @@ class MovieTest extends TestCase
         $this->actingAs($user)
             ->get(route('home'))
             ->assertOk()
-            ->assertSee('class="home-continue-strip"', false)
-            ->assertSee('Continue Watching')
-            ->assertSee('A Family Favorite')
-            ->assertSee('Continue watching')
-            ->assertSee(route('movies.show', $movie), false)
+            ->assertDontSee('class="home-continue-strip"', false)
+            ->assertDontSee('Continue Watching')
             ->assertDontSee('class="movies-heading"', false);
     }
 

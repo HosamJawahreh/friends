@@ -4,11 +4,11 @@
 
 @section('content')
     <div class="page-shell watch-history-page">
-        <section class="watch-history-heading">
+        <section class="admin-heading watch-history-heading">
             <div>
-                <div class="eyebrow">YOUR RECENTLY WATCHED</div>
-                <h1>Watch <em>history.</em></h1>
-                <p>Your latest 12 movies and episodes.</p>
+                <div class="eyebrow">RECENTLY WATCHED</div>
+                <h1>History</h1>
+                <p>Continue from where you stopped.</p>
             </div>
         </section>
 

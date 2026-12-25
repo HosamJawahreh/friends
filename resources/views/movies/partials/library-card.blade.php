@@ -19,8 +19,5 @@
     </span>
     <span class="movie-card-meta">
         <strong>{{ $item->title }}</strong>
-        @if ($canResume)
-            <span class="library-card-state">Continue watching</span>
-        @endif
     </span>
 </a>

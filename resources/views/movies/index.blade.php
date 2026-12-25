@@ -4,24 +4,6 @@
 
 @section('content')
     <div class="page-shell movies-page">
-        @if ($continueWatching !== null)
-            <section class="home-continue-strip" aria-labelledby="continue-watching-heading">
-                <div class="home-continue-copy">
-                    <div class="eyebrow" id="continue-watching-heading">{{ __('CONTINUE WATCHING') }}</div>
-                    <strong>{{ $continueWatching['title'] }}</strong>
-                    <span>{{ $continueWatching['subtitle'] }}</span>
-                </div>
-                <a class="home-continue-art" href="{{ $continueWatching['url'] }}" aria-label="{{ __('Continue') }} {{ $continueWatching['title'] }}">
-                    <img src="{{ $continueWatching['poster_url'] }}" alt="" loading="lazy">
-                    <span class="home-continue-play" aria-hidden="true">▶</span>
-                    @if ($continueWatching['percent'] > 0)
-                        <span class="home-continue-progress"><span style="width: {{ $continueWatching['percent'] }}%"></span></span>
-                    @endif
-                </a>
-                <a class="home-continue-action" href="{{ $continueWatching['url'] }}">{{ __('Continue') }} <span aria-hidden="true">→</span></a>
-            </section>
-        @endif
-
         <section class="content-section movie-library" aria-labelledby="movie-library-heading">
             <div class="section-heading library-heading">
                 <div>
@@ -38,10 +20,6 @@
                         <a class="clear-search" href="{{ route('home', ['type' => $type]) }}" aria-label="Clear search">×</a>
                     @endif
                 </form>
-                <div class="home-library-import-actions">
-                    <a class="text-button" href="{{ route('admin.library.movies.source-search', ['title' => $search ?: null]) }}">Find a movie <span aria-hidden="true">→</span></a>
-                    <a class="text-button" href="{{ route('admin.library.series.import.search', ['query' => $search ?: null]) }}">Find a series <span aria-hidden="true">→</span></a>
-                </div>
             </div>
             <p id="library-search-feedback" class="library-search-feedback sr-only" data-search-feedback role="status" aria-live="polite"></p>
 
@@ -87,10 +65,10 @@
                     <div class="empty-state movie-empty-state">
                         <span class="empty-icon" aria-hidden="true">▶</span>
                         <div class="eyebrow">{{ $search !== '' ? __('NO MATCHES THIS TIME') : __('READY WHEN YOU ARE') }}</div>
-                        <h3>{{ $search !== '' ? __('Nothing found in your library.') : ($type === 'movies' ? __('Your movie night starts here.') : __('No series have been added yet.')) }}</h3>
+                        <h3>{{ $search !== '' ? 'No results found' : ($type === 'movies' ? __('Your movie night starts here.') : __('No series have been added yet.')) }}</h3>
                         <p>
                             {{ $search !== ''
-                                ? __('Try another title or filename.')
+                                ? 'Try a shorter title or import it to your library.'
                                 : ($type === 'movies'
                                     ? __('Movies added by your family will appear here.')
                                     : __('Series added by your family will appear here with their seasons and episodes.')) }}
@@ -102,8 +80,8 @@
                         @endcan
                         @if ($search !== '')
                             <div class="home-library-import-actions home-library-import-actions--empty">
-                                <a class="button button-secondary" href="{{ route('admin.library.movies.source-search', ['title' => $search]) }}">Find this movie <span aria-hidden="true">→</span></a>
-                                <a class="button button-secondary" href="{{ route('admin.library.series.import.search', ['query' => $search]) }}">Find this series <span aria-hidden="true">→</span></a>
+                                <a class="button button-primary" href="{{ route('admin.library.movies.source-search', ['title' => $search]) }}">Add a movie <span aria-hidden="true">＋</span></a>
+                                <a class="button button-secondary" href="{{ route('admin.library.series.import.search', ['query' => $search]) }}">Add a series <span aria-hidden="true">＋</span></a>
                             </div>
                         @endif
                     </div>
