@@ -4,12 +4,14 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Movie;
+use App\Models\MovieImport;
 use App\Support\FilmohubPosterDownloader;
 use App\Support\MovieSubtitleRetryService;
 use App\Support\OfficialMovieMetadataResolver;
 use App\Support\PosterArtworkGenerator;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -175,22 +177,29 @@ class MovieAdminController extends Controller
 
     public function destroy(Movie $movie): RedirectResponse
     {
+        $movieId = $movie->getKey();
+        $mirrorDirectory = null;
+
         if (is_string($movie->public_stream_path) && $movie->public_stream_path !== '') {
             $mirrorDirectory = public_path(dirname($movie->public_stream_path));
-
-            if (is_dir($mirrorDirectory)) {
-                File::deleteDirectory($mirrorDirectory);
-            }
         }
 
-        Storage::disk('local')->delete(array_filter([
-            $movie->disk_path,
-            $movie->poster_path,
-        ], fn ($path): bool => is_string($path) && $path !== ''));
+        DB::transaction(function () use ($movie): void {
+            MovieImport::query()->where('movie_id', $movie->getKey())->delete();
+            $movie->delete();
+        });
 
-        $movie->delete();
+        if ($mirrorDirectory !== null && is_dir($mirrorDirectory) && ! File::deleteDirectory($mirrorDirectory)) {
+            Log::error('Movie was removed from the library, but its public stream copy could not be deleted.', [
+                'movie_id' => $movieId,
+                'directory' => $mirrorDirectory,
+            ]);
+
+            return redirect()->route('admin.library.index')
+                ->withErrors(['movie' => 'Movie removed from the library, but its public stream copy could not be deleted. Check application logs.']);
+        }
 
         return redirect()->route('admin.library.index')
-            ->with('status', 'Movie deleted.');
+            ->with('status', 'Movie removed from the library. Private media files were kept.');
     }
 }

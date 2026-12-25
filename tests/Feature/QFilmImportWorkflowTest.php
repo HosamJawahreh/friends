@@ -308,6 +308,53 @@ class QFilmImportWorkflowTest extends TestCase
         $this->assertNull($import->fresh()->process_id);
     }
 
+    public function test_completed_orphaned_import_does_not_block_a_new_import(): void
+    {
+        $launcher = \Mockery::mock(MovieImportProcessLauncher::class);
+        $launcher->shouldReceive('launch')->once()->andReturn(8172);
+        $this->app->instance(MovieImportProcessLauncher::class, $launcher);
+        $admin = User::factory()->create(['is_admin' => true]);
+        MovieImport::query()->create([
+            'user_id' => $admin->id,
+            'title' => 'The Equalizer (2014)',
+            'description' => 'An old completed import without a movie row.',
+            'source' => 'QFilm',
+            'source_url' => 'https://qfilm.tv/movie/old-equalizer-import',
+            'status' => 'complete',
+            'phase' => 'Complete',
+            'idempotency_key' => 'qfilm-equalizer-orphaned-complete-test',
+        ]);
+        $candidate = [
+            'provider' => 'QFilm',
+            'external_id' => '2e4b1526d',
+            'title' => 'The Equalizer',
+            'original_title' => 'The Equalizer',
+            'year' => 2014,
+            'type' => 'movie',
+            'source_url' => 'https://qfilm.tv/movie/2e4b1526d',
+            'search_query' => 'The Equalizer',
+            'idempotency_key' => 'qfilm-equalizer-reimport-after-delete-test',
+            'quality_options' => [[
+                'quality' => '720p',
+                'download_page_url' => 'https://qfilm.tv/download/movie/2e4b1526d',
+            ]],
+        ];
+
+        $this->actingAs($admin)
+            ->post(route('admin.library.movies.import'), [
+                'candidate' => Crypt::encryptString(json_encode($candidate, JSON_THROW_ON_ERROR)),
+                'variant' => 0,
+            ])
+            ->assertRedirect(route('admin.library.movies.source-search', ['title' => 'The Equalizer']))
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame(2, MovieImport::query()->count());
+        $this->assertDatabaseHas('movie_imports', [
+            'idempotency_key' => 'qfilm-equalizer-reimport-after-delete-test',
+            'status' => 'queued',
+        ]);
+    }
+
     public function test_movie_import_launch_failure_is_reported_and_saved_as_failed(): void
     {
         $launcher = \Mockery::mock(MovieImportProcessLauncher::class);

@@ -3,6 +3,7 @@
 namespace Tests\Feature\Admin;
 
 use App\Models\Movie;
+use App\Models\MovieImport;
 use App\Models\User;
 use App\Support\FilmohubSubtitleProvider;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -32,9 +33,25 @@ class MovieAdminTest extends TestCase
         Storage::disk('local')->put('movies/private-movie.mp4', '0123456789');
         Storage::disk('local')->put('movies/private-movie.poster.webp', 'poster');
         $admin = User::factory()->create(['is_admin' => true]);
+        $streamToken = str_repeat('a', 64);
+        $streamPath = 'media/movies/'.$streamToken.'/private-movie.mp4';
+        $mirrorDirectory = public_path(dirname($streamPath));
+        File::makeDirectory($mirrorDirectory, 0755, true, true);
+        File::put(public_path($streamPath), 'public stream copy');
         $movie = $this->createMovie([
             'disk_path' => 'movies/private-movie.mp4',
             'poster_path' => 'movies/private-movie.poster.webp',
+            'public_stream_token' => $streamToken,
+            'public_stream_path' => $streamPath,
+        ]);
+        $import = MovieImport::query()->create([
+            'user_id' => $admin->id,
+            'movie_id' => $movie->id,
+            'title' => $movie->title,
+            'source' => 'Filmohub',
+            'source_url' => 'https://filmohub.example/movie/private-movie',
+            'status' => 'complete',
+            'idempotency_key' => 'movie-admin-delete-import-test',
         ]);
 
         $this->actingAs($admin)
@@ -70,11 +87,14 @@ class MovieAdminTest extends TestCase
         $this->actingAs($admin)
             ->delete(route('admin.library.movies.destroy', $movie))
             ->assertRedirect(route('admin.library.index'))
-            ->assertSessionHas('status', 'Movie deleted.');
+            ->assertSessionHas('status', 'Movie removed from the library. Private media files were kept.');
 
         $this->assertDatabaseMissing('movies', ['id' => $movie->id]);
-        Storage::disk('local')->assertMissing('movies/private-movie.mp4');
-        Storage::disk('local')->assertMissing('movies/private-movie.poster.webp');
+        $this->assertDatabaseMissing('movie_imports', ['id' => $import->id]);
+        Storage::disk('local')->assertExists('movies/private-movie.mp4');
+        Storage::disk('local')->assertExists('movies/private-movie.poster.webp');
+        $this->assertFileDoesNotExist(public_path($streamPath));
+        File::deleteDirectory($mirrorDirectory);
     }
 
     public function test_administrator_can_refresh_a_movies_official_description_and_poster(): void
