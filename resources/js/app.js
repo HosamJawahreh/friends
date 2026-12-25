@@ -2906,10 +2906,11 @@ document.addEventListener('submit', async (event) => {
         if (response.ok) {
             const responseUrl = new URL(response.url, window.location.href);
             if (response.redirected && responseUrl.pathname === '/friends-library') {
-                const resultsContainer = document.querySelector('[data-source-search-results]');
-                if (resultsContainer) {
-                    resultsContainer.innerHTML = '<div class="source-results-notice" role="status"><strong>Download queued</strong><p>The import is now running in Recent downloads.</p></div>';
-                }
+                const currentUrl = new URL(window.location.href);
+                currentUrl.hash = 'movie-imports-title';
+                window.history.replaceState(null, '', currentUrl);
+                window.location.reload();
+                return;
             } else {
                 renderInlineMovieSearchResults(html);
             }
