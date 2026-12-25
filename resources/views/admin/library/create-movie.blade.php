@@ -36,33 +36,33 @@
         @endif
 
         <div class="library-studio-column library-studio-single-column">
-            <div class="movie-studio-tabs" data-movie-studio-tabs>
-                <div class="movie-studio-tab-list" role="tablist" aria-label="Movie studio sections">
+            <div class="studio-tabs" data-studio-tabs>
+                <div class="studio-tab-list" role="tablist" aria-label="Movie studio sections">
                     @can('manage-users')
-                    <button class="movie-studio-tab" id="movie-studio-tab-find" type="button" role="tab"
+                    <button class="studio-tab" id="movie-studio-tab-find" type="button" role="tab"
                             aria-controls="movie-studio-panel-find" aria-selected="{{ $activeMovieStudioTab === 'find' ? 'true' : 'false' }}"
-                            tabindex="{{ $activeMovieStudioTab === 'find' ? '0' : '-1' }}" data-movie-studio-tab="find">
+                            tabindex="{{ $activeMovieStudioTab === 'find' ? '0' : '-1' }}" data-studio-tab="find">
                         Find movies
                     </button>
                     @endcan
                     @can('manage-users')
-                    <button class="movie-studio-tab" id="movie-studio-tab-upload" type="button" role="tab"
+                    <button class="studio-tab" id="movie-studio-tab-upload" type="button" role="tab"
                             aria-controls="movie-studio-panel-upload" aria-selected="{{ $activeMovieStudioTab === 'upload' ? 'true' : 'false' }}"
-                            tabindex="{{ $activeMovieStudioTab === 'upload' ? '0' : '-1' }}" data-movie-studio-tab="upload">
+                            tabindex="{{ $activeMovieStudioTab === 'upload' ? '0' : '-1' }}" data-studio-tab="upload">
                         Add a movie
                     </button>
                     @endcan
                     @can('manage-users')
-                    <button class="movie-studio-tab" id="movie-studio-tab-collection" type="button" role="tab"
+                    <button class="studio-tab" id="movie-studio-tab-collection" type="button" role="tab"
                             aria-controls="movie-studio-panel-collection" aria-selected="{{ $activeMovieStudioTab === 'collection' ? 'true' : 'false' }}"
-                            tabindex="{{ $activeMovieStudioTab === 'collection' ? '0' : '-1' }}" data-movie-studio-tab="collection">
+                            tabindex="{{ $activeMovieStudioTab === 'collection' ? '0' : '-1' }}" data-studio-tab="collection">
                         Movies
                     </button>
                     @endcan
                 </div>
 
-                <section class="movie-studio-panel" id="movie-studio-panel-find" role="tabpanel"
-                         aria-labelledby="movie-studio-tab-find" tabindex="0" data-movie-studio-panel="find"
+                <section class="studio-panel" id="movie-studio-panel-find" role="tabpanel"
+                         aria-labelledby="movie-studio-tab-find" tabindex="0" data-studio-panel="find"
                          @if ($activeMovieStudioTab !== 'find') hidden @endif>
                     <section class="admin-panel library-managed-panel movie-source-panel">
                         <div class="movie-source-heading">
@@ -113,16 +113,16 @@
                 </section>
 
                 @can('manage-users')
-                <section class="movie-studio-panel" id="movie-studio-panel-upload" role="tabpanel"
-                         aria-labelledby="movie-studio-tab-upload" tabindex="0" data-movie-studio-panel="upload"
+                <section class="studio-panel" id="movie-studio-panel-upload" role="tabpanel"
+                         aria-labelledby="movie-studio-tab-upload" tabindex="0" data-studio-panel="upload"
                          @if ($activeMovieStudioTab !== 'upload') hidden @endif>
                     @include('admin.episodes.partials.upload-form', ['kind' => 'movie'])
                 </section>
                 @endcan
 
                 @can('manage-users')
-                <section class="movie-studio-panel" id="movie-studio-panel-collection" role="tabpanel"
-                         aria-labelledby="movie-studio-tab-collection" tabindex="0" data-movie-studio-panel="collection"
+                <section class="studio-panel" id="movie-studio-panel-collection" role="tabpanel"
+                         aria-labelledby="movie-studio-tab-collection" tabindex="0" data-studio-panel="collection"
                          @if ($activeMovieStudioTab !== 'collection') hidden @endif>
                     <section class="admin-panel library-managed-panel">
                         <div class="library-managed-toolbar">

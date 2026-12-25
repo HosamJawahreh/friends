@@ -48,7 +48,7 @@ class SeriesUploadTest extends TestCase
 
         $series = Series::query()->where('slug', 'the-sample-show')->firstOrFail();
         $response
-            ->assertRedirect(route('admin.library.series.create', ['series' => $series->id]))
+            ->assertRedirect(route('admin.library.series.create', ['tab' => 'create', 'series' => $series->id]))
             ->assertSessionHas('status', 'Series added to your library.');
         $this->assertModelExists($series);
         $this->assertSame('The Sample Show', $series->title);
@@ -72,8 +72,10 @@ class SeriesUploadTest extends TestCase
         ]);
 
         $this->actingAs($admin)
-            ->get(route('admin.library.series.create', ['series' => $series->id]))
+            ->get(route('admin.library.series.create', ['tab' => 'create', 'series' => $series->id]))
             ->assertOk()
+            ->assertSee('aria-controls="series-studio-panel-create" aria-selected="true"', false)
+            ->assertSee('data-studio-panel="create"', false)
             ->assertSee('Required: title and number of seasons.')
             ->assertSee('name="title"', false)
             ->assertSee('name="season_count"', false)
@@ -83,8 +85,27 @@ class SeriesUploadTest extends TestCase
             ->assertSee('data-upload-chunk-size="4194304"', false)
             ->assertSee('data-max-file-size="2147483648"', false)
             ->assertSee('UP TO 2 GB / EPISODE')
-            ->assertSee('The Sample Show')
+            ->assertSee('<option value="'.$series->id.'" data-season-count="4" selected>The Sample Show</option>', false)
             ->assertSee('data-season-count="4"', false);
+    }
+
+    public function test_series_studio_renders_find_create_and_collection_tabs(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.library.series.create'))
+            ->assertOk()
+            ->assertSee('role="tablist" aria-label="Series studio sections"', false)
+            ->assertSee('aria-controls="series-studio-panel-find" aria-selected="true"', false)
+            ->assertSee('data-studio-tab="find"', false)
+            ->assertSee('data-studio-tab="create"', false)
+            ->assertSee('data-studio-tab="collection"', false)
+            ->assertSee('data-studio-panel="find"', false)
+            ->assertSee('data-studio-panel="create"', false)
+            ->assertSee('data-studio-panel="collection"', false)
+            ->assertSee('Filmohub series import')
+            ->assertSee('name="tab" value="collection"', false);
     }
 
     public function test_series_slugs_remain_unique_for_titles_with_the_same_normalized_name(): void
@@ -96,14 +117,14 @@ class SeriesUploadTest extends TestCase
             'season_count' => 1,
         ]);
         $firstSeries = Series::query()->where('title', 'Art & Craft')->firstOrFail();
-        $firstResponse->assertRedirect(route('admin.library.series.create', ['series' => $firstSeries->id]));
+        $firstResponse->assertRedirect(route('admin.library.series.create', ['tab' => 'create', 'series' => $firstSeries->id]));
 
         $secondResponse = $this->post(route('admin.library.series.store'), [
             'title' => 'Art Craft',
             'season_count' => 1,
         ]);
         $secondSeries = Series::query()->where('title', 'Art Craft')->firstOrFail();
-        $secondResponse->assertRedirect(route('admin.library.series.create', ['series' => $secondSeries->id]));
+        $secondResponse->assertRedirect(route('admin.library.series.create', ['tab' => 'create', 'series' => $secondSeries->id]));
 
         $this->assertDatabaseHas('series', ['slug' => 'art-craft']);
         $this->assertDatabaseHas('series', ['slug' => 'art-craft-2']);

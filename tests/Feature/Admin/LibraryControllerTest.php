@@ -70,9 +70,9 @@ class LibraryControllerTest extends TestCase
             ->assertSee('id="movie-studio-tab-find" type="button" role="tab"', false)
             ->assertSee('aria-selected="true"', false)
             ->assertSee('aria-controls="movie-studio-panel-find" aria-selected="true"', false)
-            ->assertSee('data-movie-studio-panel="find"', false)
-            ->assertSee('data-movie-studio-panel="upload"', false)
-            ->assertSee('data-movie-studio-panel="collection"', false)
+            ->assertSee('data-studio-panel="find"', false)
+            ->assertSee('data-studio-panel="upload"', false)
+            ->assertSee('data-studio-panel="collection"', false)
             ->assertSee('movie-studio-panel-upload" role="tabpanel"', false)
             ->assertSee('movie-studio-panel-collection" role="tabpanel"', false)
             ->assertSee('hidden >', false)
@@ -91,9 +91,9 @@ class LibraryControllerTest extends TestCase
             ->get(route('admin.library.movies.create', ['tab' => 'collection']))
             ->assertOk()
             ->assertSee('aria-controls="movie-studio-panel-collection" aria-selected="true"', false)
-            ->assertSee('data-movie-studio-panel="find"', false)
+            ->assertSee('data-studio-panel="find"', false)
             ->assertSee('hidden >', false)
-            ->assertSee('data-movie-studio-panel="collection"', false);
+            ->assertSee('data-studio-panel="collection"', false);
     }
 
     public function test_recent_movie_downloads_render_active_and_failed_imports(): void
@@ -174,14 +174,15 @@ class LibraryControllerTest extends TestCase
         ]);
 
         $this->actingAs($admin)
-            ->get(route('admin.library.series.create', ['q' => 'Series Collection', 'page' => 2]))
+            ->get(route('admin.library.series.create', ['q' => 'Series Collection', 'page' => 2, 'tab' => 'collection']))
             ->assertOk()
+            ->assertSee('aria-controls="series-studio-panel-collection" aria-selected="true"', false)
             ->assertSee('Series Collection 13</strong>', false)
             ->assertDontSee('Series Collection 01</strong>', false)
             ->assertSee('Other Series')
             ->assertSee('value="'.$otherSeries->id.'" data-season-count="1"', false)
             ->assertSee('Showing 13&ndash;13 of 13 series', false)
-            ->assertSee('q=Series%20Collection&amp;page=1', false);
+            ->assertSee('q=Series%20Collection&amp;tab=collection&amp;page=1', false);
     }
 
     /**

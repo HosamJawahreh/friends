@@ -73,7 +73,8 @@ class LibraryController extends Controller
                 ->orderBy('title')
                 ->orderBy('id')
                 ->paginate(12)
-                ->withQueryString(),
+                ->withQueryString()
+                ->appends(['tab' => 'collection']),
             'seriesOptions' => Series::query()
                 ->select(['id', 'title', 'slug', 'season_count', 'is_available'])
                 ->orderBy('title')

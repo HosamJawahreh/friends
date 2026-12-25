@@ -300,6 +300,7 @@ class MovieTest extends TestCase
             ->assertDontSee('data-autoplay="1"', false)
             ->assertSee('playsinline preload="metadata"', false)
             ->assertSee('id="episode-player"', false)
+            ->assertDontSee('player-tap-glyph', false)
             ->assertSee('class="video-frame is-loading"', false)
             ->assertSee('data-subtitle-style="default"', false)
             ->assertSee('class="video-loading-dots"', false)

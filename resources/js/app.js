@@ -10,7 +10,7 @@ if (/FriendsTVSmartScreen/i.test(navigator.userAgent)) {
             || event.altKey
             || event.ctrlKey
             || event.metaKey
-            || event.target.closest?.('input, select, textarea, [contenteditable="true"], [role="tablist"], [data-movie-studio-tab]')
+            || event.target.closest?.('input, select, textarea, [contenteditable="true"], [role="tablist"], [data-studio-tab]')
         ) {
             return;
         }
@@ -2425,19 +2425,19 @@ document.querySelectorAll('[data-series-upload], [data-movie-upload]').forEach((
     updateQueueControls();
 });
 
-const movieStudioTabs = document.querySelector('[data-movie-studio-tabs]');
-if (movieStudioTabs) {
-    const tabButtons = [...movieStudioTabs.querySelectorAll('[data-movie-studio-tab]')];
-    const tabPanels = [...movieStudioTabs.querySelectorAll('[data-movie-studio-panel]')];
-    const tabNames = tabButtons.map((button) => button.dataset.movieStudioTab);
+const studioTabs = document.querySelector('[data-studio-tabs]');
+if (studioTabs) {
+    const tabButtons = [...studioTabs.querySelectorAll('[data-studio-tab]')];
+    const tabPanels = [...studioTabs.querySelectorAll('[data-studio-panel]')];
+    const tabNames = tabButtons.map((button) => button.dataset.studioTab);
 
-    const activateMovieStudioTab = (tabName, shouldFocus = false) => {
+    const activateStudioTab = (tabName, shouldFocus = false) => {
         if (!tabNames.includes(tabName)) {
             return;
         }
 
         for (const button of tabButtons) {
-            const isSelected = button.dataset.movieStudioTab === tabName;
+            const isSelected = button.dataset.studioTab === tabName;
             button.setAttribute('aria-selected', String(isSelected));
             button.tabIndex = isSelected ? 0 : -1;
 
@@ -2447,7 +2447,7 @@ if (movieStudioTabs) {
         }
 
         for (const panel of tabPanels) {
-            panel.hidden = panel.dataset.movieStudioPanel !== tabName;
+            panel.hidden = panel.dataset.studioPanel !== tabName;
         }
 
         const url = new URL(window.location.href);
@@ -2456,7 +2456,7 @@ if (movieStudioTabs) {
     };
 
     for (const [index, button] of tabButtons.entries()) {
-        button.addEventListener('click', () => activateMovieStudioTab(button.dataset.movieStudioTab));
+        button.addEventListener('click', () => activateStudioTab(button.dataset.studioTab));
         button.addEventListener('keydown', (event) => {
             let nextIndex = index;
             if (event.key === 'ArrowRight') {
@@ -2472,12 +2472,12 @@ if (movieStudioTabs) {
             }
 
             event.preventDefault();
-            activateMovieStudioTab(tabButtons[nextIndex].dataset.movieStudioTab, true);
+            activateStudioTab(tabButtons[nextIndex].dataset.studioTab, true);
         });
     }
 
     const requestedTab = new URLSearchParams(window.location.search).get('tab') || 'find';
-    activateMovieStudioTab(requestedTab);
+    activateStudioTab(requestedTab);
 }
 
 const librarySearchForm = document.querySelector('[data-live-search]');

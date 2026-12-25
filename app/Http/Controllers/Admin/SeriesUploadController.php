@@ -66,7 +66,7 @@ class SeriesUploadController extends Controller
         ]);
 
         return redirect()
-            ->route('admin.library.series.create', ['series' => $series->id])
+            ->route('admin.library.series.create', ['tab' => 'create', 'series' => $series->id])
             ->with('status', 'Series added to your library.');
     }
 

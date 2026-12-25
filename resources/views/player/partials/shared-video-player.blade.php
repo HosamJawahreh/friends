@@ -18,10 +18,8 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5.5v13l10-6.5z"/></svg>
     </button>
     <button class="player-tap-zone player-tap-back" id="tap-backward" type="button" aria-label="Double-tap to rewind 10 seconds">
-        <span class="player-tap-glyph" aria-hidden="true">↶<b>10</b></span>
     </button>
     <button class="player-tap-zone player-tap-forward" id="tap-forward" type="button" aria-label="Double-tap to skip forward 10 seconds">
-        <span class="player-tap-glyph" aria-hidden="true">↷<b>10</b></span>
     </button>
     <div class="skip-feedback" id="skip-feedback" role="status" aria-live="polite"></div>
     <div class="player-controls-overlay" id="player-controls">
