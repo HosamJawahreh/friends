@@ -59,9 +59,19 @@ class FilmohubMovieProvider implements MovieSourceProvider
                     'title' => $pageTitle,
                     'original_title' => $pageTitle,
                     'year' => $candidate['year'],
+                    'tmdb_id' => $candidate['tmdb_id'],
                     'type' => 'movie',
                     'description' => $candidate['description'],
                     'poster_url' => $candidate['poster_url'],
+                    'metadata_sources' => is_int($candidate['tmdb_id']) ? ['TMDb'] : [],
+                    'metadata_field_sources' => [
+                        ...($candidate['description'] !== '' && is_int($candidate['tmdb_id'])
+                            ? ['description' => 'TMDb']
+                            : []),
+                        ...(is_string($candidate['poster_url']) && is_int($candidate['tmdb_id'])
+                            ? ['poster' => 'TMDb']
+                            : []),
+                    ],
                     'genres' => $candidate['genres'],
                     'source_url' => $sourceUrl,
                     'original_language' => $candidate['original_language'],

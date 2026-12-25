@@ -8,6 +8,8 @@ use App\Models\Series;
 use App\Models\SeriesImport;
 use App\Support\FilmohubSeriesProvider;
 use App\Support\MovieImportIdentity;
+use App\Support\OfficialSeriesMetadataResolver;
+use App\Support\SeriesImportCleaner;
 use App\Support\SeriesImportProcessInspector;
 use App\Support\SeriesImportProcessLauncher;
 use App\Support\SeriesPosterManager;
@@ -108,6 +110,10 @@ class SeriesImportController extends Controller
         $maxSeason = max(array_column($catalog['episodes'], 'season_number'));
         $import = DB::transaction(function () use ($request, $catalog, $maxSeason): SeriesImport {
             $series = Series::query()->where('title', $catalog['title'])->first();
+            $officialDescription = is_numeric($catalog['tmdb_id'] ?? null)
+                && is_string($catalog['description'] ?? null)
+                ? trim($catalog['description'])
+                : '';
             if ($series === null) {
                 $baseSlug = Str::slug($catalog['title']) ?: 'series';
                 $slug = $baseSlug;
@@ -120,11 +126,21 @@ class SeriesImportController extends Controller
                 $series = Series::query()->create([
                     'title' => $catalog['title'],
                     'slug' => $slug,
+                    'description' => $officialDescription,
                     'season_count' => $maxSeason,
                     'is_available' => true,
                 ]);
-            } elseif ($series->season_count < $maxSeason) {
-                $series->update(['season_count' => $maxSeason]);
+            } else {
+                $updates = [];
+                if ($series->season_count < $maxSeason) {
+                    $updates['season_count'] = $maxSeason;
+                }
+                if ($officialDescription !== '') {
+                    $updates['description'] = $officialDescription;
+                }
+                if ($updates !== []) {
+                    $series->update($updates);
+                }
             }
 
             $existingImport = SeriesImport::query()
@@ -152,6 +168,13 @@ class SeriesImportController extends Controller
                     'description' => $catalog['description'],
                     'poster_url' => $catalog['poster_url'],
                     'genres' => $catalog['genres'],
+                    'metadata_sources' => is_numeric($catalog['tmdb_id'] ?? null) ? ['TMDb'] : [],
+                    'metadata_field_sources' => [
+                        ...($officialDescription !== '' ? ['description' => 'TMDb'] : []),
+                        ...(is_numeric($catalog['tmdb_id'] ?? null) && is_string($catalog['poster_url'] ?? null)
+                            ? ['poster' => 'TMDb']
+                            : []),
+                    ],
                 ],
                 'idempotency_key' => hash('sha256', $series->id.'|'.$catalog['source_url'].'|'.Str::uuid()),
             ]);
@@ -465,19 +488,54 @@ class SeriesImportController extends Controller
         ));
     }
 
-    public function refreshPoster(SeriesImport $seriesImport, SeriesPosterManager $posters): RedirectResponse
-    {
+    public function refreshPoster(
+        SeriesImport $seriesImport,
+        OfficialSeriesMetadataResolver $metadataResolver,
+        SeriesPosterManager $posters,
+    ): RedirectResponse {
+        $seriesImport->loadMissing('series');
+        $series = $seriesImport->series;
+        if ($series === null) {
+            return back()->with('error', 'The series record for this import is unavailable.');
+        }
+
+        $sourceMetadata = $seriesImport->source_metadata ?? [];
+        $year = is_numeric($sourceMetadata['year'] ?? null) ? (int) $sourceMetadata['year'] : null;
+        $tmdbId = is_numeric($sourceMetadata['tmdb_id'] ?? null) ? (int) $sourceMetadata['tmdb_id'] : null;
         try {
-            $posterPath = $posters->ensure($seriesImport->loadMissing('series'), true);
+            $metadata = $metadataResolver->resolve($series->title, $year, $tmdbId);
         } catch (RuntimeException $exception) {
-            return back()->with('error', 'The official series poster could not be refreshed. '.$exception->getMessage());
+            return back()->with('error', 'Official series metadata could not be reached. '.$exception->getMessage());
+        }
+
+        if ($metadata === null) {
+            return back()->with('error', 'No exact official series title match was found.');
+        }
+
+        $sourceMetadata = [
+            ...$sourceMetadata,
+            'year' => $metadata['year'],
+            'tmdb_id' => $metadata['tmdb_id'],
+            'description' => $metadata['description'],
+            'poster_url' => $metadata['poster_url'],
+            'metadata_sources' => ['TMDb'],
+            'metadata_field_sources' => [
+                ...($metadata['description'] !== '' ? ['description' => 'TMDb'] : []),
+                ...(is_string($metadata['poster_url']) ? ['poster' => 'TMDb'] : []),
+            ],
+        ];
+
+        try {
+            $posterPath = $posters->applyMetadata($series, $sourceMetadata, true, $seriesImport);
+        } catch (RuntimeException $exception) {
+            return back()->with('error', 'Official series metadata could not be saved. '.$exception->getMessage());
         }
 
         if ($posterPath === null) {
-            return back()->with('error', 'No official poster is available for this series import.');
+            return back()->with('error', 'No official poster is available for this series.');
         }
 
-        return back()->with('status', 'Official series poster refreshed.');
+        return back()->with('status', 'Official series metadata and poster refreshed.');
     }
 
     /**
@@ -515,19 +573,14 @@ class SeriesImportController extends Controller
         });
     }
 
-    public function destroy(SeriesImport $seriesImport): RedirectResponse
+    public function destroy(SeriesImport $seriesImport, SeriesImportCleaner $cleaner): RedirectResponse
     {
-        if (! in_array($seriesImport->status, ['queued', 'starting', 'running', 'finalizing'], true)) {
-            return back()->with('error', 'This series import is no longer active.');
-        }
-
-        $seriesImport->update([
-            'status' => 'cancelled',
-            'phase' => 'Canceled',
-            'error' => null,
-        ]);
-        $seriesImport->items()->where('status', 'queued')->update(['status' => 'cancelled']);
-
-        return back()->with('status', 'Series import canceled.');
+        return match ($cleaner->cancelOrRemove((int) $seriesImport->getKey())) {
+            'cancelled' => back()->with('status', 'Series import canceled.'),
+            'removed' => back()->with('status', 'Series import removed. Completed episodes were preserved.'),
+            'running' => back()->with('error', 'This series import is still shutting down. Try removing it again shortly.'),
+            'temporary_files_failed' => back()->with('error', 'The series import was removed, but its temporary files could not be cleaned up.'),
+            default => back()->with('error', 'Only partial, failed, or cancelled series imports can be removed.'),
+        };
     }
 }

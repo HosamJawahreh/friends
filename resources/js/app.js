@@ -3141,6 +3141,8 @@ if (seriesImports) {
                 if (retrySubtitles) retrySubtitles.hidden = !item.can_retry_subtitles;
                 const cancel = row.querySelector('[data-series-import-cancel]');
                 if (cancel) cancel.hidden = !active;
+                const remove = row.querySelector('[data-series-import-remove]');
+                if (remove) remove.hidden = !['partial', 'failed', 'cancelled'].includes(item.status);
 
                 for (const episode of item.items || []) {
                     const key = `s${String(episode.season_number).padStart(2, '0')}e${String(episode.episode_number).padStart(2, '0')}`;

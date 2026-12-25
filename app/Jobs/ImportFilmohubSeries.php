@@ -51,7 +51,7 @@ class ImportFilmohubSeries
 
         try {
             try {
-                $seriesPosters->ensure($import);
+                $seriesPosters->ensure($import, true);
             } catch (RuntimeException $exception) {
                 $metadata = $import->source_metadata ?? [];
                 $metadata['poster_status'] = 'unavailable';

@@ -57,8 +57,10 @@ class SeriesImportWorkflowTest extends TestCase
         $series = Series::query()->where('slug', 'sherlock')->firstOrFail();
         $import = SeriesImport::query()->sole();
         $this->assertSame('Sherlock', $series->title);
+        $this->assertSame('A consulting detective solves crimes.', $series->description);
         $this->assertSame(2, $series->season_count);
         $this->assertSame(4, $import->total_episodes);
+        $this->assertSame('TMDb', $import->source_metadata['metadata_field_sources']['description']);
         $this->assertDatabaseCount('series_import_items', 4);
         $this->assertDatabaseHas('series_import_items', [
             'series_import_id' => $import->id,
@@ -90,6 +92,8 @@ class SeriesImportWorkflowTest extends TestCase
         $state = $this->completedSubtitleEpisodes($admin);
         $sourceMetadata = $state['import']->source_metadata;
         $sourceMetadata['poster_url'] = 'https://www.filmohub.com/api/img?p=sherlock';
+        $sourceMetadata['tmdb_id'] = 19885;
+        $sourceMetadata['description'] = 'Official Sherlock overview.';
         $state['import']->update([
             'status' => 'starting',
             'process_id' => getmypid(),
@@ -99,6 +103,7 @@ class SeriesImportWorkflowTest extends TestCase
         app()->call([new ImportFilmohubSeries($state['import']->id), 'handle']);
 
         $this->assertSame('series/sherlock/poster.webp', $state['import']->series->fresh()->poster_path);
+        $this->assertSame('Official Sherlock overview.', $state['import']->series->fresh()->description);
         Storage::disk('local')->assertExists('series/sherlock/poster.webp');
         Http::assertSentCount(1);
     }
@@ -112,11 +117,18 @@ class SeriesImportWorkflowTest extends TestCase
                 200,
                 ['Content-Type' => 'image/webp'],
             ),
+            'www.filmohub.com/api/search/stream*' => Http::response(
+                $this->seriesMetadataEvent('Official Sherlock overview.'),
+                200,
+                ['Content-Type' => 'text/event-stream'],
+            ),
         ]);
         Http::preventStrayRequests();
         $admin = User::factory()->create(['is_admin' => true]);
         $state = $this->completedSubtitleEpisodes($admin);
         $sourceMetadata = $state['import']->source_metadata;
+        $sourceMetadata['tmdb_id'] = 19885;
+        $sourceMetadata['description'] = 'Old Sherlock overview.';
         $sourceMetadata['poster_url'] = 'https://www.filmohub.com/api/img?p=sherlock';
         $state['import']->update(['source_metadata' => $sourceMetadata]);
 
@@ -124,12 +136,67 @@ class SeriesImportWorkflowTest extends TestCase
             ->from(route('admin.library.index'))
             ->post(route('admin.library.series.imports.refresh-poster', $state['import']))
             ->assertRedirect(route('admin.library.index'))
-            ->assertSessionHas('status', 'Official series poster refreshed.');
+            ->assertSessionHas('status', 'Official series metadata and poster refreshed.');
 
         $this->assertSame('series/sherlock/poster.webp', $state['import']->series->fresh()->poster_path);
+        $this->assertSame('Official Sherlock overview.', $state['import']->series->fresh()->description);
         $this->assertSame('available', $state['import']->fresh()->source_metadata['poster_status']);
         Storage::disk('local')->assertExists('series/sherlock/poster.webp');
-        Http::assertSentCount(1);
+        Http::assertSentCount(2);
+    }
+
+    #[DataProvider('terminalSeriesImportStatuses')]
+    public function test_admins_can_remove_terminal_series_imports_without_removing_completed_episodes(string $status): void
+    {
+        Storage::fake('local');
+        $admin = User::factory()->create(['is_admin' => true]);
+        $state = $this->completedSubtitleEpisodes($admin);
+        $state['import']->update(['status' => $status, 'process_id' => null]);
+        $temporaryPath = 'series/.imports/'.$state['import']->id.'/S01E01.partial.mp4';
+        Storage::disk('local')->put($temporaryPath, 'partial transfer');
+
+        $this->actingAs($admin)
+            ->from(route('admin.library.index'))
+            ->delete(route('admin.library.series.imports.destroy', $state['import']))
+            ->assertRedirect(route('admin.library.index'))
+            ->assertSessionHas('status', 'Series import removed. Completed episodes were preserved.');
+
+        $this->assertDatabaseMissing('series_imports', ['id' => $state['import']->id]);
+        $this->assertDatabaseMissing('series_import_items', ['series_import_id' => $state['import']->id]);
+        $this->assertModelExists($state['episodes'][0]->fresh());
+        $this->assertModelExists($state['import']->series->fresh());
+        Storage::disk('local')->assertMissing($temporaryPath);
+        Storage::disk('local')->assertExists($state['episodes'][0]->disk_path);
+    }
+
+    public static function terminalSeriesImportStatuses(): array
+    {
+        return [
+            'partial imports' => ['partial'],
+            'failed imports' => ['failed'],
+            'cancelled imports' => ['cancelled'],
+        ];
+    }
+
+    public function test_admins_cancel_active_series_imports_instead_of_removing_them(): void
+    {
+        Storage::fake('local');
+        $admin = User::factory()->create(['is_admin' => true]);
+        $state = $this->completedSubtitleEpisodes($admin);
+        $state['import']->update(['status' => 'running', 'process_id' => null]);
+
+        $this->actingAs($admin)
+            ->from(route('admin.library.index'))
+            ->delete(route('admin.library.series.imports.destroy', $state['import']))
+            ->assertRedirect(route('admin.library.index'))
+            ->assertSessionHas('status', 'Series import canceled.');
+
+        $this->assertDatabaseHas('series_imports', [
+            'id' => $state['import']->id,
+            'status' => 'cancelled',
+        ]);
+        $this->assertModelExists($state['episodes'][0]->fresh());
+        Storage::disk('local')->assertExists($state['episodes'][0]->disk_path);
     }
 
     public function test_members_cannot_start_a_series_import(): void
@@ -537,6 +604,25 @@ class SeriesImportWorkflowTest extends TestCase
                     'originalLanguage' => 'en',
                     'tmdbId' => 19885,
                     'overview' => 'A consulting detective solves crimes.',
+                    'genres' => ['Crime', 'Drama'],
+                ],
+                'source' => 'catalog',
+            ], JSON_THROW_ON_ERROR).PHP_EOL
+            .PHP_EOL.'event: done'.PHP_EOL.PHP_EOL;
+    }
+
+    private function seriesMetadataEvent(string $description): string
+    {
+        return 'event: result'.PHP_EOL
+            .'data: '.json_encode([
+                'title' => [
+                    'title' => 'Sherlock',
+                    'mediaType' => 'tv',
+                    'releaseYear' => 2010,
+                    'originalLanguage' => 'en',
+                    'tmdbId' => 19885,
+                    'overview' => $description,
+                    'posterUrl' => '/api/img?p=sherlock',
                     'genres' => ['Crime', 'Drama'],
                 ],
                 'source' => 'catalog',

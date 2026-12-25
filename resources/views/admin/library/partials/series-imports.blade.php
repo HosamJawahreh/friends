@@ -12,6 +12,7 @@
         @foreach ($seriesImports as $import)
             @php
                 $isActive = in_array($import->status, ['queued', 'starting', 'running', 'finalizing'], true);
+                $canRemove = in_array($import->status, ['partial', 'failed', 'cancelled'], true);
                 $progress = (int) $import->progress_percent;
                 $canRetrySubtitles = $import->canRetrySubtitles();
             @endphp
@@ -61,12 +62,10 @@
                     </ul>
                 </div>
                 <div class="movie-import-actions">
-                    @if (is_string($import->source_metadata['poster_url'] ?? null))
-                        <form method="POST" action="{{ route('admin.library.series.imports.refresh-poster', $import) }}">
-                            @csrf
-                            <button class="text-button" type="submit">Refresh official poster <span aria-hidden="true">↻</span></button>
-                        </form>
-                    @endif
+                    <form method="POST" action="{{ route('admin.library.series.imports.refresh-poster', $import) }}">
+                        @csrf
+                        <button class="text-button" type="submit">Refresh official metadata &amp; poster <span aria-hidden="true">↻</span></button>
+                    </form>
                     <form method="POST" action="{{ route('admin.library.series.imports.retry-subtitles', $import) }}" data-series-import-retry-subtitles @if (! $canRetrySubtitles) hidden @endif>
                         @csrf
                         <button class="text-button" type="submit">Retry missing Arabic subtitles <span aria-hidden="true">↻</span></button>
@@ -79,6 +78,11 @@
                         @csrf
                         @method('DELETE')
                         <button class="text-button movie-import-cancel" type="submit">Cancel import</button>
+                    </form>
+                    <form method="POST" action="{{ route('admin.library.series.imports.destroy', $import) }}" data-series-import-remove @if (! $canRemove) hidden @endif onsubmit="return confirm('Remove this import record and its temporary files? Completed episodes and the series will remain in the library.')">
+                        @csrf
+                        @method('DELETE')
+                        <button class="text-button movie-import-cancel" type="submit">Remove import</button>
                     </form>
                 </div>
             </li>
