@@ -179,7 +179,7 @@ class SeriesLibraryTest extends TestCase
 
         $html = (string) $response->getContent();
         $this->assertSame(2, substr_count($html, 'class="series-season-card-poster"'));
-        $this->assertSame(3, substr_count($html, route('series.poster', $series)));
+        $this->assertSame(2, substr_count($html, route('series.poster', $series)));
     }
 
     public function test_series_progress_is_private_to_each_users_library_cards(): void

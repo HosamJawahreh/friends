@@ -26,7 +26,6 @@ class SeriesController extends Controller
         return view('series.show', [
             'series' => $series,
             'seasonCounts' => $seasonCounts,
-            'totalEpisodes' => $seasonCounts->sum(),
         ]);
     }
 

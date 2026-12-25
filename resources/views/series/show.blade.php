@@ -6,26 +6,18 @@
     <div class="page-shell series-page">
         <a class="back-link" href="{{ route('friends-library.index', ['type' => 'series']) }}"><span aria-hidden="true">←</span> All series</a>
 
-        <section class="series-hero">
-            <img class="series-hero-art" src="{{ route('series.poster', $series) }}" alt="" fetchpriority="high">
+        <section class="series-hero" aria-labelledby="series-title">
             <div class="series-hero-copy">
-                <div class="eyebrow"><span class="eyebrow-dot"></span> YOUR PRIVATE SERIES LIBRARY</div>
-                <h1>{{ $series->title }}</h1>
+                <h1 id="series-title">{{ $series->title }}</h1>
                 @if ($series->description)
                     <p>{{ $series->description }}</p>
                 @endif
-                <span class="series-hero-count">
-                    {{ $seasonCounts->count() }} {{ $seasonCounts->count() === 1 ? 'season' : 'seasons' }}
-                    <i aria-hidden="true">·</i>
-                    {{ $totalEpisodes }} {{ $totalEpisodes === 1 ? 'episode' : 'episodes' }}
-                </span>
             </div>
         </section>
 
         <section class="content-section series-seasons" aria-labelledby="series-seasons-heading">
             <div class="section-heading">
                 <div>
-                    <div class="eyebrow">CHOOSE WHERE TO BEGIN</div>
                     <h2 id="series-seasons-heading">Seasons</h2>
                 </div>
             </div>
