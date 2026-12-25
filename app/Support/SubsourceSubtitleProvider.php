@@ -1,0 +1,932 @@
+<?php
+
+namespace App\Support;
+
+use Illuminate\Http\Client\Response;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
+use Throwable;
+use ZipArchive;
+
+class SubsourceSubtitleProvider implements SubtitleProvider
+{
+    public const CACHE_HOURS = 6;
+
+    private const MAX_DOWNLOAD_BYTES = 25_000_000;
+
+    private const MAX_TOTAL_EXTRACTED_BYTES = 25_000_000;
+
+    private const MAX_ARCHIVE_ENTRIES = 500;
+
+    private const MAX_SUBTITLE_PAGES = 10;
+
+    private const MAX_DOWNLOAD_ATTEMPTS = 10;
+
+    /**
+     * @return array{
+     *     path: string|null,
+     *     status: 'attached'|'no_match'|'not_configured'|'unavailable',
+     *     metadata?: array{provider: string, release?: string, uploader?: string}
+     * }
+     */
+    public function downloadBestMatch(
+        string $title,
+        ?int $year,
+        ?string $imdbId,
+        ?int $seasonNumber,
+        ?int $episodeNumber,
+        string $targetPath,
+        ?string $releaseName = null,
+        bool $refreshCache = false,
+    ): array {
+        $title = trim($title);
+        if ($title === '' || (($seasonNumber === null) !== ($episodeNumber === null))
+            || ($seasonNumber !== null && ($seasonNumber < 0 || $episodeNumber < 1))) {
+            Log::notice('SubSource subtitle search received incomplete title or episode details.', [
+                'season' => $seasonNumber,
+                'episode' => $episodeNumber,
+            ]);
+
+            return ['path' => null, 'status' => 'no_match'];
+        }
+
+        foreach (['srt', 'vtt'] as $extension) {
+            $existingPath = $targetPath.'.ar.'.$extension;
+            if (Storage::disk('local')->exists($existingPath)) {
+                return ['path' => $existingPath, 'status' => 'attached'];
+            }
+        }
+
+        $apiKey = config('services.subsource.api_key');
+        if (! is_string($apiKey) || trim($apiKey) === '') {
+            return ['path' => null, 'status' => 'not_configured'];
+        }
+
+        $baseUrl = $this->apiBaseUrl();
+        if ($baseUrl === null) {
+            Log::notice('SubSource subtitle API base URL is invalid.');
+
+            return ['path' => null, 'status' => 'unavailable'];
+        }
+
+        $searchPayload = $this->searchPayload($baseUrl, $title, $imdbId, $refreshCache);
+        if ($searchPayload === null) {
+            return ['path' => null, 'status' => 'unavailable'];
+        }
+
+        $mediaResults = $this->matchingMediaResults(
+            $searchPayload['data'],
+            $title,
+            $year,
+            $imdbId,
+            $seasonNumber,
+        );
+
+        if ($mediaResults === [] && $this->validImdbId($imdbId)) {
+            $textSearchPayload = $this->cachedPayload(
+                $baseUrl,
+                '/movies/search',
+                ['searchType' => 'text', 'q' => $this->searchTitle($title)],
+                $refreshCache,
+            );
+            if ($textSearchPayload === null) {
+                return ['path' => null, 'status' => 'unavailable'];
+            }
+
+            $mediaResults = $this->matchingMediaResults(
+                $textSearchPayload['data'],
+                $title,
+                $year,
+                $imdbId,
+                $seasonNumber,
+            );
+        }
+
+        if ($mediaResults === []) {
+            return ['path' => null, 'status' => 'no_match'];
+        }
+
+        $hadDownloadFailure = false;
+        $searchWasTruncated = false;
+        $downloadAttempts = 0;
+
+        foreach ($mediaResults as $mediaResult) {
+            $movieId = filter_var($mediaResult['movieId'] ?? null, FILTER_VALIDATE_INT);
+            if (! is_int($movieId) || $movieId < 1) {
+                continue;
+            }
+
+            $pageCount = 1;
+            for ($page = 1; $page <= $pageCount; $page++) {
+                $payload = $this->cachedPayload(
+                    $baseUrl,
+                    '/subtitles',
+                    [
+                        'movieId' => $movieId,
+                        'language' => 'arabic',
+                        'hearingImpaired' => false,
+                        'page' => $page,
+                    ],
+                    $refreshCache,
+                );
+                if ($payload === null) {
+                    return ['path' => null, 'status' => 'unavailable'];
+                }
+
+                $pagination = is_array($payload['pagination'] ?? null) ? $payload['pagination'] : [];
+                $reportedPages = filter_var($pagination['pages'] ?? 1, FILTER_VALIDATE_INT);
+                $pageCount = max(1, is_int($reportedPages) ? $reportedPages : 1);
+                if ($pageCount > self::MAX_SUBTITLE_PAGES) {
+                    $searchWasTruncated = true;
+                    $pageCount = self::MAX_SUBTITLE_PAGES;
+                }
+
+                $candidates = array_values(array_filter(
+                    $payload['data'],
+                    fn (mixed $candidate): bool => is_array($candidate)
+                        && $this->isArabicCandidate($candidate, $movieId),
+                ));
+                usort(
+                    $candidates,
+                    fn (array $left, array $right): int => $this->candidateScore(
+                        $right,
+                        $releaseName,
+                    ) <=> $this->candidateScore($left, $releaseName),
+                );
+
+                foreach ($candidates as $candidate) {
+                    if ($this->releaseConflicts($releaseName, $this->releaseNames($candidate))) {
+                        continue;
+                    }
+
+                    $subtitleId = filter_var($candidate['subtitleId'] ?? null, FILTER_VALIDATE_INT);
+                    if (! is_int($subtitleId) || $subtitleId < 1) {
+                        continue;
+                    }
+
+                    if ($downloadAttempts >= self::MAX_DOWNLOAD_ATTEMPTS) {
+                        $searchWasTruncated = true;
+
+                        break 3;
+                    }
+                    $downloadAttempts++;
+
+                    $download = $this->downloadPayload($baseUrl, $subtitleId, $refreshCache);
+                    if ($download === null) {
+                        $hadDownloadFailure = true;
+
+                        continue;
+                    }
+
+                    $subtitle = $this->subtitleFromDownload(
+                        $download['contents'],
+                        $download['filename'],
+                        $seasonNumber,
+                        $episodeNumber,
+                        $releaseName,
+                    );
+                    if ($subtitle === null) {
+                        $hadDownloadFailure = true;
+
+                        continue;
+                    }
+                    if ($subtitle === []) {
+                        continue;
+                    }
+
+                    $path = $targetPath.'.ar.'.$subtitle['extension'];
+                    try {
+                        $saved = Storage::disk('local')->put($path, $subtitle['contents']);
+                    } catch (Throwable $exception) {
+                        Log::warning('SubSource subtitle could not be saved to private storage.', [
+                            'exception' => $exception::class,
+                            'season' => $seasonNumber,
+                            'episode' => $episodeNumber,
+                        ]);
+
+                        return ['path' => null, 'status' => 'unavailable'];
+                    }
+
+                    if (! $saved) {
+                        Log::warning('SubSource subtitle could not be saved to private storage.', [
+                            'season' => $seasonNumber,
+                            'episode' => $episodeNumber,
+                        ]);
+
+                        return ['path' => null, 'status' => 'unavailable'];
+                    }
+
+                    return [
+                        'path' => $path,
+                        'status' => 'attached',
+                        'metadata' => $this->subtitleMetadata($candidate, $releaseName),
+                    ];
+                }
+            }
+        }
+
+        return [
+            'path' => null,
+            'status' => $hadDownloadFailure || $searchWasTruncated ? 'unavailable' : 'no_match',
+        ];
+    }
+
+    private function apiBaseUrl(): ?string
+    {
+        $baseUrl = config('services.subsource.base_url');
+        if (! is_string($baseUrl)) {
+            return null;
+        }
+
+        $baseUrl = rtrim(trim($baseUrl), '/');
+        $parts = parse_url($baseUrl);
+
+        return is_array($parts)
+            && strtolower((string) ($parts['scheme'] ?? '')) === 'https'
+            && strtolower((string) ($parts['host'] ?? '')) === 'api.subsource.net'
+            && (! isset($parts['port']) || (int) $parts['port'] === 443)
+            && ! isset($parts['user'])
+            && ! isset($parts['pass'])
+            && ($parts['path'] ?? '') === '/api/v1'
+            && ! isset($parts['query'])
+            && ! isset($parts['fragment'])
+                ? $baseUrl
+                : null;
+    }
+
+    /**
+     * @return array{success: true, data: array<mixed>}|null
+     */
+    private function searchPayload(string $baseUrl, string $title, ?string $imdbId, bool $refreshCache): ?array
+    {
+        if ($this->validImdbId($imdbId)) {
+            return $this->cachedPayload(
+                $baseUrl,
+                '/movies/search',
+                ['searchType' => 'imdb', 'imdb' => $imdbId],
+                $refreshCache,
+            );
+        }
+
+        return $this->cachedPayload(
+            $baseUrl,
+            '/movies/search',
+            ['searchType' => 'text', 'q' => $this->searchTitle($title)],
+            $refreshCache,
+        );
+    }
+
+    /**
+     * @param  array<mixed>  $results
+     * @return list<array<string, mixed>>
+     */
+    private function matchingMediaResults(
+        array $results,
+        string $title,
+        ?int $year,
+        ?string $imdbId,
+        ?int $seasonNumber,
+    ): array {
+        $normalizedTitle = $this->normalizeTitle($title);
+        $isSeries = $seasonNumber !== null;
+
+        $matches = array_values(array_filter($results, function (mixed $result) use (
+            $normalizedTitle,
+            $year,
+            $imdbId,
+            $seasonNumber,
+            $isSeries,
+        ): bool {
+            if (! is_array($result)) {
+                return false;
+            }
+
+            $resultTitle = is_string($result['title'] ?? null) ? $result['title'] : '';
+            $alternateTitle = is_string($result['alternateTitle'] ?? null) ? $result['alternateTitle'] : '';
+            if ($normalizedTitle !== $this->normalizeTitle($resultTitle)
+                && $normalizedTitle !== $this->normalizeTitle($alternateTitle)) {
+                return false;
+            }
+
+            if ($this->validImdbId($imdbId) && ($result['imdbId'] ?? null) !== $imdbId) {
+                return false;
+            }
+
+            if ($year !== null && (! is_numeric($result['releaseYear'] ?? null)
+                || (int) $result['releaseYear'] !== $year)) {
+                return false;
+            }
+
+            $type = mb_strtolower(trim((string) ($result['type'] ?? '')));
+            if ($isSeries) {
+                $resultSeason = filter_var($result['season'] ?? null, FILTER_VALIDATE_INT);
+
+                return in_array($type, ['series', 'tvseries', 'tv series', 'tv-series'], true)
+                    && $resultSeason === $seasonNumber;
+            }
+
+            return $type === 'movie' && ($result['season'] ?? null) === null;
+        }));
+
+        usort(
+            $matches,
+            static fn (array $left, array $right): int => (int) ($right['subtitleCount'] ?? 0)
+                <=> (int) ($left['subtitleCount'] ?? 0),
+        );
+
+        return $matches;
+    }
+
+    /**
+     * @param  array<string, int|string|bool>  $query
+     * @return array{success: true, data: array<mixed>}|null
+     */
+    private function cachedPayload(string $baseUrl, string $path, array $query, bool $refreshCache): ?array
+    {
+        $url = $baseUrl.$path;
+        $cacheKey = 'subsource:response:'.hash('sha256', $url.'?'.http_build_query($query));
+
+        if (! $refreshCache) {
+            try {
+                $cached = Cache::get($cacheKey);
+                if (is_array($cached)) {
+                    return $cached;
+                }
+            } catch (Throwable $exception) {
+                Log::notice('SubSource subtitle API response cache could not be read.', [
+                    'exception' => $exception::class,
+                ]);
+            }
+        }
+
+        try {
+            $response = $this->throttledGet($url, $query);
+        } catch (Throwable $exception) {
+            Log::notice('SubSource subtitle API request could not be completed.', [
+                'exception' => $exception::class,
+                'endpoint' => $path,
+            ]);
+
+            return null;
+        }
+
+        if (! $response->successful()) {
+            Log::notice('SubSource subtitle API returned a non-success response.', [
+                'http_status' => $response->status(),
+                'endpoint' => $path,
+            ]);
+
+            return null;
+        }
+
+        $payload = $response->json();
+        if (! is_array($payload) || ($payload['success'] ?? null) !== true
+            || ! is_array($payload['data'] ?? null)) {
+            Log::notice('SubSource subtitle API returned an invalid response payload.', [
+                'endpoint' => $path,
+            ]);
+
+            return null;
+        }
+
+        try {
+            Cache::put($cacheKey, $payload, now()->addHours(self::CACHE_HOURS));
+        } catch (Throwable $exception) {
+            Log::notice('SubSource subtitle API response could not be cached.', [
+                'exception' => $exception::class,
+                'endpoint' => $path,
+            ]);
+        }
+
+        return $payload;
+    }
+
+    private function throttledGet(string $url, array $query): Response
+    {
+        $apiKey = trim((string) config('services.subsource.api_key'));
+
+        return Cache::lock('subsource:request-interval', 30)->block(30, function () use ($url, $query, $apiKey): Response {
+            $lastRequestAt = Cache::get('subsource:last-request-at');
+            if (is_numeric($lastRequestAt)) {
+                $delay = 1 - (microtime(true) - (float) $lastRequestAt);
+                if ($delay > 0) {
+                    usleep((int) ceil($delay * 1_000_000));
+                }
+            }
+
+            Cache::put('subsource:last-request-at', microtime(true), now()->addMinutes(2));
+
+            return Http::withHeaders(['X-API-Key' => $apiKey])
+                ->connectTimeout(5)
+                ->timeout(20)
+                ->withoutRedirecting()
+                ->get($url, $query);
+        });
+    }
+
+    private function downloadPayload(string $baseUrl, int $subtitleId, bool $refreshCache): ?array
+    {
+        $cacheKey = 'subsource:download:'.$subtitleId;
+        if (! $refreshCache) {
+            try {
+                $cached = Cache::get($cacheKey);
+                if (is_array($cached) && is_string($cached['contents'] ?? null)) {
+                    return $cached;
+                }
+            } catch (Throwable $exception) {
+                Log::notice('SubSource subtitle download cache could not be read.', [
+                    'exception' => $exception::class,
+                    'subtitle_id' => $subtitleId,
+                ]);
+            }
+        }
+
+        try {
+            $response = $this->throttledGet($baseUrl.'/subtitles/'.$subtitleId.'/download', []);
+        } catch (Throwable $exception) {
+            Log::notice('SubSource subtitle download request could not be completed.', [
+                'exception' => $exception::class,
+                'subtitle_id' => $subtitleId,
+            ]);
+
+            return null;
+        }
+
+        $contents = $response->body();
+        if (! $response->successful() || $contents === '' || strlen($contents) > self::MAX_DOWNLOAD_BYTES
+            || (! str_starts_with($contents, 'PK')
+                && $this->subtitleExtension($this->filenameFromHeader($response), $contents) === null)) {
+            Log::notice('SubSource subtitle download returned an invalid response.', [
+                'http_status' => $response->status(),
+                'content_length' => strlen($contents),
+                'subtitle_id' => $subtitleId,
+            ]);
+
+            return null;
+        }
+
+        $download = [
+            'contents' => $contents,
+            'filename' => $this->filenameFromHeader($response),
+        ];
+
+        try {
+            Cache::put($cacheKey, $download, now()->addHours(self::CACHE_HOURS));
+        } catch (Throwable $exception) {
+            Log::notice('SubSource subtitle download could not be cached.', [
+                'exception' => $exception::class,
+                'subtitle_id' => $subtitleId,
+            ]);
+        }
+
+        return $download;
+    }
+
+    private function filenameFromHeader(Response $response): string
+    {
+        $disposition = (string) $response->header('Content-Disposition');
+        if (preg_match('/filename="?([^";]+)"?/i', $disposition, $matches) !== 1) {
+            return 'subtitle';
+        }
+
+        return basename(str_replace('\\', '/', trim($matches[1])));
+    }
+
+    /**
+     * @param  array<string, mixed>  $candidate
+     */
+    private function isArabicCandidate(array $candidate, int $movieId): bool
+    {
+        $language = mb_strtolower(trim((string) ($candidate['language'] ?? '')));
+        if (! in_array($language, ['arabic', 'ar', 'ara'], true)
+            || (string) ($candidate['movieId'] ?? '') !== (string) $movieId
+            || $this->isTrue($candidate['hearingImpaired'] ?? false)) {
+            return false;
+        }
+
+        return filter_var($candidate['subtitleId'] ?? null, FILTER_VALIDATE_INT) !== false;
+    }
+
+    private function isTrue(mixed $value): bool
+    {
+        return $value === true || $value === 1 || $value === '1';
+    }
+
+    /**
+     * @param  array<string, mixed>  $candidate
+     */
+    private function candidateScore(array $candidate, ?string $releaseName): int
+    {
+        $releaseScore = 0;
+        foreach ($this->releaseNames($candidate) as $candidateRelease) {
+            $releaseScore = max($releaseScore, $this->releaseMatchScore($candidateRelease, $releaseName));
+        }
+
+        return ($releaseScore * 1_000_000)
+            + ((int) ($candidate['downloads'] ?? 0) * 100)
+            + ((int) ($candidate['rating'] ?? 0));
+    }
+
+    /**
+     * @param  array<string, mixed>  $candidate
+     * @return list<string>
+     */
+    private function releaseNames(array $candidate): array
+    {
+        $releaseInfo = $candidate['releaseInfo'] ?? [];
+        if (is_string($releaseInfo) && trim($releaseInfo) !== '') {
+            return [trim($releaseInfo)];
+        }
+
+        if (! is_array($releaseInfo)) {
+            return [];
+        }
+
+        return array_values(array_filter(
+            $releaseInfo,
+            static fn (mixed $release): bool => is_string($release) && trim($release) !== '',
+        ));
+    }
+
+    /**
+     * @param  list<string>  $candidateReleases
+     */
+    private function releaseConflicts(?string $releaseName, array $candidateReleases): bool
+    {
+        if ($releaseName === null || trim($releaseName) === '' || $candidateReleases === []) {
+            return false;
+        }
+
+        foreach ($candidateReleases as $candidateRelease) {
+            if (! $this->releaseStringsConflict($releaseName, $candidateRelease)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private function releaseStringsConflict(string $requested, string $candidate): bool
+    {
+        $featureGroups = [
+            'resolution' => [
+                '2160' => ['2160p', '4k', 'uhd'],
+                '1080p' => ['1080p'],
+                '1080i' => ['1080i'],
+                '720p' => ['720p'],
+                '576p' => ['576p'],
+                '480p' => ['480p'],
+                '360p' => ['360p'],
+            ],
+            'source' => [
+                'bluray' => ['bluray', 'brrip', 'bdrip'],
+                'web' => ['webdl', 'webrip'],
+                'hdtv' => ['hdtv', 'pdtv'],
+                'dvd' => ['dvdrip', 'dvdr'],
+            ],
+            'codec' => [
+                'h264' => ['x264', 'h264', 'avc'],
+                'h265' => ['x265', 'h265', 'hevc'],
+            ],
+        ];
+        $requested = $this->compactRelease($requested);
+        $candidate = $this->compactRelease($candidate);
+
+        foreach ($featureGroups as $features) {
+            $requestedFeature = $this->releaseFeature($requested, $features);
+            $candidateFeature = $this->releaseFeature($candidate, $features);
+
+            if ($requestedFeature !== null && $candidateFeature !== null
+                && $requestedFeature !== $candidateFeature) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @param  array<string, list<string>>  $features
+     */
+    private function releaseFeature(string $release, array $features): ?string
+    {
+        foreach ($features as $feature => $tokens) {
+            foreach ($tokens as $token) {
+                if (str_contains($release, $token)) {
+                    return $feature;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private function compactRelease(string $release): string
+    {
+        return preg_replace('/[^a-z0-9]+/i', '', mb_strtolower($release)) ?? mb_strtolower($release);
+    }
+
+    private function releaseMatchScore(string $candidate, ?string $releaseName): int
+    {
+        if ($releaseName === null || trim($releaseName) === '') {
+            return 0;
+        }
+
+        $requestedTokens = preg_split(
+            '/[^\pL\pN]+/u',
+            mb_strtolower($releaseName),
+            -1,
+            PREG_SPLIT_NO_EMPTY,
+        ) ?: [];
+        $candidateTokens = preg_split(
+            '/[^\pL\pN]+/u',
+            mb_strtolower($candidate),
+            -1,
+            PREG_SPLIT_NO_EMPTY,
+        ) ?: [];
+
+        return count(array_intersect(array_unique($requestedTokens), array_unique($candidateTokens)));
+    }
+
+    /**
+     * @return array{contents: string, extension: 'srt'|'vtt', filename: string}|array{}|null
+     */
+    private function subtitleFromDownload(
+        string $contents,
+        string $filename,
+        ?int $seasonNumber,
+        ?int $episodeNumber,
+        ?string $releaseName,
+    ): ?array {
+        if (str_starts_with($contents, 'PK')) {
+            $entries = $this->archiveEntries(
+                $contents,
+                $seasonNumber,
+                $episodeNumber,
+                $releaseName,
+            );
+            if ($entries === null) {
+                return null;
+            }
+        } else {
+            $entries = [['filename' => $filename, 'contents' => $contents]];
+        }
+
+        $matches = [];
+        foreach ($entries as $entry) {
+            $extension = $this->subtitleExtension($entry['filename'], $entry['contents']);
+            if ($extension === null
+                || ($seasonNumber !== null && ! $this->fileMatchesEpisode(
+                    $entry['filename'],
+                    $seasonNumber,
+                    $episodeNumber,
+                ))
+                || $this->releaseStringsConflict($releaseName ?? '', $entry['filename'])) {
+                continue;
+            }
+
+            $utf8 = SubtitleText::toUtf8($entry['contents']);
+            if ($utf8 === null || ! SubtitleText::containsArabic($utf8)
+                || ! $this->containsSubtitleCues($utf8, $extension)) {
+                continue;
+            }
+
+            $matches[] = [
+                'contents' => $utf8,
+                'extension' => $extension,
+                'filename' => $entry['filename'],
+            ];
+        }
+
+        usort($matches, function (array $left, array $right) use ($releaseName): int {
+            $extensionScore = (int) ($right['extension'] === 'srt') <=> (int) ($left['extension'] === 'srt');
+            if ($extensionScore !== 0) {
+                return $extensionScore;
+            }
+
+            return $this->releaseMatchScore($right['filename'], $releaseName)
+                <=> $this->releaseMatchScore($left['filename'], $releaseName);
+        });
+
+        return $matches[0] ?? [];
+    }
+
+    /**
+     * @return list<array{filename: string, contents: string}>|null
+     */
+    private function archiveEntries(
+        string $contents,
+        ?int $seasonNumber,
+        ?int $episodeNumber,
+        ?string $releaseName,
+    ): ?array {
+        if (! class_exists(ZipArchive::class)) {
+            Log::warning('SubSource returned a subtitle archive but the PHP ZIP extension is unavailable.');
+
+            return null;
+        }
+
+        $temporaryPath = tempnam(sys_get_temp_dir(), 'subsource-');
+        if ($temporaryPath === false) {
+            Log::warning('A temporary SubSource archive could not be created.');
+
+            return null;
+        }
+
+        try {
+            if (file_put_contents($temporaryPath, $contents, LOCK_EX) === false) {
+                Log::warning('A temporary SubSource archive could not be written.');
+
+                return null;
+            }
+
+            $archive = new ZipArchive;
+            if ($archive->open($temporaryPath) !== true) {
+                Log::notice('SubSource returned an unreadable subtitle archive.');
+
+                return null;
+            }
+
+            try {
+                if ($archive->numFiles > self::MAX_ARCHIVE_ENTRIES) {
+                    Log::notice('SubSource subtitle archive contains too many entries.', [
+                        'entries' => $archive->numFiles,
+                    ]);
+
+                    return null;
+                }
+
+                $entries = [];
+                $totalExtractedBytes = 0;
+                for ($index = 0; $index < $archive->numFiles; $index++) {
+                    $archiveName = $archive->getNameIndex($index);
+                    if (! is_string($archiveName)) {
+                        continue;
+                    }
+
+                    $filename = basename(str_replace('\\', '/', $archiveName));
+                    if (! in_array(strtolower(pathinfo($filename, PATHINFO_EXTENSION)), ['srt', 'vtt'], true)) {
+                        continue;
+                    }
+                    if (($seasonNumber !== null && ! $this->fileMatchesEpisode(
+                        $filename,
+                        $seasonNumber,
+                        $episodeNumber,
+                    )) || $this->releaseStringsConflict($releaseName ?? '', $filename)) {
+                        continue;
+                    }
+
+                    $stat = $archive->statIndex($index);
+                    if (! is_array($stat)) {
+                        continue;
+                    }
+
+                    $entrySize = (int) ($stat['size'] ?? 0);
+                    if ($entrySize < 0 || $entrySize > self::MAX_DOWNLOAD_BYTES
+                        || $totalExtractedBytes + $entrySize > self::MAX_TOTAL_EXTRACTED_BYTES) {
+                        Log::notice('SubSource subtitle archive entry exceeds the extraction size limit.', [
+                            'filename' => $filename,
+                        ]);
+
+                        return null;
+                    }
+
+                    $stream = $archive->getStream($archiveName);
+                    if (! is_resource($stream)) {
+                        continue;
+                    }
+
+                    try {
+                        $subtitleContents = stream_get_contents(
+                            $stream,
+                            min(self::MAX_DOWNLOAD_BYTES, self::MAX_TOTAL_EXTRACTED_BYTES - $totalExtractedBytes) + 1,
+                        );
+                    } finally {
+                        fclose($stream);
+                    }
+
+                    if (! is_string($subtitleContents)
+                        || strlen($subtitleContents) > self::MAX_DOWNLOAD_BYTES
+                        || $totalExtractedBytes + strlen($subtitleContents) > self::MAX_TOTAL_EXTRACTED_BYTES) {
+                        Log::notice('SubSource subtitle archive entry exceeded its extraction size limit.', [
+                            'filename' => $filename,
+                        ]);
+
+                        return null;
+                    }
+
+                    if (is_string($subtitleContents)) {
+                        $entries[] = ['filename' => $filename, 'contents' => $subtitleContents];
+                        $totalExtractedBytes += strlen($subtitleContents);
+                    }
+                }
+
+                return $entries;
+            } finally {
+                $archive->close();
+            }
+        } finally {
+            if (is_file($temporaryPath) && ! unlink($temporaryPath)) {
+                Log::warning('A temporary SubSource archive could not be removed.', [
+                    'temporary_path' => $temporaryPath,
+                ]);
+            }
+        }
+    }
+
+    private function fileMatchesEpisode(string $filename, int $seasonNumber, ?int $episodeNumber): bool
+    {
+        if ($episodeNumber === null) {
+            return false;
+        }
+
+        $patterns = [
+            '/\bS(?<season>\d{1,2})[ ._-]*E(?<episode>\d{1,3})\b/i',
+            '/\b(?<season>\d{1,2})x(?<episode>\d{1,3})\b/i',
+            '/\bS(?<season>\d{1,2})\b.*?\bEpisode[ ._-]*(?<episode>\d{1,3})\b/i',
+            '/\bSeason[ ._-]*(?<season>\d{1,2})\b.*?\bEpisode[ ._-]*(?<episode>\d{1,3})\b/i',
+        ];
+
+        foreach ($patterns as $pattern) {
+            if (preg_match($pattern, $filename, $match) === 1) {
+                return (int) $match['season'] === $seasonNumber
+                    && (int) $match['episode'] === $episodeNumber;
+            }
+        }
+
+        return false;
+    }
+
+    private function subtitleExtension(string $filename, string $contents): ?string
+    {
+        $extension = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
+        if (in_array($extension, ['srt', 'vtt'], true)) {
+            return $extension;
+        }
+
+        if (str_starts_with(ltrim($contents, "\xEF\xBB\xBF \t\n\r"), 'WEBVTT')) {
+            return 'vtt';
+        }
+
+        return preg_match('/\d{2}:\d{2}:\d{2}[,.]\d{3}\s+-->/m', $contents) === 1 ? 'srt' : null;
+    }
+
+    private function containsSubtitleCues(string $contents, string $extension): bool
+    {
+        return $extension === 'vtt'
+            ? str_starts_with(ltrim($contents, "\xEF\xBB\xBF \t\n\r"), 'WEBVTT')
+                && preg_match('/\d{2}:\d{2}\.\d{3}\s+-->/m', $contents) === 1
+            : preg_match('/\d{2}:\d{2}:\d{2}[,.]\d{3}\s+-->/m', $contents) === 1;
+    }
+
+    private function subtitleMetadata(array $candidate, ?string $releaseName): array
+    {
+        $metadata = ['provider' => 'SubSource'];
+        $releases = $this->releaseNames($candidate);
+        usort(
+            $releases,
+            fn (string $left, string $right): int => $this->releaseMatchScore($right, $releaseName)
+                <=> $this->releaseMatchScore($left, $releaseName),
+        );
+        if (is_string($releases[0] ?? null) && trim($releases[0]) !== '') {
+            $metadata['release'] = trim($releases[0]);
+        }
+
+        $contributors = $candidate['contributors'] ?? [];
+        if (is_array($contributors)) {
+            foreach ($contributors as $contributor) {
+                if (is_array($contributor) && is_string($contributor['displayname'] ?? null)
+                    && trim($contributor['displayname']) !== '') {
+                    $metadata['uploader'] = trim($contributor['displayname']);
+
+                    break;
+                }
+            }
+        }
+        if (! isset($metadata['uploader']) && is_numeric($candidate['uploaderId'] ?? null)) {
+            $metadata['uploader'] = (string) $candidate['uploaderId'];
+        }
+
+        return $metadata;
+    }
+
+    private function searchTitle(string $title): string
+    {
+        return trim(preg_replace('/\s*\((?:19|20)\d{2}\)\s*$/', '', $title) ?? $title);
+    }
+
+    private function normalizeTitle(string $title): string
+    {
+        $title = mb_strtolower($this->searchTitle($title));
+        $normalized = preg_replace('/[^\pL\pN]+/u', ' ', $title);
+
+        return trim(is_string($normalized) ? $normalized : $title);
+    }
+
+    private function validImdbId(?string $imdbId): bool
+    {
+        return is_string($imdbId) && preg_match('/^tt\d+$/', $imdbId) === 1;
+    }
+}

@@ -10,7 +10,7 @@ use App\Support\MovieImportIdentity;
 use App\Support\MovieLibraryWriter;
 use App\Support\MovieSourceRegistry;
 use App\Support\PosterArtworkGenerator;
-use App\Support\Subf2mSubtitleProvider;
+use App\Support\SubsourceSubtitleProvider;
 use Illuminate\Contracts\Process\InvokedProcess;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Support\Facades\Http;
@@ -207,7 +207,7 @@ class ImportMovie
             ]);
             if (in_array($subtitle['status'], ['no_match', 'not_configured', 'unavailable'], true)) {
                 $importMetadata['subtitle_auto_retry_after'] = now()
-                    ->addHours(Subf2mSubtitleProvider::CACHE_HOURS)
+                    ->addHours(SubsourceSubtitleProvider::CACHE_HOURS)
                     ->toIso8601String();
             } else {
                 unset($importMetadata['subtitle_auto_retry_after']);

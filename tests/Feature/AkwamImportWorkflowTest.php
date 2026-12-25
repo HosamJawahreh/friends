@@ -85,9 +85,11 @@ class AkwamImportWorkflowTest extends TestCase
             'services.ffprobe_binary' => '/usr/bin/true',
             'services.ffmpeg_ca_file' => $caFile,
             'services.subdl.api_key' => 'test-subdl-key',
+            'services.subsource.api_key' => 'test-subsource-key',
+            'services.subsource.base_url' => 'https://api.subsource.net/api/v1',
         ]);
         Http::fake([
-            'subf2m.co/subtitles/searchbytitle*' => Http::response('Temporarily unavailable', 503),
+            'api.subsource.net/api/v1/movies/search*' => Http::response(['error' => 'temporarily unavailable'], 503),
             'qfilm.tv/download/movie/2e4b1526d' => Http::response('<a href="https://liiivideo.com/dl/fail480_h">480p direct</a>', 200),
             'liiivideo.com/dl/fail480_h' => Http::response('', 404),
             'mp4plus.cyou/embed-m9hv8jz8rse7.html' => Http::response($this->akwamMp4PlayerHtml(), 200),
@@ -183,10 +185,11 @@ class AkwamImportWorkflowTest extends TestCase
         $movie = Movie::query()->sole();
         $this->assertSame('ar', $movie->subtitle_language);
         $this->assertSame('attached', $movie->source_metadata['subtitle_status']);
+        $this->assertSame('SubDL', $movie->source_metadata['subtitle_metadata']['provider']);
         Storage::disk('local')->assertExists($movie->subtitle_path);
         Http::assertSent(fn (Request $request): bool => str_starts_with(
             $request->url(),
-            'https://subf2m.co/subtitles/searchbytitle',
+            'https://api.subsource.net/api/v1/movies/search',
         ));
     }
 

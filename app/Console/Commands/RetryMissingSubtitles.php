@@ -8,7 +8,7 @@ use App\Models\SeriesImport;
 use App\Models\SeriesImportItem;
 use App\Support\MovieSubtitleRetryService;
 use App\Support\SeriesImportProcessLauncher;
-use App\Support\Subf2mSubtitleProvider;
+use App\Support\SubsourceSubtitleProvider;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -100,7 +100,7 @@ class RetryMissingSubtitles extends Command
     private function retryAfterTimestamp(): string
     {
         return now()
-            ->addHours(Subf2mSubtitleProvider::CACHE_HOURS)
+            ->addHours(SubsourceSubtitleProvider::CACHE_HOURS)
             ->toIso8601String();
     }
 

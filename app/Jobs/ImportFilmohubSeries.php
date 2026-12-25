@@ -11,7 +11,7 @@ use App\Support\FilmohubSubtitleProvider;
 use App\Support\MediaResponseUrlValidator;
 use App\Support\PrivatePosterManager;
 use App\Support\SeriesPosterManager;
-use App\Support\Subf2mSubtitleProvider;
+use App\Support\SubsourceSubtitleProvider;
 use Illuminate\Contracts\Process\InvokedProcess;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
@@ -592,7 +592,7 @@ class ImportFilmohubSeries
                     }
 
                     $sourceMetadata['subtitle_auto_retry_after'] = now()
-                        ->addHours(Subf2mSubtitleProvider::CACHE_HOURS)
+                        ->addHours(SubsourceSubtitleProvider::CACHE_HOURS)
                         ->toIso8601String();
                     $item->update(['source_metadata' => $sourceMetadata]);
                 }

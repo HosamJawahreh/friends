@@ -8,7 +8,7 @@ use Throwable;
 class FilmohubSubtitleProvider
 {
     public function __construct(
-        private Subf2mSubtitleProvider $primaryProvider,
+        private SubsourceSubtitleProvider $primaryProvider,
         private SubdlSubtitleProvider $fallbackProvider,
     ) {}
 

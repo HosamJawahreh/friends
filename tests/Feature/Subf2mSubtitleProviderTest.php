@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Support\FilmohubSubtitleProvider;
 use App\Support\SubdlSubtitleProvider;
 use App\Support\Subf2mSubtitleProvider;
+use App\Support\SubsourceSubtitleProvider;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -16,36 +17,23 @@ use ZipArchive;
 
 class Subf2mSubtitleProviderTest extends TestCase
 {
-    public function test_downloads_an_exact_arabic_movie_subtitle_and_caches_search_pages(): void
+    public function test_uses_subsource_as_the_primary_movie_subtitle_provider(): void
     {
-        Storage::fake('local');
-        Http::fake([
-            'subf2m.co/subtitles/searchbytitle*' => Http::response($this->searchResults(
-                '/subtitles/john-q',
-                'John Q. (2002)',
-            )),
-            'subf2m.co/subtitles/john-q' => Http::response($this->titlePage('John Q.', 2002, 'tt0251160')),
-            'subf2m.co/subtitles/john-q/arabic' => Http::response($this->subtitleList(
-                'John Q. 720p BluRay',
-                'AlyManzalawy',
-                '/subtitles/john-q/arabic/2980592',
-            )),
-            'subf2m.co/subtitles/john-q/arabic/2980592' => Http::response($this->subtitleDetail(
-                'John Q.',
-                'John Q. 720p BluRay',
-                'AlyManzalawy',
-            )),
-            'subf2m.co/subtitles/john-q/arabic/2980592/download' => Http::response('', 302, [
-                'Location' => 'https://isubcdn.com/subtitles/john-q-arabic.zip',
-            ]),
-            'isubcdn.com/subtitles/john-q-arabic.zip' => Http::response(
-                file_get_contents(base_path('tests/Fixtures/Subtitles/utf-8.srt')),
-            ),
-        ]);
-        Http::preventStrayRequests();
+        $primary = \Mockery::mock(SubsourceSubtitleProvider::class);
+        $primary->shouldReceive('downloadBestMatch')
+            ->once()
+            ->with('John Q', 2002, 'tt0251160', null, null, 'movies/john-q', null)
+            ->andReturn([
+                'path' => 'movies/john-q.ar.srt',
+                'status' => 'attached',
+                'metadata' => ['provider' => 'SubSource'],
+            ]);
+        $fallback = \Mockery::mock(SubdlSubtitleProvider::class);
+        $fallback->shouldNotReceive('downloadBestMatch');
+        $this->app->instance(SubsourceSubtitleProvider::class, $primary);
+        $this->app->instance(SubdlSubtitleProvider::class, $fallback);
 
-        $provider = app(FilmohubSubtitleProvider::class);
-        $first = $provider->downloadBestMatch(
+        $result = app(FilmohubSubtitleProvider::class)->downloadBestMatch(
             'John Q',
             2002,
             'tt0251160',
@@ -53,30 +41,9 @@ class Subf2mSubtitleProviderTest extends TestCase
             null,
             'movies/john-q',
         );
-        $second = $provider->downloadBestMatch(
-            'John Q',
-            2002,
-            'tt0251160',
-            null,
-            null,
-            'movies/john-q-copy',
-        );
 
-        Http::assertSentCount(8);
-        $this->assertSame('attached', $first['status']);
-        $this->assertSame('Subf2m', $first['metadata']['provider']);
-        $this->assertSame('John Q. 720p BluRay', $first['metadata']['release']);
-        $this->assertSame('AlyManzalawy', $first['metadata']['uploader']);
-        Storage::disk('local')->assertExists('movies/john-q.ar.srt');
-        $this->assertStringContainsString('مرحبا بالعالم', Storage::disk('local')->get('movies/john-q.ar.srt'));
-        $this->assertSame('attached', $second['status']);
-        Http::assertSent(function (Request $request): bool {
-            parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
-
-            return str_starts_with($request->url(), 'https://subf2m.co/subtitles/searchbytitle')
-                && ($query['query'] ?? null) === 'John Q 2002'
-                && $request->hasHeader('User-Agent');
-        });
+        $this->assertSame('attached', $result['status']);
+        $this->assertSame('SubSource', $result['metadata']['provider']);
     }
 
     public function test_prefers_the_arabic_subtitle_matching_the_selected_filmohub_release(): void
@@ -193,41 +160,22 @@ class Subf2mSubtitleProviderTest extends TestCase
         Http::assertSentCount(2);
     }
 
-    public function test_uses_subdl_when_subf2m_has_no_exact_episode_match(): void
+    public function test_uses_subdl_when_subsource_has_no_exact_episode_match(): void
     {
-        config(['services.subdl.api_key' => 'test-subdl-key']);
-        Storage::fake('local');
-        Http::fake([
-            'subf2m.co/subtitles/searchbytitle*' => Http::response($this->searchResults(
-                '/subtitles/sherlock-season-1',
-                'Sherlock - First Season (2010)',
-            )),
-            'subf2m.co/subtitles/sherlock-season-1' => Http::response($this->titlePage('Sherlock - Season 1', 2010, 'tt1475582')),
-            'subf2m.co/subtitles/sherlock-season-1/arabic' => Http::response($this->subtitleList(
-                'Sherlock.S01E01.720p.WEB-DL',
-                'Uploader',
-                '/subtitles/sherlock-season-1/arabic/1001',
-                'Sherlock - Season 1',
-                2010,
-                'tt1475582',
-            )),
-            'api.subdl.com/api/v1/subtitles*' => Http::response([
-                'subtitles' => [[
-                    'language' => 'Arabic',
-                    'season' => 1,
-                    'episode' => 2,
-                    'release_name' => 'Sherlock.S01E02.ar.srt',
-                    'files' => [[
-                        'file_name' => 'Sherlock.S01E02.ar.srt',
-                        'url' => 'https://dl.subdl.com/subtitle/sherlock-s01e02',
-                    ]],
-                ]],
-            ]),
-            'dl.subdl.com/subtitle/sherlock-s01e02' => Http::response(
-                file_get_contents(base_path('tests/Fixtures/Subtitles/utf-8.srt')),
-            ),
-        ]);
-        Http::preventStrayRequests();
+        $primary = \Mockery::mock(SubsourceSubtitleProvider::class);
+        $primary->shouldReceive('downloadBestMatch')
+            ->once()
+            ->andReturn(['path' => null, 'status' => 'no_match']);
+        $fallback = \Mockery::mock(SubdlSubtitleProvider::class);
+        $fallback->shouldReceive('downloadBestMatch')
+            ->once()
+            ->andReturn([
+                'path' => 'series/sherlock/Season 01/Sherlock.S01E02.ar.srt',
+                'status' => 'attached',
+                'metadata' => ['provider' => 'SubDL'],
+            ]);
+        $this->app->instance(SubsourceSubtitleProvider::class, $primary);
+        $this->app->instance(SubdlSubtitleProvider::class, $fallback);
 
         $result = app(FilmohubSubtitleProvider::class)->downloadBestMatch(
             'Sherlock',
@@ -240,7 +188,6 @@ class Subf2mSubtitleProviderTest extends TestCase
 
         $this->assertSame('attached', $result['status']);
         $this->assertSame('SubDL', $result['metadata']['provider']);
-        Storage::disk('local')->assertExists($result['path']);
     }
 
     public function test_saves_vtt_subtitles_with_the_correct_extension(): void
@@ -595,9 +542,9 @@ class Subf2mSubtitleProviderTest extends TestCase
         ));
     }
 
-    public function test_subdl_fallback_runs_when_the_primary_provider_throws(): void
+    public function test_subdl_fallback_runs_when_subsource_throws(): void
     {
-        $primary = \Mockery::mock(Subf2mSubtitleProvider::class);
+        $primary = \Mockery::mock(SubsourceSubtitleProvider::class);
         $primary->shouldReceive('downloadBestMatch')
             ->once()
             ->andThrow(new RuntimeException('Temporary parser failure.'));
@@ -609,7 +556,7 @@ class Subf2mSubtitleProviderTest extends TestCase
                 'status' => 'attached',
                 'metadata' => ['provider' => 'SubDL'],
             ]);
-        $this->app->instance(Subf2mSubtitleProvider::class, $primary);
+        $this->app->instance(SubsourceSubtitleProvider::class, $primary);
         $this->app->instance(SubdlSubtitleProvider::class, $fallback);
 
         $result = app(FilmohubSubtitleProvider::class)->downloadBestMatch(
@@ -627,7 +574,7 @@ class Subf2mSubtitleProviderTest extends TestCase
 
     public function test_manual_subtitle_retry_forces_a_fresh_primary_search(): void
     {
-        $primary = \Mockery::mock(Subf2mSubtitleProvider::class);
+        $primary = \Mockery::mock(SubsourceSubtitleProvider::class);
         $primary->shouldReceive('downloadBestMatch')
             ->once()
             ->with('John Q', 2002, 'tt0251160', null, null, 'movies/john-q', 'John.Q.mp4', true)

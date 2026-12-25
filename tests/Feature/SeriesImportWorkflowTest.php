@@ -428,7 +428,8 @@ class SeriesImportWorkflowTest extends TestCase
             'services.ffmpeg_binary' => '/usr/bin/true',
             'services.ffprobe_binary' => '/usr/bin/true',
             'services.ffmpeg_ca_file' => '/etc/ssl/certs/ca-certificates.crt',
-            'services.subdl.api_key' => 'test-subdl-key',
+            'services.subsource.api_key' => 'test-subsource-key',
+            'services.subsource.base_url' => 'https://api.subsource.net/api/v1',
         ]);
         $mediaUrl = 'https://s3.dlofwar.top/series/Sherlock.S01E01.720p.BluRay.SoftSub.mkv?token=fresh';
         $responses = [
@@ -441,25 +442,42 @@ class SeriesImportWorkflowTest extends TestCase
             ]),
         ];
         if ($originalLanguage !== 'ar') {
-            $responses['subf2m.co/subtitles/searchbytitle*'] = Http::response('Temporarily unavailable', 503);
-            $responses['api.subdl.com/api/v1/subtitles*'] = $expectedSubtitleStatus === 'no_match'
-                ? Http::response(['subtitles' => []], 200)
-                : Http::response(['subtitles' => [[
-                    'language' => 'Arabic',
+            $responses['api.subsource.net/api/v1/movies/search*'] = Http::response([
+                'success' => true,
+                'data' => [[
+                    'movieId' => 80279,
+                    'title' => 'Sherlock',
+                    'type' => 'tvseries',
+                    'releaseYear' => 2010,
+                    'imdbId' => 'tt1475582',
                     'season' => 1,
-                    'episode' => 1,
-                    'release_name' => 'Sherlock.S01E01.ar.srt',
-                    'hi' => false,
-                    'files' => [[
-                        'file_name' => 'Sherlock.S01E01.ar.srt',
-                        'url' => 'https://dl.subdl.com/subtitle/sherlock-s01e01',
+                ]],
+            ], 200);
+            $responses['api.subsource.net/api/v1/subtitles?*'] = $expectedSubtitleStatus === 'no_match'
+                ? Http::response([
+                    'success' => true,
+                    'data' => [],
+                    'pagination' => ['page' => 1, 'pages' => 1],
+                ], 200)
+                : Http::response([
+                    'success' => true,
+                    'data' => [[
+                        'subtitleId' => 2826627,
+                        'movieId' => 80279,
+                        'language' => 'arabic',
+                        'releaseInfo' => ['Sherlock.S01E01.ar.srt'],
+                        'hearingImpaired' => false,
                     ]],
-                ]]], 200);
+                    'pagination' => ['page' => 1, 'pages' => 1],
+                ], 200);
             if ($expectedSubtitleStatus === 'attached') {
-                $responses['dl.subdl.com/subtitle/sherlock-s01e01'] = Http::response(
+                $responses['api.subsource.net/api/v1/subtitles/2826627/download'] = Http::response(
                     "1\n00:00:01,000 --> 00:00:02,000\nمرحبا\n",
                     200,
-                    ['Content-Type' => 'text/plain; charset=UTF-8'],
+                    [
+                        'Content-Type' => 'text/plain; charset=UTF-8',
+                        'Content-Disposition' => 'attachment; filename="Sherlock.S01E01.ar.srt"',
+                    ],
                 );
             }
         }
