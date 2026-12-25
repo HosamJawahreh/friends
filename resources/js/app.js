@@ -509,18 +509,6 @@ if (playerPage && video) {
     registerDoubleTap(document.querySelector('#tap-forward'), 1);
     document.querySelector('#play-toggle')?.addEventListener('click', playOrPause);
     document.querySelector('#center-play')?.addEventListener('click', playOrPause);
-    const bindSeekButton = (selector, seconds) => {
-        const button = document.querySelector(selector);
-        button?.addEventListener('click', (event) => {
-            seekBy(seconds);
-            if (event.detail > 0) {
-                button.blur();
-            }
-        });
-    };
-
-    bindSeekButton('#skip-backward', -10);
-    bindSeekButton('#skip-forward', 10);
 
     seek?.addEventListener('input', () => {
         if (Number.isFinite(video.duration) && video.duration > 0) {

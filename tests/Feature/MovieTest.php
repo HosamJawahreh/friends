@@ -308,6 +308,8 @@ class MovieTest extends TestCase
             ->assertDontSee('Getting your movie ready')
             ->assertSee('id="play-toggle"', false)
             ->assertSee('id="video-seek"', false)
+            ->assertDontSee('id="skip-backward"', false)
+            ->assertDontSee('id="skip-forward"', false)
             ->assertSee('id="fullscreen-toggle"', false)
             ->assertSee('id="brightness-toggle"', false)
             ->assertSee('preload="metadata"', false)

@@ -56,8 +56,6 @@
                                     <svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5.5v13l10-6.5z"/></svg>
                                     <svg class="icon-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h4v14H7zm6 0h4v14h-4z"/></svg>
                                 </button>
-                                <button class="player-skip-button" id="skip-backward" type="button" aria-label="Rewind 10 seconds"><span aria-hidden="true">↶</span><b>10</b></button>
-                                <button class="player-skip-button" id="skip-forward" type="button" aria-label="Forward 10 seconds"><span aria-hidden="true">↷</span><b>10</b></button>
                                 <span class="player-time"><span id="current-time">00:00</span><i>/</i><span id="duration-time">00:00</span></span>
                             </div>
                             <div class="player-control-group player-control-tools">

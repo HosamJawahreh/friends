@@ -214,6 +214,8 @@ class PlaybackTest extends TestCase
             ->assertSee('playsinline preload="metadata"', false)
             ->assertSee('id="tap-backward"', false)
             ->assertSee('id="tap-forward"', false)
+            ->assertDontSee('id="skip-backward"', false)
+            ->assertDontSee('id="skip-forward"', false)
             ->assertSee('class="video-frame is-loading"', false)
             ->assertSee('class="video-loading-dots"', false)
             ->assertSee('class="video-loading-message" hidden', false)

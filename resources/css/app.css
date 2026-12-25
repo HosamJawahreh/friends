@@ -406,10 +406,6 @@ body:has(.player-page) .video-seek { height: 3px; }
 .video-frame.is-playing #play-toggle .icon-pause { display: block; }
 .video-frame.is-playing #movie-play-toggle .icon-play { display: none; }
 .video-frame.is-playing #movie-play-toggle .icon-pause { display: block; }
-.player-skip-button { position: relative; display: grid; width: 29px; height: 32px; place-items: center; padding: 0; border: 0; background: transparent; color: rgba(255,255,255,.86); cursor: pointer; }
-.player-skip-button > span { font-size: 23px; line-height: 1; }
-.player-skip-button b { position: absolute; top: 13px; font-size: 7px; font-weight: 700; }
-.player-skip-button:hover { color: var(--orange-light); }
 .player-time { display: flex; align-items: center; gap: 7px; color: rgba(255,255,255,.82); font-variant-numeric: tabular-nums; font-size: 10px; white-space: nowrap; }
 .player-time i { color: rgba(255,255,255,.38); font-style: normal; }
 .player-volume-control { display: flex; align-items: center; gap: 5px; }
@@ -1148,7 +1144,6 @@ body:has(.player-page) .video-seek { height: 3px; }
     .player-control-tools { justify-content: flex-end; gap: 7px; min-height: 30px; }
     .player-icon-button { width: 27px; height: 29px; }
     .player-icon-button svg { width: 19px; height: 19px; }
-    .player-skip-button { width: 24px; }
     .player-time { gap: 5px; font-size: 9px; }
     .player-volume-control { gap: 0; }
     .volume-level { display: none; }
