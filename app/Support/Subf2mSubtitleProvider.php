@@ -316,7 +316,7 @@ class Subf2mSubtitleProvider implements SubtitleProvider
     private function episodeMatches(string $text, int $seasonNumber, int $episodeNumber): ?bool
     {
         preg_match_all(
-            '/\bS(?<season>\d{1,2})[ ._-]*E(?<episode>\d{1,3})\b|\b(?<xseason>\d{1,2})x(?<xepisode>\d{1,3})\b/i',
+            '/(?<![A-Z0-9])S(?<season>\d{1,2})[ ._-]*E(?<episode>\d{1,3})\b|\b(?<xseason>\d{1,2})x(?<xepisode>\d{1,3})\b|(?<![A-Z0-9])S(?<episode_season>\d{1,2})[ ._-]+Episode[ ._-]*(?<episode_number>\d{1,3})\b/i',
             $text,
             $matches,
             PREG_SET_ORDER,
@@ -326,8 +326,12 @@ class Subf2mSubtitleProvider implements SubtitleProvider
         }
 
         foreach ($matches as $match) {
-            $candidateSeason = (int) ($match['season'] !== '' ? $match['season'] : $match['xseason']);
-            $candidateEpisode = (int) ($match['episode'] !== '' ? $match['episode'] : $match['xepisode']);
+            $candidateSeason = (int) ($match['season'] !== ''
+                ? $match['season']
+                : ($match['xseason'] !== '' ? $match['xseason'] : $match['episode_season']));
+            $candidateEpisode = (int) ($match['episode'] !== ''
+                ? $match['episode']
+                : ($match['xepisode'] !== '' ? $match['xepisode'] : $match['episode_number']));
             if ($candidateSeason === $seasonNumber && $candidateEpisode === $episodeNumber) {
                 return true;
             }

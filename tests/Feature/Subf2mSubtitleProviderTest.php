@@ -431,9 +431,9 @@ class Subf2mSubtitleProviderTest extends TestCase
     {
         Storage::fake('local');
         $archive = $this->subtitleArchive([
-            'Sherlock.S02E02.srt' => "1\n00:00:01,000 --> 00:00:02,000\nحلقة الموسم الثاني الثانية\n",
-            'Sherlock.S02E03.srt' => "1\n00:00:01,000 --> 00:00:02,000\nحلقة الموسم الثاني الثالثة\n",
-            'Sherlock.S03E02.srt' => "1\n00:00:01,000 --> 00:00:02,000\nحلقة الموسم الثالث الثانية\n",
+            'Sherlock_S2_-_Episode_2.srt' => "1\n00:00:01,000 --> 00:00:02,000\nحلقة الموسم الثاني الثانية\n",
+            'Sherlock_S2_-_Episode_3.srt' => "1\n00:00:01,000 --> 00:00:02,000\nحلقة الموسم الثاني الثالثة\n",
+            'Sherlock_S3_-_Episode_2.srt' => "1\n00:00:01,000 --> 00:00:02,000\nحلقة الموسم الثالث الثانية\n",
         ]);
         Http::fake([
             'subf2m.co/subtitles/searchbytitle*' => Http::response($this->searchResults(
