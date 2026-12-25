@@ -8,7 +8,7 @@
             <div class="hero-copy">
                 <img class="hero-brand" src="{{ asset('images/branding/friends-tv-logo.webp') }}?v=3" alt="Friends TV" width="1200" height="400">
                 <h1 class="sr-only">Friends TV: The Complete Series</h1>
-                <div class="hero-series-title">The Complete Series</div>
+                <div class="hero-series-title">{{ __('The Complete Series') }}</div>
                 <div class="hero-badges">
                     <span>10 Seasons</span>
                     <span>1994 — 2004</span>
@@ -17,10 +17,10 @@
                 <p>Follow the lives, love, and laughter of six friends in New York City.</p>
                 <div class="home-hero-actions {{ $continueWatchingUrl !== null ? 'has-continue' : '' }}">
                     <a class="button button-primary home-desktop-library-cta" href="{{ route('friends-library.index') }}">
-                        <span class="hero-button-icon" aria-hidden="true">▶</span><span class="home-button-label">Pick something to watch</span>
+                        <span class="hero-button-icon" aria-hidden="true">▶</span><span class="home-button-label">{{ __('Pick something to watch') }}</span>
                     </a>
                     @if ($continueWatchingUrl !== null)
-                        <a class="button button-secondary home-desktop-continue-cta" href="{{ $continueWatchingUrl }}"><span class="home-button-label">Continue Watching</span></a>
+                        <a class="button button-secondary home-desktop-continue-cta" href="{{ $continueWatchingUrl }}"><span class="home-button-label">{{ __('Continue Watching') }}</span></a>
                     @endif
                 </div>
             </div>
@@ -31,7 +31,7 @@
             <div class="section-heading">
                 <div>
                     <div class="eyebrow">FRIENDS · TEN SEASONS. COUNTLESS COMFORT EPISODES.</div>
-                    <h2>Choose a season</h2>
+                    <h2>{{ __('Choose a season') }}</h2>
                 </div>
             </div>
             @include('catalog.partials.season-grid')

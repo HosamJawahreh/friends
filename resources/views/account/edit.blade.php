@@ -10,8 +10,8 @@
         <div class="admin-heading">
             <div>
                 <div class="eyebrow"><span class="eyebrow-dot"></span> YOUR PRIVATE ACCOUNT</div>
-                <h1>Your <em>account.</em></h1>
-                <p>Update your details, keep your sign-in secure, and manage your signed-in devices.</p>
+                <h1>{{ app()->getLocale() === 'ar' ? 'حسابك.' : 'Your account.' }}</h1>
+                <p>{{ __('Update your details, keep your sign-in secure, and manage your signed-in devices.') }}</p>
             </div>
             <div class="account-page-actions">
                 @can('manage-users')
@@ -33,6 +33,25 @@
         @endif
 
         <div class="account-settings-grid">
+            <section class="admin-panel">
+                <div class="eyebrow">{{ __('Language') }}</div>
+                <h2>{{ __('Choose language') }}</h2>
+                <form method="POST" action="{{ route('locale.update') }}" class="language-settings-form">
+                    @csrf
+                    <label class="language-option @if(app()->getLocale() === 'ar') is-active @endif">
+                        <input type="radio" name="locale" value="ar" @checked(app()->getLocale() === 'ar')>
+                        <strong>العربية</strong>
+                        <span>{{ __('Arabic') }}</span>
+                    </label>
+                    <label class="language-option @if(app()->getLocale() === 'en') is-active @endif">
+                        <input type="radio" name="locale" value="en" @checked(app()->getLocale() === 'en')>
+                        <strong>English</strong>
+                        <span>{{ __('English') }}</span>
+                    </label>
+                    <button class="button button-primary" type="submit">{{ __('Save') }}</button>
+                </form>
+            </section>
+
             <section class="admin-panel">
                 <div class="eyebrow">PERSONAL DETAILS</div>
                 <h2>Profile & password</h2>

@@ -12,8 +12,8 @@
                 </picture>
             </a>
             <div class="login-kicker"><span></span> YOUR PRIVATE LITTLE CORNER</div>
-            <h1>Good to see<br>you <em>again.</em></h1>
-            <p class="login-copy">Sign in to pick up right where your last episode left off.</p>
+            <h1>{{ __('Good to see') }}<br>{{ __('you') }} <em>{{ __('again.') }}</em></h1>
+            <p class="login-copy">{{ __('Sign in to pick up right where your last episode left off.') }}</p>
 
             @if (session('status'))
                 <div class="auth-status" role="status">{{ session('status') }}</div>
@@ -21,13 +21,13 @@
 
             <form method="POST" action="{{ route('login.store') }}" class="login-form">
                 @csrf
-                <label for="email">Email address</label>
+                <label for="email">{{ __('Email address') }}</label>
                 <input id="email" name="email" type="email" value="{{ old('email') }}" autocomplete="username" required autofocus>
                 @error('email')
                     <p class="field-error">{{ $message }}</p>
                 @enderror
 
-                <label for="password">Password</label>
+                <label for="password">{{ __('Password') }}</label>
                 <input id="password" name="password" type="password" autocomplete="current-password" required>
                 @error('password')
                     <p class="field-error">{{ $message }}</p>
@@ -35,11 +35,11 @@
 
                 <label class="remember-option">
                     <input type="checkbox" name="remember" value="1">
-                    <span>Keep me signed in</span>
+                    <span>{{ __('Keep me signed in') }}</span>
                 </label>
 
-                <button class="button button-primary button-wide" type="submit">Come on in <span aria-hidden="true">→</span></button>
-                <a class="auth-forgot-link" href="{{ route('password.request') }}">Forgot your password?</a>
+                <button class="button button-primary button-wide" type="submit">{{ __('Come on in') }} <span aria-hidden="true">→</span></button>
+                <a class="auth-forgot-link" href="{{ route('password.request') }}">{{ __('Forgot your password?') }}</a>
             </form>
             <p class="login-footnote">A private library for your people. No public sign-ups.</p>
         </section>
