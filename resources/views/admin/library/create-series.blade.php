@@ -165,7 +165,17 @@
                                                 <strong>{{ $item->title }}</strong>
                                                 <small>{{ $item->season_count }} {{ $item->season_count === 1 ? 'season' : 'seasons' }} · {{ $item->available_episodes_count }} {{ $item->available_episodes_count === 1 ? 'episode' : 'episodes' }} available</small>
                                             </span>
-                                            <span class="library-managed-kind">SERIES</span>
+                                            <span class="library-managed-actions">
+                                                <span class="library-managed-kind">SERIES</span>
+                                                <a class="text-button" href="{{ route('admin.library.series.edit', $item) }}">Edit <span aria-hidden="true">↗</span></a>
+                                                @unless ($item->slug === 'friends')
+                                                    <form method="POST" action="{{ route('admin.library.series.destroy', $item) }}" onsubmit="return confirm('Delete this series and all its episodes? Private media files will be kept.')">
+                                                        @csrf
+                                                        @method('DELETE')
+                                                        <button class="text-button" type="submit">Delete <span aria-hidden="true">×</span></button>
+                                                    </form>
+                                                @endunless
+                                            </span>
                                         </li>
                                     @endforeach
                                 </ul>

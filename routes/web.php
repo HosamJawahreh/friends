@@ -8,6 +8,7 @@ use App\Http\Controllers\Admin\MovieImportStatusController;
 use App\Http\Controllers\Admin\MoviePreparationController;
 use App\Http\Controllers\Admin\MovieUploadController;
 use App\Http\Controllers\Admin\MovieUploadSessionController;
+use App\Http\Controllers\Admin\SeriesAdminController;
 use App\Http\Controllers\Admin\SeriesEpisodeUploadSessionController;
 use App\Http\Controllers\Admin\SeriesImportController;
 use App\Http\Controllers\Admin\SeriesUploadController;
@@ -125,6 +126,9 @@ Route::middleware(['auth', EnsureUserDeviceSession::class, EnsurePasswordChanged
         Route::post('/movies/{movie}/prepare', [MoviePreparationController::class, 'store'])
             ->middleware('throttle:10,1')
             ->name('movies.prepare');
+        Route::get('/series/{series}/edit', [SeriesAdminController::class, 'edit'])->name('series.edit');
+        Route::patch('/series/{series}', [SeriesAdminController::class, 'update'])->name('series.update');
+        Route::delete('/series/{series}', [SeriesAdminController::class, 'destroy'])->name('series.destroy');
         Route::post('/movies/uploads', [MovieUploadSessionController::class, 'store'])
             ->middleware('throttle:10,1')
             ->name('movies.uploads.store');
