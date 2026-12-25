@@ -3228,6 +3228,23 @@ if (seriesImports) {
                 track.classList.toggle('is-indeterminate', active && progress < 1);
                 track.setAttribute('aria-valuenow', String(progress));
                 row.querySelector('[data-series-import-bar]').style.width = `${progress}%`;
+                const formatSeriesBytes = (value) => {
+                    const megabytes = Number(value) / 1048576;
+                    return megabytes >= 1024
+                        ? `${(megabytes / 1024).toFixed(2)} GB`
+                        : `${megabytes.toFixed(1)} MB`;
+                };
+                const transfer = row.querySelector('[data-series-import-transfer]');
+                if (transfer) {
+                    const downloadedBytes = Math.max(0, Number(item.downloaded_bytes) || 0);
+                    const totalBytes = Math.max(0, Number(item.total_bytes) || 0);
+                    transfer.textContent = downloadedBytes > 0
+                        ? totalBytes > 0
+                            ? `${formatSeriesBytes(downloadedBytes)} of ${formatSeriesBytes(totalBytes)} transferred`
+                            : `${formatSeriesBytes(downloadedBytes)} transferred`
+                        : '';
+                    transfer.hidden = downloadedBytes <= 0;
+                }
                 row.querySelector('[data-series-import-error]').textContent = item.error || '';
 
                 const retry = row.querySelector('[data-series-import-retry]');

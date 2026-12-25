@@ -267,6 +267,24 @@ class SeriesImportController extends Controller
 
     public function index(Request $request, SeriesImportProcessInspector $inspector): JsonResponse
     {
+        $staleQueuedImports = SeriesImport::query()
+            ->where('status', 'queued')
+            ->whereNull('process_id')
+            ->where('updated_at', '<=', now()->subMinute())
+            ->get(['id']);
+        foreach ($staleQueuedImports as $staleImport) {
+            $staleImport->update([
+                'status' => 'failed',
+                'phase' => 'Failed',
+                'error' => 'The detached series import process did not claim this import. Retry failed episodes.',
+            ]);
+            $staleImport->items()->where('status', 'queued')->update([
+                'status' => 'failed',
+                'phase' => 'Failed',
+                'error' => 'The detached series import process did not claim this import.',
+            ]);
+        }
+
         $imports = SeriesImport::query()
             ->with(['series:id,title,slug', 'items' => fn ($query) => $query->orderBy('season_number')->orderBy('episode_number')])
             ->needsAttention()

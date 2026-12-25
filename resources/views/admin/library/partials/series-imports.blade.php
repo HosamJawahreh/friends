@@ -41,6 +41,14 @@
                         <div class="movie-import-progress-track upload-progress-track {{ $isActive && $progress < 1 ? 'is-indeterminate' : '' }}" role="progressbar" aria-label="Series import progress for {{ $import->title }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ $progress }}" data-series-import-track>
                             <span style="width:{{ $progress }}%" data-series-import-bar></span>
                         </div>
+                        <small class="movie-import-progress-detail" data-series-import-transfer>
+                            @if ($import->downloaded_bytes > 0)
+                                {{ number_format($import->downloaded_bytes / 1048576, 1) }} MB transferred
+                                @if ($import->total_bytes)
+                                    of {{ number_format($import->total_bytes / 1048576, 1) }} MB
+                                @endif
+                            @endif
+                        </small>
                         <small class="movie-import-progress-detail" data-series-import-error>{{ $import->error }}</small>
                     </div>
                     <div class="series-import-episodes" data-series-import-items>

@@ -254,6 +254,37 @@ class SeriesImportWorkflowTest extends TestCase
         $this->assertDatabaseCount('series_imports', 0);
     }
 
+    public function test_stale_unclaimed_series_import_is_marked_failed(): void
+    {
+        $this->travelTo('2026-12-26 12:00:00');
+        $admin = User::factory()->create(['is_admin' => true]);
+        $series = Series::factory()->create();
+        $import = SeriesImport::factory()->create([
+            'user_id' => $admin->id,
+            'series_id' => $series->id,
+            'status' => 'queued',
+            'process_id' => null,
+        ]);
+        $item = $import->items()->create([
+            'season_number' => 1,
+            'episode_number' => 1,
+            'title' => 'Episode 1',
+            'status' => 'queued',
+        ]);
+        $this->travel(2)->minutes();
+
+        $this->actingAs($admin)
+            ->getJson(route('admin.library.series.imports.status'))
+            ->assertOk()
+            ->assertJsonCount(1, 'imports')
+            ->assertJsonPath('imports.0.status', 'failed')
+            ->assertJsonPath('imports.0.items.0.status', 'failed');
+
+        $this->assertSame('failed', $import->fresh()->status);
+        $this->assertStringContainsString('did not claim', $import->fresh()->error);
+        $this->assertSame('failed', $item->fresh()->status);
+    }
+
     public function test_series_import_status_is_limited_to_owned_imports_that_need_attention(): void
     {
         Storage::fake('local');
