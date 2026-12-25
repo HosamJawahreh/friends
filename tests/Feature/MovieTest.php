@@ -127,18 +127,35 @@ class MovieTest extends TestCase
             ->assertDontSee($unavailableMovie->title);
     }
 
-    public function test_home_search_renders_submit_and_movie_and_series_source_targets(): void
+    public function test_home_search_shows_download_links_for_external_searches_when_no_library_match_exists(): void
     {
-        $this->actingAs(User::factory()->create())
-            ->get(route('home'))
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->get(route('home', ['q' => 'Unknown Title']))
             ->assertOk()
             ->assertSee('class="home-search-submit" type="submit"', false)
-            ->assertSee(route('admin.library.movies.source-search'), false)
-            ->assertSee(route('admin.library.series.import.search'), false)
-            ->assertSee(route('admin.library.series.create'), false)
-            ->assertSee('data-home-source-search', false)
-            ->assertSee('data-source-search-results', false)
-            ->assertSee('data-series-search-results', false);
+            ->assertSee('Download this movie')
+            ->assertSee(route('admin.library.movies.source-search', ['title' => 'Unknown Title']), false)
+            ->assertSee('Download this series')
+            ->assertSee(route('admin.library.series.import.search', ['query' => 'Unknown Title']), false)
+            ->assertDontSee('data-home-source-search', false);
+
+        $this->get(route('home', ['q' => 'Unknown Title', 'type' => 'movies']))
+            ->assertSee('Download this movie')
+            ->assertDontSee('Download this series');
+
+        $this->get(route('home', ['q' => 'Unknown Title', 'type' => 'series']))
+            ->assertSee('Download this series')
+            ->assertDontSee('Download this movie');
+
+        $this->get(route('home', ['q' => 'AB']))
+            ->assertSee('Download this series')
+            ->assertDontSee('Download this movie');
+
+        $this->get(route('home', ['q' => 'A']))
+            ->assertDontSee('Download this movie')
+            ->assertDontSee('Download this series');
     }
 
     public function test_members_see_public_links_for_existing_movies_in_source_search_results(): void

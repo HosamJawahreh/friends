@@ -39,13 +39,6 @@
                         <a class="clear-search" href="{{ route('home', ['type' => $type]) }}" aria-label="Clear search">×</a>
                     @endif
                     <button class="home-search-submit" type="submit">Search</button>
-                    @can('add-movies')
-                        <span hidden data-home-movie-search-url="{{ route('admin.library.movies.source-search') }}"></span>
-                    @endcan
-                    @can('add-series')
-                        <span hidden data-home-series-search-url="{{ route('admin.library.series.import.search') }}"></span>
-                        <span hidden data-home-series-studio-url="{{ route('admin.library.series.create') }}"></span>
-                    @endcan
                 </form>
             </div>
             <p id="library-search-feedback" class="library-search-feedback sr-only" data-search-feedback role="status" aria-live="polite"></p>
@@ -90,7 +83,11 @@
                     @endif
                 @else
                     <div class="empty-state movie-empty-state">
-                        <span class="empty-icon" aria-hidden="true">▶</span>
+                        <span class="empty-icon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="currentColor">
+                                <path d="M9 6.5v11l9-5.5-9-5.5Z" />
+                            </svg>
+                        </span>
                         <div class="eyebrow">{{ $search !== '' ? __('NO MATCHES THIS TIME') : __('READY WHEN YOU ARE') }}</div>
                         <h3>{{ $search !== '' ? 'No results found' : ($type === 'movies' ? __('Your movie night starts here.') : __('No series have been added yet.')) }}</h3>
                         <p>
@@ -106,28 +103,26 @@
                             @endif
                         @endcan
                         @if ($search !== '')
-                            <noscript>
                             <div class="home-library-import-actions home-library-import-actions--empty">
-                                <a class="button button-primary" href="{{ route('admin.library.movies.source-search', ['title' => $search]) }}">Add a movie <span aria-hidden="true">＋</span></a>
-                                <a class="button button-secondary" href="{{ route('admin.library.series.import.search', ['query' => $search]) }}">Add a series <span aria-hidden="true">＋</span></a>
+                                @can('add-movies')
+                                    @if ($type !== 'series' && mb_strlen($search) >= 3)
+                                        <a class="button button-primary" href="{{ route('admin.library.movies.source-search', ['title' => $search]) }}">Download this movie <span aria-hidden="true">↓</span></a>
+                                    @elseif ($type !== 'series')
+                                        <span class="home-library-import-hint">Movie searches need at least 3 characters.</span>
+                                    @endif
+                                @endcan
+                                @can('add-series')
+                                    @if ($type !== 'movies' && mb_strlen($search) >= 2)
+                                        <a class="button button-secondary" href="{{ route('admin.library.series.import.search', ['query' => $search]) }}">Download this series <span aria-hidden="true">↓</span></a>
+                                    @elseif ($type !== 'movies')
+                                        <span class="home-library-import-hint">Series searches need at least 2 characters.</span>
+                                    @endif
+                                @endcan
                             </div>
-                            </noscript>
                         @endif
                     </div>
                 @endif
             </div>
-        </section>
-        <section class="home-source-search" data-home-source-search aria-label="More search results" hidden>
-            <div class="movie-search-loading" data-home-source-loading role="status" aria-live="polite" hidden>
-                <span class="video-loading-dots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>
-                <span class="movie-search-loading-copy">
-                    <strong data-home-source-loading-title>Searching available sources</strong>
-                    <small data-home-source-loading-detail>Checking movie and series catalogs. You can review matches before starting a download.</small>
-                </span>
-            </div>
-            <p class="home-source-search-message" data-home-source-message role="status" aria-live="polite" hidden></p>
-            <div data-source-search-results></div>
-            <div data-series-search-results></div>
         </section>
     </div>
 @endsection
