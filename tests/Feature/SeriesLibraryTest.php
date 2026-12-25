@@ -39,7 +39,7 @@ class SeriesLibraryTest extends TestCase
         $user = User::factory()->create();
 
         $this->actingAs($user)
-            ->get(route('friends-library.index', ['type' => 'all']))
+            ->get(route('home', ['type' => 'all']))
             ->assertOk()
             ->assertSee('data-live-search', false)
             ->assertSee('data-library-results', false)
@@ -48,12 +48,12 @@ class SeriesLibraryTest extends TestCase
             ->assertSee(route('series.show', $series), false)
             ->assertSee(route('movies.show', $movie), false);
 
-        $this->get(route('friends-library.index', ['type' => 'movies']))
+        $this->get(route('home', ['type' => 'movies']))
             ->assertOk()
             ->assertSee($movie->title)
             ->assertDontSee($series->title);
 
-        $this->get(route('friends-library.index', ['type' => 'series']))
+        $this->get(route('home', ['type' => 'series']))
             ->assertOk()
             ->assertSee($series->title)
             ->assertDontSee($movie->title);
@@ -87,7 +87,7 @@ class SeriesLibraryTest extends TestCase
         $user = User::factory()->create();
 
         $firstPage = $this->actingAs($user)
-            ->get(route('friends-library.index', ['type' => 'all', 'q' => 'Library Search']))
+            ->get(route('home', ['type' => 'all', 'q' => 'Library Search']))
             ->assertOk()
             ->assertSee('Library Search Item 25')
             ->assertSee('Library Search Item 02')
@@ -100,7 +100,7 @@ class SeriesLibraryTest extends TestCase
 
         self::assertSame(24, substr_count((string) $firstPage->getContent(), 'class="movie-card library-media-card"'));
 
-        $this->get(route('friends-library.index', ['type' => 'all', 'q' => 'Library Search', 'page' => 2]))
+        $this->get(route('home', ['type' => 'all', 'q' => 'Library Search', 'page' => 2]))
             ->assertOk()
             ->assertSee('Library Search Item 01')
             ->assertDontSee('Library Search Item 02')
@@ -205,13 +205,13 @@ class SeriesLibraryTest extends TestCase
         ]);
 
         $this->actingAs($firstUser)
-            ->get(route('friends-library.index', ['type' => 'series']))
+            ->get(route('home', ['type' => 'series']))
             ->assertOk()
             ->assertSee(route('episodes.show', $episode), false)
             ->assertSee('aria-label="Resume The Sample Show"', false);
 
         $this->actingAs($secondUser)
-            ->get(route('friends-library.index', ['type' => 'series']))
+            ->get(route('home', ['type' => 'series']))
             ->assertOk()
             ->assertSee(route('series.show', $series), false)
             ->assertDontSee(route('episodes.show', $episode), false);
@@ -291,7 +291,7 @@ class SeriesLibraryTest extends TestCase
     public function test_library_filters_reject_unrecognized_media_types(): void
     {
         $this->actingAs(User::factory()->create())
-            ->get(route('friends-library.index', ['type' => "series' OR 1=1--"]))
+            ->get(route('home', ['type' => "series' OR 1=1--"]))
             ->assertSessionHasErrors('type');
     }
 }

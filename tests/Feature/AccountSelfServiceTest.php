@@ -44,7 +44,7 @@ class AccountSelfServiceTest extends TestCase
         $user = User::factory()->create(['can_add_movies' => true]);
 
         $this->actingAs($user)
-            ->get(route('friends-library.index'))
+            ->get(route('home'))
             ->assertOk()
             ->assertSee('Add new Movie')
             ->assertSee(route('admin.library.movies.create'), false);
@@ -61,7 +61,7 @@ class AccountSelfServiceTest extends TestCase
         $user = User::factory()->create(['can_add_movies' => false]);
 
         $this->actingAs($user)
-            ->get(route('friends-library.index'))
+            ->get(route('home'))
             ->assertOk()
             ->assertDontSee('Add new Movie');
 

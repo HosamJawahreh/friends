@@ -4,16 +4,23 @@
 
 @section('content')
     <div class="page-shell movies-page">
-        <section class="movies-heading">
-            <div>
-                <div class="eyebrow"><span class="eyebrow-dot"></span> {{ __('YOUR ENTERTAINMENT LIBRARY') }}</div>
-                <h1>{{ __('Library') }}</h1>
-                <p><em>{{ __('A little place for the movies and series we love.') }}</em></p>
-            </div>
-            @can('manage-users')
-                <a class="button button-primary" href="{{ route('admin.library.index') }}">{{ __('Manage library') }} <span aria-hidden="true">↑</span></a>
-            @endcan
-        </section>
+        @if ($continueWatching !== null)
+            <section class="home-continue-strip" aria-labelledby="continue-watching-heading">
+                <div class="home-continue-copy">
+                    <div class="eyebrow" id="continue-watching-heading">{{ __('CONTINUE WATCHING') }}</div>
+                    <strong>{{ $continueWatching['title'] }}</strong>
+                    <span>{{ $continueWatching['subtitle'] }}</span>
+                </div>
+                <a class="home-continue-art" href="{{ $continueWatching['url'] }}" aria-label="{{ __('Continue') }} {{ $continueWatching['title'] }}">
+                    <img src="{{ $continueWatching['poster_url'] }}" alt="" loading="lazy">
+                    <span class="home-continue-play" aria-hidden="true">▶</span>
+                    @if ($continueWatching['percent'] > 0)
+                        <span class="home-continue-progress"><span style="width: {{ $continueWatching['percent'] }}%"></span></span>
+                    @endif
+                </a>
+                <a class="home-continue-action" href="{{ $continueWatching['url'] }}">{{ __('Continue') }} <span aria-hidden="true">→</span></a>
+            </section>
+        @endif
 
         <section class="content-section movie-library" aria-labelledby="movie-library-heading">
             <div class="section-heading library-heading">
@@ -23,14 +30,14 @@
                         <h2 id="movie-library-heading">{{ $type === 'movies' ? __('Movies') : __('Series') }}</h2>
                     @endif
                 </div>
-                <form class="search-form" method="GET" action="{{ route('friends-library.index') }}" role="search"
+                <form class="search-form" method="GET" action="{{ route('home') }}" role="search"
                       data-live-search data-current-query="{{ $search }}">
                     <input type="hidden" name="type" value="{{ $type }}">
                     <label class="sr-only" for="movie-search">{{ __('Search your library') }}</label>
                     <span aria-hidden="true">⌕</span>
                     <input id="movie-search" name="q" value="{{ $search }}" maxlength="100" placeholder="{{ __('Search movies and series...') }}" autocomplete="off">
                     @if ($search !== '')
-                        <a class="clear-search" href="{{ route('friends-library.index', ['type' => $type]) }}" aria-label="Clear search">×</a>
+                        <a class="clear-search" href="{{ route('home', ['type' => $type]) }}" aria-label="Clear search">×</a>
                     @endif
                 </form>
             </div>
@@ -38,7 +45,7 @@
 
             <nav class="library-filter-tabs" aria-label="Filter library">
                 @foreach (['all' => __('All'), 'movies' => __('Movies'), 'series' => __('Series')] as $filter => $label)
-                    <a href="{{ route('friends-library.index', ['type' => $filter, 'q' => $search ?: null]) }}"
+                    <a href="{{ route('home', ['type' => $filter, 'q' => $search ?: null]) }}"
                        class="{{ $type === $filter ? 'is-active' : '' }}"
                        @if ($type === $filter) aria-current="page" @endif>
                         {{ $label }}
@@ -57,17 +64,17 @@
                     @if ($items->hasPages())
                         <nav class="library-pagination" aria-label="Library pagination">
                             <span class="library-pagination-summary">
-                                Showing {{ $items->firstItem() }}&ndash;{{ $items->lastItem() }}
+                                {{ __('Showing') }} {{ $items->firstItem() }}&ndash;{{ $items->lastItem() }}
                             </span>
                             <div class="library-pagination-controls">
                                 @if ($items->previousPageUrl())
-                                    <a href="{{ $items->previousPageUrl() }}" rel="prev">Previous</a>
+                                    <a href="{{ $items->previousPageUrl() }}" rel="prev">{{ __('Previous') }}</a>
                                 @else
                                     <span aria-disabled="true">{{ __('Previous') }}</span>
                                 @endif
                                 <span class="library-pagination-current" aria-current="page">{{ __('Page') }} {{ $items->currentPage() }}</span>
                                 @if ($items->nextPageUrl())
-                                    <a href="{{ $items->nextPageUrl() }}" rel="next">Next</a>
+                                    <a href="{{ $items->nextPageUrl() }}" rel="next">{{ __('Next') }}</a>
                                 @else
                                     <span aria-disabled="true">{{ __('Next') }}</span>
                                 @endif

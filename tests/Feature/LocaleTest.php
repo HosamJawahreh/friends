@@ -10,21 +10,21 @@ class LocaleTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_guest_can_switch_language_without_an_account(): void
+    public function test_arabic_is_temporarily_disabled_for_guests(): void
     {
         $this->from(route('login'))
             ->post(route('locale.update'), ['locale' => 'ar'])
             ->assertRedirect(route('login'))
-            ->assertSessionHas('preferred_locale', 'ar');
+            ->assertSessionHasErrors('locale');
 
         $this->get(route('login'))
             ->assertOk()
-            ->assertSee('lang="ar"', false)
-            ->assertSee('dir="rtl"', false)
-            ->assertSee('العربية', false);
+            ->assertSee('lang="en"', false)
+            ->assertDontSee('dir="rtl"', false)
+            ->assertDontSee('العربية', false);
     }
 
-    public function test_user_without_a_preference_sees_the_first_time_language_dialog(): void
+    public function test_user_never_sees_the_language_dialog_and_app_stays_english(): void
     {
         $user = User::factory()->create([
             'preferred_locale' => null,
@@ -34,12 +34,13 @@ class LocaleTest extends TestCase
         $this->actingAs($user)
             ->get(route('home'))
             ->assertOk()
-            ->assertSee('data-locale-modal', false)
-            ->assertSee('Your preferred language')
-            ->assertSee('العربية', false);
+            ->assertDontSee('data-locale-modal', false)
+            ->assertDontSee('العربية', false)
+            ->assertSee('lang="en"', false)
+            ->assertDontSee('dir="rtl"', false);
     }
 
-    public function test_user_can_choose_arabic_and_language_persists(): void
+    public function test_arabic_change_is_rejected_and_english_persists(): void
     {
         $user = User::factory()->create([
             'preferred_locale' => 'en',
@@ -48,16 +49,16 @@ class LocaleTest extends TestCase
 
         $this->actingAs($user)
             ->post(route('locale.update'), ['locale' => 'ar'])
-            ->assertRedirect();
+            ->assertRedirect()
+            ->assertSessionHasErrors('locale');
 
-        $this->assertSame('ar', $user->fresh()->preferred_locale);
-        $this->assertNotNull($user->fresh()->locale_updated_at);
+        $this->assertTrue(in_array($user->fresh()->preferred_locale, [null, 'en'], true));
 
         $this->actingAs($user)
             ->get(route('home'))
             ->assertOk()
-            ->assertSee('lang="ar"', false)
-            ->assertSee('dir="rtl"', false)
+            ->assertSee('lang="en"', false)
+            ->assertDontSee('dir="rtl"', false)
             ->assertDontSee('data-locale-modal', false);
     }
 

@@ -19,6 +19,14 @@ class SetUserLocale
         app()->setLocale('en');
         $request->session()->put('preferred_locale', 'en');
 
+        $user = $request->user();
+        if ($user instanceof User && $user->preferred_locale !== 'en') {
+            $user->update([
+                'preferred_locale' => 'en',
+                'locale_updated_at' => now(),
+            ]);
+        }
+
         return $next($request);
     }
 }

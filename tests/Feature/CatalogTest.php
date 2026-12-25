@@ -39,7 +39,7 @@ class CatalogTest extends TestCase
     public function test_home_offers_a_friends_library_button_without_resume_progress(): void
     {
         $this->actingAs(User::factory()->create())
-            ->get(route('home'))
+            ->get(route('friends-library.index'))
             ->assertOk()
             ->assertSee('Pick something to watch')
             ->assertSee('Friends Library')
@@ -70,7 +70,7 @@ class CatalogTest extends TestCase
         ]);
 
         $this->actingAs($user)
-            ->get(route('home'))
+            ->get(route('friends-library.index'))
             ->assertOk()
             ->assertSee('Continue Watching')
             ->assertSee('href="'.route('movies.show', $movie).'"', false)
@@ -97,7 +97,7 @@ class CatalogTest extends TestCase
         ]);
 
         $this->actingAs($user)
-            ->get(route('home'))
+            ->get(route('friends-library.index'))
             ->assertOk()
             ->assertSee('Continue Watching')
             ->assertSee('href="'.route('episodes.show', $episode).'"', false)
@@ -107,11 +107,11 @@ class CatalogTest extends TestCase
     public function test_friends_library_uses_library_naming_and_default_heading_copy(): void
     {
         $this->actingAs(User::factory()->create())
-            ->get(route('friends-library.index'))
+            ->get(route('home'))
             ->assertOk()
-            ->assertSee('Friends <em>Library</em>', false)
-            ->assertSee('YOUR ENTERTAINMENT LIBRARY')
-            ->assertDontSee('Your library');
+            ->assertDontSee('class="movies-heading"', false)
+            ->assertSee('PICK SOMETHING TO WATCH')
+            ->assertDontSee('The Complete Series');
     }
 
     public function test_authenticated_header_contains_the_mobile_menu_links(): void
@@ -140,7 +140,7 @@ class CatalogTest extends TestCase
             ->assertSee('mobile-app-nav--with-add', false)
             ->assertSee('mobile-app-add', false)
             ->assertSee('aria-label="Home"', false)
-            ->assertSee('aria-label="Library"', false)
+            ->assertSee('aria-label="Friends Library"', false)
             ->assertSee('aria-label="Add movie"', false)
             ->assertSee('aria-label="Watch history"', false)
             ->assertSee('aria-label="Account"', false)
@@ -159,14 +159,14 @@ class CatalogTest extends TestCase
             ->assertOk()
             ->assertSee('mobile-app-nav--standard', false)
             ->assertSee('mobile-app-add--disabled', false)
-            ->assertSee('Add movie unavailable', false)
+            ->assertSee('Add unavailable', false)
             ->assertDontSee('href="'.route('admin.library.movies.create').'"', false);
     }
 
     public function test_an_authenticated_user_sees_friends_seasons_without_home_search_or_movie_sections(): void
     {
         $response = $this->actingAs(User::factory()->create())
-            ->get(route('home'))
+            ->get(route('friends-library.index'))
             ->assertOk()
             ->assertSee('Choose a season')
             ->assertSee('Season 10')
@@ -188,7 +188,7 @@ class CatalogTest extends TestCase
         $unavailableMovie = $this->createMovie('Unavailable Film', 'Unavailable.Film.mp4', false);
 
         $this->actingAs(User::factory()->create())
-            ->get(route('home'))
+            ->get(route('friends-library.index'))
             ->assertOk()
             ->assertSee('Choose a season')
             ->assertDontSee('class="movie-library"', false)
@@ -204,7 +204,7 @@ class CatalogTest extends TestCase
         $movie = $this->createMovie('Family Evening', 'Family.Evening.mp4');
 
         $this->actingAs(User::factory()->create())
-            ->get(route('home', ['q' => 'Holiday']))
+            ->get(route('friends-library.index', ['q' => 'Holiday']))
             ->assertOk()
             ->assertDontSee('Search the library')
             ->assertDontSee($episode->title)

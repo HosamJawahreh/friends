@@ -183,7 +183,7 @@ class MovieImportController extends Controller
         $existingImport = MovieImport::query()->where('idempotency_key', $idempotencyKey)->first();
         if ($existingImport !== null) {
             if ($request->boolean('inline')) {
-                return redirect()->route('friends-library.index')
+                return redirect()->route('home')
                     ->with('status', 'Movie import queued. The library will make it playable after FFprobe and FFmpeg verify the downloaded file.');
             }
 
@@ -254,7 +254,7 @@ class MovieImportController extends Controller
         }
 
         if ($request->boolean('inline')) {
-            return redirect()->route('friends-library.index')
+            return redirect()->route('home')
                 ->with('status', 'Movie import queued. The library will make it playable after FFprobe and FFmpeg verify the downloaded file.');
         }
 

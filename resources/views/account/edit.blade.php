@@ -34,25 +34,6 @@
 
         <div class="account-settings-grid">
             <section class="admin-panel">
-                <div class="eyebrow">{{ __('Language') }}</div>
-                <h2>{{ __('Choose language') }}</h2>
-                <form method="POST" action="{{ route('locale.update') }}" class="language-settings-form">
-                    @csrf
-                    <label class="language-option @if(app()->getLocale() === 'ar') is-active @endif">
-                        <input type="radio" name="locale" value="ar" @checked(app()->getLocale() === 'ar')>
-                        <strong>العربية</strong>
-                        <span>{{ __('Arabic') }}</span>
-                    </label>
-                    <label class="language-option @if(app()->getLocale() === 'en') is-active @endif">
-                        <input type="radio" name="locale" value="en" @checked(app()->getLocale() === 'en')>
-                        <strong>English</strong>
-                        <span>{{ __('English') }}</span>
-                    </label>
-                    <button class="button button-primary" type="submit">{{ __('Save') }}</button>
-                </form>
-            </section>
-
-            <section class="admin-panel">
                 <div class="eyebrow">PERSONAL DETAILS</div>
                 <h2>Profile & password</h2>
                 <p class="admin-panel-copy">Your email is used to sign in. To change your password, confirm your current one first.</p>

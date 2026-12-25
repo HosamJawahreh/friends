@@ -55,7 +55,7 @@ Route::middleware(['auth', EnsureUserDeviceSession::class, EnsurePasswordChanged
         ->middleware(['can:add-movies', 'throttle:movie-source-search'])
         ->name('friends-library.source-search');
     Route::get('/watch-history', [WatchHistoryController::class, 'index'])->name('watch-history.index');
-    Route::redirect('/movies', '/friends-library');
+    Route::redirect('/movies', '/');
     Route::get('/movies/{movie}', [MovieController::class, 'show'])->name('movies.show');
     Route::get('/movies/{movie}/poster', [MovieController::class, 'poster'])->name('movies.poster');
     Route::get('/movies/{movie}/stream', [MovieController::class, 'stream'])->name('movies.stream');

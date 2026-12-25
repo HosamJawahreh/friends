@@ -4,7 +4,7 @@
 
 @section('content')
     <div class="page-shell series-page">
-        <a class="back-link" href="{{ route('friends-library.index', ['type' => 'series']) }}"><span aria-hidden="true">←</span> All series</a>
+        <a class="back-link" href="{{ route('home', ['type' => 'series']) }}"><span aria-hidden="true">←</span> All series</a>
 
         <section class="series-hero" aria-labelledby="series-title">
             <div class="series-hero-copy">

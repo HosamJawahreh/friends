@@ -842,9 +842,6 @@ if (playerPage && video) {
 }
 
 const mobileMenuToggle = document.querySelector('[data-mobile-menu-toggle]');
-document.querySelectorAll('[data-locale-switcher]').forEach((switcher) => {
-    switcher.addEventListener('change', () => switcher.form?.requestSubmit());
-});
 if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(console.error));
 }

@@ -15,21 +15,37 @@ class MovieTest extends TestCase
 
     public function test_the_movie_catalog_requires_authentication(): void
     {
-        $this->get(route('friends-library.index'))
+        $this->get(route('home'))
             ->assertRedirect(route('login'));
     }
 
     public function test_the_friends_library_uses_its_new_url_and_heading(): void
     {
         $this->actingAs(User::factory()->create())
-            ->get('/friends-library')
+            ->get(route('home'))
             ->assertOk()
-            ->assertSee('<h1>Friends <em>Library</em></h1>', false)
-            ->assertSee('YOUR ENTERTAINMENT LIBRARY')
-            ->assertSee('A little place for the movies and series we love.')
-            ->assertSee('href="'.url('/friends-library').'"', false);
+            ->assertDontSee('class="movies-heading"', false)
+            ->assertSee('PICK SOMETHING TO WATCH')
+            ->assertSee('href="'.url('/').'"', false);
 
-        $this->get('/movies')->assertRedirect(route('friends-library.index'));
+        $this->get('/movies')->assertRedirect(route('home'));
+    }
+
+    public function test_home_shows_a_compact_continue_watching_item_for_the_latest_movie(): void
+    {
+        $user = User::factory()->create();
+        $movie = $this->createMovie('A Family Favorite', 'A.Family.Favorite.mp4');
+        $this->createProgress($user, $movie, 300, 600);
+
+        $this->actingAs($user)
+            ->get(route('home'))
+            ->assertOk()
+            ->assertSee('class="home-continue-strip"', false)
+            ->assertSee('CONTINUE WATCHING')
+            ->assertSee('A Family Favorite')
+            ->assertSee('Continue watching')
+            ->assertSee(route('movies.show', $movie), false)
+            ->assertDontSee('class="movies-heading"', false);
     }
 
     public function test_authenticated_users_can_search_only_available_movies(): void
@@ -47,7 +63,7 @@ class MovieTest extends TestCase
         );
 
         $this->actingAs($user)
-            ->get(route('friends-library.index', ['q' => 'Adventure']))
+            ->get(route('home', ['q' => 'Adventure']))
             ->assertOk()
             ->assertSee($matchingMovie->title)
             ->assertSee($descriptionMatch->title)
@@ -67,7 +83,7 @@ class MovieTest extends TestCase
         $user = User::factory()->create();
 
         $this->actingAs($user)
-            ->get(route('friends-library.index'))
+            ->get(route('home'))
             ->assertOk()
             ->assertDontSee($movie->description);
 
@@ -88,7 +104,7 @@ class MovieTest extends TestCase
         $user = User::factory()->create();
 
         $this->actingAs($user)
-            ->get(route('friends-library.index'))
+            ->get(route('home'))
             ->assertOk()
             ->assertDontSee('<script>', false);
 

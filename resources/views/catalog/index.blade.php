@@ -16,7 +16,7 @@
                 </div>
                 <p>{{ __('Follow the lives, love, and laughter of six friends in New York City.') }}</p>
                 <div class="home-hero-actions {{ $continueWatchingUrl !== null ? 'has-continue' : '' }}">
-                    <a class="button button-primary home-desktop-library-cta" href="{{ route('friends-library.index') }}">
+                    <a class="button button-primary home-desktop-library-cta" href="{{ route('home') }}">
                         <span class="hero-button-icon" aria-hidden="true">▶</span><span class="home-button-label">{{ __('Pick something to watch') }}</span>
                     </a>
                     @if ($continueWatchingUrl !== null)

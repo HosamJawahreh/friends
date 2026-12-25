@@ -17,7 +17,7 @@
         @can('manage-users')
             <a class="back-link" href="{{ route('admin.library.index') }}"><span aria-hidden="true">←</span> Library Studio</a>
         @else
-            <a class="back-link" href="{{ route('friends-library.index') }}"><span aria-hidden="true">←</span> Friends Library</a>
+            <a class="back-link" href="{{ route('home') }}"><span aria-hidden="true">←</span> Library</a>
         @endcan
 
         <section class="library-studio-heading">
