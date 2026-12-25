@@ -31,7 +31,11 @@
             </div>
 
             @if ($seasonCounts->isNotEmpty())
-                @include('series.partials.season-grid', ['series' => $series, 'seasonCounts' => $seasonCounts])
+                @include('series.partials.season-grid', [
+                    'series' => $series,
+                    'seasonCounts' => $seasonCounts,
+                    'showSeriesPoster' => true,
+                ])
             @else
                 <div class="empty-state">
                     <span class="empty-icon" aria-hidden="true">▶</span>

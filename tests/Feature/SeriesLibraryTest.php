@@ -152,6 +152,36 @@ class SeriesLibraryTest extends TestCase
             ->assertNotFound();
     }
 
+    public function test_series_details_reuse_the_series_poster_for_each_season(): void
+    {
+        $series = Series::factory()->create([
+            'title' => 'The Sample Show',
+            'slug' => 'the-sample-show',
+            'description' => 'A sample series description.',
+        ]);
+        foreach ([1, 2] as $seasonNumber) {
+            $series->episodes()->create([
+                'season_number' => $seasonNumber,
+                'episode_number' => 1,
+                'title' => 'Episode '.$seasonNumber,
+                'filename' => sprintf('The.Sample.Show.S%02dE01.mp4', $seasonNumber),
+                'disk_path' => sprintf('series/the-sample-show/Season %02d/Episode.mp4', $seasonNumber),
+                'is_available' => true,
+            ]);
+        }
+
+        $response = $this->actingAs(User::factory()->create())
+            ->get(route('series.show', $series))
+            ->assertOk()
+            ->assertSee($series->title)
+            ->assertSee($series->description)
+            ->assertSee('Seasons');
+
+        $html = (string) $response->getContent();
+        $this->assertSame(2, substr_count($html, 'class="series-season-card-poster"'));
+        $this->assertSame(3, substr_count($html, route('series.poster', $series)));
+    }
+
     public function test_series_progress_is_private_to_each_users_library_cards(): void
     {
         $series = Series::factory()->create([

@@ -414,9 +414,17 @@ if (playerPage && video) {
         const controlsHeight = controlsVisible
             ? document.querySelector('#player-controls')?.getBoundingClientRect().height ?? 0
             : 0;
+        const filmohubSubtitleLine = usesFilmohubSubtitleStyle ? 87 : 92;
         const safeLine = controlsVisible
-            ? Math.max(55, Math.min(92, Math.floor(((frameHeight - controlsHeight - 12) / frameHeight) * 100)))
-            : 92;
+            ? Math.max(
+                55,
+                Math.min(
+                    filmohubSubtitleLine,
+                    Math.floor(((frameHeight - controlsHeight - 12) / frameHeight) * 100)
+                        - (usesFilmohubSubtitleStyle ? 5 : 0),
+                ),
+            )
+            : filmohubSubtitleLine;
 
         for (const track of video.textTracks) {
             if (!track.cues) {

@@ -262,7 +262,7 @@ html.smart-screen-mode .player-page { padding-inline: clamp(32px, 5vw, 88px); }
 .library-filter-tabs a:hover, .library-filter-tabs a.is-active { border-color: rgba(247,201,72,.42); background: rgba(247,201,72,.08); color: var(--orange-light); }
 .library-media-type { position: absolute; z-index: 1; top: 9px; left: 9px; padding: 5px 7px; border: 1px solid rgba(255,255,255,.18); border-radius: 2px; background: rgba(8,8,8,.72); color: #eee7df; font-size: 7px; letter-spacing: .13em; }
 .series-media-art { aspect-ratio: 2 / 3; }
-.series-hero { display: grid; grid-template-columns: minmax(0, 1fr) clamp(150px, 18vw, 230px); align-items: center; gap: clamp(24px, 5vw, 68px); margin: 22px 0 48px; padding: clamp(24px, 5vw, 60px); border: 1px solid rgba(255,255,255,.09); background: radial-gradient(ellipse at 18% 80%, rgba(116,65,41,.2), transparent 50%), linear-gradient(120deg, #201a17, #121111 70%); }
+.series-hero { display: grid; grid-template-columns: minmax(0, 1fr) clamp(150px, 18vw, 230px); align-items: center; gap: clamp(24px, 5vw, 68px); margin: 22px 0 34px; padding: clamp(24px, 5vw, 60px); border: 1px solid rgba(255,255,255,.09); background: radial-gradient(ellipse at 18% 80%, rgba(116,65,41,.2), transparent 50%), linear-gradient(120deg, #201a17, #121111 70%); }
 .series-hero-copy h1 { margin: 14px 0 10px; font-family: Georgia, serif; font-size: clamp(38px, 5vw, 64px); font-weight: 400; letter-spacing: -.05em; }
 .series-hero-copy p { max-width: 650px; margin: 0 0 15px; color: #b7afa7; font-size: 12px; line-height: 1.7; }
 .series-hero-count { color: #a8a097; font-size: 10px; }
@@ -272,6 +272,12 @@ html.smart-screen-mode .player-page { padding-inline: clamp(32px, 5vw, 88px); }
 .series-season-card { min-width: 0; transition: transform .2s ease; }
 .series-season-card:hover, .series-season-card:focus-visible { transform: translateY(-3px); }
 .series-season-card-art { display: flex; min-height: 145px; aspect-ratio: 1.2 / 1; flex-direction: column; align-items: flex-start; justify-content: center; gap: 7px; padding: clamp(14px, 2vw, 24px); border: 1px solid rgba(255,255,255,.09); background: radial-gradient(ellipse at 80% 10%, rgba(247,201,72,.1), transparent 52%), linear-gradient(145deg, #24211e, #141313); }
+.series-season-card-art.has-poster { position: relative; min-height: 0; aspect-ratio: 2 / 3; justify-content: flex-end; overflow: hidden; padding: clamp(14px, 2vw, 24px); }
+.series-season-card-poster { position: absolute; z-index: 0; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform .35s ease; }
+.series-season-card:hover .series-season-card-poster, .series-season-card:focus-visible .series-season-card-poster { transform: scale(1.04); }
+.series-season-card-shade { position: absolute; z-index: 1; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,.06) 28%, rgba(0,0,0,.78) 100%); }
+.series-season-card-art.has-poster > :not(.series-season-card-poster):not(.series-season-card-shade) { position: relative; z-index: 2; }
+.series-season-card-art.has-poster .eyebrow, .series-season-card-art.has-poster strong, .series-season-card-art.has-poster small { color: #fff; text-shadow: 0 1px 5px rgba(0,0,0,.8); }
 .series-season-card-art .eyebrow { color: #aaa198; font-size: 7px; }
 .series-season-card-art strong { color: #f5efe7; font-family: Georgia, serif; font-size: clamp(29px, 4vw, 42px); font-weight: 400; }
 .series-season-card-art small { color: #8d857d; font-size: 9px; }
@@ -1220,7 +1226,7 @@ body:has(.player-page) .video-seek { height: 3px; }
     .upload-queue-actions .button-primary { flex: 1; }
     .upload-file-row { grid-template-columns: minmax(0, 1fr) 72px; gap: 7px 10px; }
     .movie-upload-fields, .episode-upload-fields { grid-template-columns: 1fr; }
-    .series-hero { grid-template-columns: minmax(0, 1fr) clamp(82px, 24vw, 112px); gap: 14px; margin: 15px 0 34px; padding: 20px 16px; }
+    .series-hero { grid-template-columns: minmax(0, 1fr) clamp(82px, 24vw, 112px); gap: 14px; margin: 15px 0 28px; padding: 20px 16px; }
     .series-hero-copy h1 { margin-top: 10px; font-size: clamp(29px, 8vw, 37px); }
     .series-hero-copy .eyebrow { font-size: 7px; }
     .series-hero-copy p { font-size: 10px; }
