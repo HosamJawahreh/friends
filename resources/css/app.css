@@ -999,22 +999,22 @@ body:has(.player-page) .video-seek { height: 3px; }
 @media (max-width: 700px) {
     .site-header { min-height: 65px; gap: 12px; padding: 0 14px; }
     .header-nav, .account-menu { display: none; }
-    body { padding-bottom: calc(98px + env(safe-area-inset-bottom)); }
-    .mobile-app-nav { position: fixed; z-index: 18; right: 12px; bottom: calc(8px + env(safe-area-inset-bottom)); left: 12px; display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); gap: 2px; align-items: center; height: 80px; padding: 5px 8px 6px; border: 1px solid rgba(255,255,255,.1); border-radius: 24px; background: rgba(12,12,14,.97); box-shadow: 0 16px 42px rgba(0,0,0,.62), inset 0 1px 0 rgba(255,255,255,.035); backdrop-filter: blur(20px); }
-    .mobile-app-nav::before { content: ""; position: absolute; z-index: 4; inset: -1px; padding: 1px; border-radius: 25px; background: conic-gradient(from var(--mobile-nav-ribbon-angle), transparent 0deg, transparent 292deg, rgba(230,30,42,.56) 316deg, rgba(255,212,59,.72) 334deg, rgba(20,168,224,.62) 350deg, transparent 360deg); pointer-events: none; -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; animation: mobile-nav-ribbon 12s linear infinite; opacity: .82; }
+    body { padding-bottom: calc(86px + env(safe-area-inset-bottom)); }
+    .mobile-app-nav { position: fixed; z-index: 18; right: 12px; bottom: calc(8px + env(safe-area-inset-bottom)); left: 12px; display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); gap: 2px; align-items: center; height: 68px; padding: 3px 8px 4px; border: 1px solid rgba(255,255,255,.1); border-radius: 21px; background: rgba(12,12,14,.97); box-shadow: 0 12px 34px rgba(0,0,0,.58), inset 0 1px 0 rgba(255,255,255,.035); backdrop-filter: blur(20px); }
+    .mobile-app-nav::before { content: ""; position: absolute; z-index: 4; inset: -1px; padding: 1px; border-radius: 22px; background: conic-gradient(from var(--mobile-nav-ribbon-angle), transparent 0deg, transparent 292deg, rgba(230,30,42,.56) 316deg, rgba(255,212,59,.72) 334deg, rgba(20,168,224,.62) 350deg, transparent 360deg); pointer-events: none; -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; animation: mobile-nav-ribbon 12s linear infinite; opacity: .82; }
     .mobile-app-nav > * { position: relative; z-index: 5; }
     .mobile-app-nav--with-add { grid-template-columns: repeat(5, minmax(0,1fr)); }
     .mobile-app-nav--standard { grid-template-columns: repeat(5, minmax(0,1fr)); }
-    .mobile-app-nav a:not(.mobile-app-add), .mobile-app-nav .mobile-app-add { position: relative; display: grid; place-items: center; align-content: center; gap: 1px; min-height: 64px; border-radius: 16px; color: #e9e9ed; text-decoration: none; }
+    .mobile-app-nav a:not(.mobile-app-add), .mobile-app-nav .mobile-app-add { position: relative; display: grid; place-items: center; align-content: center; gap: 1px; min-height: 54px; border-radius: 14px; color: #e9e9ed; text-decoration: none; }
     .mobile-app-nav a:not(.mobile-app-add) { width: min(100%, 48px); min-width: 44px; justify-self: center; }
-    .mobile-app-nav svg { width: 32px; height: 32px; fill: none; stroke: currentColor; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
-    .mobile-app-nav > a:nth-child(2) svg { width: 36px; height: 36px; }
+    .mobile-app-nav svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+    .mobile-app-nav > a:nth-child(2) svg { width: 32px; height: 32px; }
     .mobile-app-nav a:first-child svg { stroke-width: 4.2; }
     .mobile-app-nav a:first-child.is-active { color: #ffd43b; }
-    .mobile-app-nav a.is-active:not(.mobile-app-add)::after, .mobile-app-nav a.mobile-app-add.is-active::after { content: ""; position: absolute; bottom: 4px; left: 50%; width: 42px; height: 2px; border-radius: 999px; background: #ffd43b; transform: translateX(-50%); box-shadow: 0 0 8px rgba(255,212,59,.35); }
-    .mobile-app-nav .mobile-app-add { align-self: center; width: 46px; height: 46px; justify-self: center; margin-top: -10px; border: 0; border-radius: 50%; background: transparent; box-shadow: 0 6px 16px rgba(0,0,0,.46); overflow: visible; }
+    .mobile-app-nav a.is-active:not(.mobile-app-add)::after, .mobile-app-nav a.mobile-app-add.is-active::after { content: ""; position: absolute; bottom: 3px; left: 50%; width: 38px; height: 2px; border-radius: 999px; background: #ffd43b; transform: translateX(-50%); box-shadow: 0 0 8px rgba(255,212,59,.35); }
+    .mobile-app-nav .mobile-app-add { align-self: center; width: 44px; height: 44px; justify-self: center; margin-top: -7px; border: 0; border-radius: 50%; background: transparent; box-shadow: 0 5px 13px rgba(0,0,0,.42); overflow: visible; }
     .mobile-app-nav a.mobile-app-add::after { bottom: -10px; }
-    .mobile-app-nav a.mobile-app-add img, .mobile-app-nav .mobile-app-add--disabled img { width: 46px; height: 46px; object-fit: contain; }
+    .mobile-app-nav a.mobile-app-add img, .mobile-app-nav .mobile-app-add--disabled img { width: 40px; height: 40px; object-fit: contain; }
     .mobile-app-nav small { display: block; color: currentColor; font-size: 8px; line-height: 1; letter-spacing: .02em; opacity: .78; }
     .mobile-app-nav .mobile-app-add--disabled { opacity: .62; }
     .library-inline-source-search { margin: 0 0 32px; padding: 20px; border: 1px solid var(--line); border-radius: 5px; background: linear-gradient(145deg, rgba(36,36,36,.92), rgba(18,18,18,.92)); }
