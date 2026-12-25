@@ -25,10 +25,8 @@
         <section class="content-section movie-library" aria-labelledby="movie-library-heading">
             <div class="section-heading library-heading">
                 <div>
-                    <div class="eyebrow">{{ __('PICK SOMETHING TO WATCH') }}</div>
-                    @if ($type !== 'all')
-                        <h2 id="movie-library-heading">{{ $type === 'movies' ? __('Movies') : __('Series') }}</h2>
-                    @endif
+                    <div class="eyebrow">YOUR LIBRARY</div>
+                    <h2 id="movie-library-heading">{{ $type === 'all' ? __('Browse') : ($type === 'movies' ? __('Movies') : __('Series')) }}</h2>
                 </div>
                 <form class="search-form" method="GET" action="{{ route('home') }}" role="search"
                       data-live-search data-current-query="{{ $search }}">

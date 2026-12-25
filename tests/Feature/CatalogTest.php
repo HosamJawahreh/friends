@@ -110,7 +110,8 @@ class CatalogTest extends TestCase
             ->get(route('home'))
             ->assertOk()
             ->assertDontSee('class="movies-heading"', false)
-            ->assertSee('PICK SOMETHING TO WATCH')
+            ->assertSee('YOUR LIBRARY')
+            ->assertSee('Browse')
             ->assertDontSee('The Complete Series');
     }
 
@@ -123,7 +124,8 @@ class CatalogTest extends TestCase
             ->assertOk()
             ->assertSee('data-mobile-menu-toggle', false)
             ->assertSee('data-mobile-menu', false)
-            ->assertSee('Add new Movie')
+            ->assertSee('Admin')
+            ->assertSee('Accounts')
             ->assertSee(route('admin.library.movies.create'), false)
             ->assertSee(route('admin.library.index'), false)
             ->assertSee(route('admin.users.index'), false)

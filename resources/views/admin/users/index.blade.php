@@ -3,7 +3,9 @@
 @section('title', 'Manage accounts')
 
 @section('content')
-    <div class="page-shell admin-page">
+    <div class="page-shell admin-page admin-dashboard-shell">
+        @include('admin.partials.sidebar')
+        <div class="admin-dashboard-content">
         <div class="admin-heading">
             <div>
                 <div class="eyebrow"><span class="eyebrow-dot"></span> PRIVATE HOUSEHOLD</div>
@@ -193,6 +195,7 @@
                     @endif
                 </div>
             </section>
+        </div>
         </div>
     </div>
 @endsection

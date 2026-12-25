@@ -178,8 +178,10 @@ class MovieUploadTest extends TestCase
             ->assertOk()
             ->assertSee(route('admin.library.movies.create'), false)
             ->assertSee(route('admin.library.series.create'), false)
-            ->assertSee('Add a movie')
-            ->assertSee('Create a series')
+            ->assertSee('Add or manage movies')
+            ->assertSee('Add or manage series')
+            ->assertSee('Active imports')
+            ->assertSee('admin-sidebar-nav', false)
             ->assertDontSee('name="movie"', false)
             ->assertDontSee('name="season_count"', false);
     }

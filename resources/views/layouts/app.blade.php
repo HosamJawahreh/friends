@@ -29,15 +29,11 @@
                 <a href="{{ route('friends-library.index') }}" class="{{ request()->routeIs('friends-library.*', 'seasons.*') ? 'is-active' : '' }}">{{ __('Friends Library') }}</a>
                 <a href="{{ route('watch-history.index') }}" class="{{ request()->routeIs('watch-history.*') ? 'is-active' : '' }}">{{ __('Watch history') }}</a>
                 <a href="{{ route('account.edit') }}" class="{{ request()->routeIs('account.*') ? 'is-active' : '' }}">{{ __('My Account') }}</a>
-                @can('add-series')
-                    <a href="{{ route('admin.library.series.create') }}" class="{{ request()->routeIs('admin.library.series.*') ? 'is-active' : '' }}"><span class="nav-full">{{ __('Add series') }}</span><span class="nav-compact">{{ __('Series') }}</span></a>
-                @endcan
-                @can('manage-users')
-                    <a href="{{ route('admin.library.index') }}" class="{{ request()->routeIs('admin.library.index', 'admin.library.movies.*') ? 'is-active' : '' }}"><span class="nav-full">{{ __('Library Studio') }}</span><span class="nav-compact">{{ __('Library') }}</span></a>
-                    <a href="{{ route('admin.users.index') }}" class="{{ request()->routeIs('admin.users.*') ? 'is-active' : '' }}"><span class="nav-full">{{ __('Accounts') }}</span><span class="nav-compact">Users</span></a>
-                @endcan
             </nav>
             <div class="account-menu">
+                @can('manage-users')
+                    <a class="admin-workspace-link" href="{{ route('admin.library.index') }}">{{ __('Admin') }}</a>
+                @endcan
                 <span class="account-greeting">{{ __('Hey') }}, {{ auth()->user()->name }}</span>
                 <form method="POST" action="{{ route('logout') }}">
                     @csrf
@@ -71,22 +67,12 @@
                     <a href="{{ route('watch-history.index') }}" class="{{ request()->routeIs('watch-history.*') ? 'is-active' : '' }}">
                         <span>03</span><strong>{{ __('Watch history') }}</strong><i aria-hidden="true">→</i>
                     </a>
-                    @can('add-movies')
-                        <a href="{{ route('admin.library.movies.create') }}" class="{{ request()->routeIs('admin.library.movies.create', 'admin.library.movies.source-search') ? 'is-active' : '' }}">
-                            <span>04</span><strong>Add new Movie</strong><i aria-hidden="true">→</i>
-                        </a>
-                    @endcan
-                    @can('add-series')
-                        <a href="{{ route('admin.library.series.create') }}" class="{{ request()->routeIs('admin.library.series.*') ? 'is-active' : '' }}">
-                            <span>{{ auth()->user()->can('add-movies') ? '05' : '04' }}</span><strong>Add new Series</strong><i aria-hidden="true">→</i>
-                        </a>
-                    @endcan
                     @can('manage-users')
                         <a href="{{ route('admin.library.index') }}" class="{{ request()->routeIs('admin.library.index', 'admin.library.movies.*') ? 'is-active' : '' }}">
-                            <span>{{ auth()->user()->can('add-series') ? '06' : (auth()->user()->can('add-movies') ? '05' : '04') }}</span><strong>Library Studio</strong><i aria-hidden="true">→</i>
+                            <span>04</span><strong>Admin</strong><i aria-hidden="true">→</i>
                         </a>
                         <a href="{{ route('admin.users.index') }}" class="{{ request()->routeIs('admin.users.*') ? 'is-active' : '' }}">
-                            <span>{{ auth()->user()->can('add-series') ? '07' : (auth()->user()->can('add-movies') ? '06' : '05') }}</span><strong>Accounts</strong><i aria-hidden="true">→</i>
+                            <span>05</span><strong>Accounts</strong><i aria-hidden="true">→</i>
                         </a>
                     @endcan
                 </nav>

@@ -11,7 +11,9 @@
             : 'find';
     @endphp
 
-    <div class="page-shell upload-page library-studio-page">
+    <div class="page-shell upload-page library-studio-page admin-dashboard-shell">
+        @include('admin.partials.sidebar')
+        <div class="admin-dashboard-content">
         @if ($canManageSeries)
             <a class="back-link" href="{{ route('admin.library.index') }}"><span aria-hidden="true">←</span> Library Studio</a>
         @else
@@ -209,6 +211,7 @@
                     @endif
                 </section>
             </div>
+        </div>
         </div>
     </div>
 @endsection

@@ -25,7 +25,8 @@ class MovieTest extends TestCase
             ->get(route('home'))
             ->assertOk()
             ->assertDontSee('class="movies-heading"', false)
-            ->assertSee('PICK SOMETHING TO WATCH')
+            ->assertSee('YOUR LIBRARY')
+            ->assertSee('Browse')
             ->assertSee('href="'.url('/').'"', false);
 
         $this->get('/movies')->assertRedirect(route('home'));

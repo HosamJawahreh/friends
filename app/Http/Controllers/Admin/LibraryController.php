@@ -22,6 +22,10 @@ class LibraryController extends Controller
             'movieCount' => Movie::query()->where('is_available', true)->count(),
             'seriesCount' => Series::query()->where('is_available', true)->count(),
             'episodeCount' => Episode::query()->where('is_available', true)->count(),
+            'activeImportCount' => MovieImport::query()->whereIn('status', ['queued', 'starting', 'running', 'finalizing'])->count()
+                + SeriesImport::query()->whereIn('status', ['queued', 'starting', 'running', 'finalizing'])->count(),
+            'failedImportCount' => MovieImport::query()->where('status', 'failed')->count()
+                + SeriesImport::query()->where('status', 'failed')->count(),
         ]);
     }
 
