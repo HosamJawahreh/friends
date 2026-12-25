@@ -367,7 +367,8 @@ class Subf2mSubtitleProvider implements SubtitleProvider
         }
 
         $identity = $this->pageIdentity($xpath);
-        if ($identity === null || $this->normalizeTitle($identity['title']) !== $this->normalizeTitle($title)) {
+        if ($identity === null || ($identity['title'] !== ''
+            && $this->normalizeTitle($identity['title']) !== $this->normalizeTitle($title))) {
             return null;
         }
 

@@ -452,7 +452,7 @@ class Subf2mSubtitleProviderTest extends TestCase
                 'tt1475582',
             )),
             'subf2m.co/subtitles/sherlock-first-season/arabic/2389632' => Http::response($this->subtitleDetail(
-                'Sherlock - First Season',
+                '',
                 'Sherlock (S1+S2+S3+S4+SP)',
                 'SameerAbuRub1',
                 '/subtitles/sherlock-first-season/arabic/2389632/download',
