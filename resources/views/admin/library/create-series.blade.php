@@ -11,8 +11,10 @@
             : 'find';
     @endphp
 
-    <div class="page-shell upload-page library-studio-page admin-dashboard-shell">
-        @include('admin.partials.sidebar')
+    <div class="page-shell upload-page library-studio-page @if ($canManageSeries) admin-dashboard-shell @endif">
+        @if ($canManageSeries)
+            @include('admin.partials.sidebar')
+        @endif
         <div class="admin-dashboard-content">
         @if ($canManageSeries)
             <a class="back-link" href="{{ route('admin.library.index') }}"><span aria-hidden="true">←</span> Library Studio</a>

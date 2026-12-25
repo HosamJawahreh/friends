@@ -89,7 +89,7 @@ class AdminUserManagementTest extends TestCase
         $this->assertDatabaseHas('users', [
             'email' => 'three-devices@example.com',
             'device_limit' => 3,
-            'can_add_series' => false,
+            'can_add_series' => true,
         ]);
 
         $this->assertDatabaseMissing('users', ['email' => 'admin@example.com']);

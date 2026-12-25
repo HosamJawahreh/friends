@@ -327,6 +327,9 @@ html.smart-screen-mode .player-page { padding-inline: clamp(32px, 5vw, 88px); }
 .home-continue-progress > span { display: block; height: 100%; background: var(--red); }
 .home-continue-action { min-height: 38px; padding: 0 14px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 1px solid rgba(247,201,72,.28); border-radius: 3px; color: var(--orange-light); font-size: 9px; letter-spacing: .04em; white-space: nowrap; }
 .home-continue-action:hover, .home-continue-action:focus-visible { border-color: rgba(247,201,72,.58); background: rgba(247,201,72,.08); }
+.home-library-import-actions { display: flex; align-items: center; justify-content: flex-end; gap: 12px; }
+.home-library-import-actions .text-button { min-height: 34px; color: var(--orange-light); font-size: 9px; white-space: nowrap; }
+.home-library-import-actions--empty { justify-content: center; flex-wrap: wrap; margin-top: 8px; }
 .movie-grid { display: grid; grid-template-columns: repeat(auto-fill, 150px); justify-content: start; gap: 18px 14px; }
 .library-pagination { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 28px; padding-top: 16px; border-top: 1px solid var(--line); color: #aaa39b; font-size: 10px; }
 .library-pagination-controls { display: flex; align-items: center; gap: 8px; }

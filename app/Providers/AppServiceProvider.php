@@ -28,8 +28,8 @@ class AppServiceProvider extends ServiceProvider
             $user->is_admin
             && $user->id === (int) User::query()->where('is_admin', true)->orderBy('id')->value('id')
         ));
-        Gate::define('add-movies', fn (User $user): bool => (bool) ($user->is_admin || $user->can_add_movies));
-        Gate::define('add-series', fn (User $user): bool => (bool) ($user->is_admin || $user->can_add_series));
+        Gate::define('add-movies', fn (User $user): bool => true);
+        Gate::define('add-series', fn (User $user): bool => true);
 
         RateLimiter::for('movie-source-search', fn (Request $request): Limit => $this->movieRateLimit($request, 30));
         RateLimiter::for('movie-source-select', fn (Request $request): Limit => $this->movieRateLimit($request, 30));

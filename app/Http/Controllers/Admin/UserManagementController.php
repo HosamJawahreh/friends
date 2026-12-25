@@ -44,8 +44,6 @@ class UserManagementController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
             'password' => ['required', 'string', 'min:6', 'confirmed'],
-            'can_add_movies' => ['sometimes', 'boolean'],
-            'can_add_series' => ['sometimes', 'boolean'],
             'device_limit' => ['sometimes', 'required', 'integer', 'between:1,100'],
         ]);
 
@@ -55,8 +53,8 @@ class UserManagementController extends Controller
             'password' => $data['password'],
             'is_admin' => false,
             'device_limit' => (int) ($data['device_limit'] ?? 3),
-            'can_add_movies' => (bool) ($data['can_add_movies'] ?? false),
-            'can_add_series' => (bool) ($data['can_add_series'] ?? false),
+            'can_add_movies' => true,
+            'can_add_series' => true,
             'password_change_required' => true,
         ]);
 
@@ -70,16 +68,14 @@ class UserManagementController extends Controller
             'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
             'device_limit' => ['sometimes', 'required', 'integer', 'between:1,100'],
             'password' => ['nullable', 'string', 'min:6', 'confirmed'],
-            'can_add_movies' => ['required', 'boolean'],
-            'can_add_series' => ['required', 'boolean'],
         ]);
 
         $user->fill([
             'name' => $data['name'],
             'email' => strtolower($data['email']),
             'device_limit' => (int) ($data['device_limit'] ?? $user->device_limit),
-            'can_add_movies' => (bool) $data['can_add_movies'],
-            'can_add_series' => (bool) $data['can_add_series'],
+            'can_add_movies' => true,
+            'can_add_series' => true,
         ]);
 
         if (filled($data['password'] ?? null)) {

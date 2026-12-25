@@ -39,14 +39,15 @@ class AccountSelfServiceTest extends TestCase
             ->assertDontSee('name="device_limit"', false);
     }
 
-    public function test_users_with_movie_search_permission_can_open_the_add_movie_search(): void
+    public function test_all_users_can_open_the_add_movie_search(): void
     {
         $user = User::factory()->create(['can_add_movies' => true]);
 
         $this->actingAs($user)
             ->get(route('home'))
             ->assertOk()
-            ->assertSee('Add new Movie')
+            ->assertSee('Find a movie')
+            ->assertSee('Find a series')
             ->assertSee(route('admin.library.movies.create'), false);
 
         $this->actingAs($user)
@@ -56,21 +57,23 @@ class AccountSelfServiceTest extends TestCase
             ->assertDontSee('Add a movie');
     }
 
-    public function test_users_without_movie_search_permission_cannot_open_the_add_movie_search(): void
+    public function test_users_without_legacy_permission_flags_can_still_open_movie_search(): void
     {
         $user = User::factory()->create(['can_add_movies' => false]);
 
         $this->actingAs($user)
             ->get(route('home'))
             ->assertOk()
-            ->assertDontSee('Add new Movie');
+            ->assertSee('Find a movie')
+            ->assertSee(route('admin.library.movies.create'), false);
 
         $this->actingAs($user)
             ->get(route('admin.library.movies.create'))
-            ->assertForbidden();
+            ->assertOk()
+            ->assertSee('Find movie');
     }
 
-    public function test_movie_studio_is_simplified_for_users_without_admin_management_permission(): void
+    public function test_movie_studio_is_simplified_for_regular_users(): void
     {
         $user = User::factory()->create(['can_add_movies' => true]);
 
@@ -78,7 +81,7 @@ class AccountSelfServiceTest extends TestCase
             ->get(route('admin.library.movies.create'))
             ->assertOk()
             ->assertDontSee('Find a movie to download, add a movie to your collection, or manage the movies you already have.')
-            ->assertDontSee('Find movies', false)
+            ->assertSee('Find movies', false)
             ->assertDontSee('Search movie sources directly from this server.')
             ->assertDontSee('Choose a result and quality. The library resolves and imports the video directly on this server.');
     }

@@ -38,6 +38,10 @@
                         <a class="clear-search" href="{{ route('home', ['type' => $type]) }}" aria-label="Clear search">×</a>
                     @endif
                 </form>
+                <div class="home-library-import-actions">
+                    <a class="text-button" href="{{ route('admin.library.movies.source-search', ['title' => $search ?: null]) }}">Find a movie <span aria-hidden="true">→</span></a>
+                    <a class="text-button" href="{{ route('admin.library.series.import.search', ['query' => $search ?: null]) }}">Find a series <span aria-hidden="true">→</span></a>
+                </div>
             </div>
             <p id="library-search-feedback" class="library-search-feedback sr-only" data-search-feedback role="status" aria-live="polite"></p>
 
@@ -96,6 +100,12 @@
                                 <a class="button button-secondary" href="{{ route('admin.library.index') }}">{{ __('Open Library Studio') }} <span aria-hidden="true">→</span></a>
                             @endif
                         @endcan
+                        @if ($search !== '')
+                            <div class="home-library-import-actions home-library-import-actions--empty">
+                                <a class="button button-secondary" href="{{ route('admin.library.movies.source-search', ['title' => $search]) }}">Find this movie <span aria-hidden="true">→</span></a>
+                                <a class="button button-secondary" href="{{ route('admin.library.series.import.search', ['query' => $search]) }}">Find this series <span aria-hidden="true">→</span></a>
+                            </div>
+                        @endif
                     </div>
                 @endif
             </div>

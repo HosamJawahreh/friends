@@ -53,15 +53,6 @@
                         </div>
                     </div>
 
-                    <label class="admin-checkbox">
-                        <input type="checkbox" name="can_add_movies" value="1" @checked(old('can_add_movies'))>
-                        <span>Allow this person to add movies from search</span>
-                    </label>
-                    <label class="admin-checkbox">
-                        <input type="checkbox" name="can_add_series" value="1" @checked(old('can_add_series'))>
-                        <span>Allow this person to import series from search</span>
-                    </label>
-
                     <button class="button button-primary button-wide" type="submit">Create account <span aria-hidden="true">→</span></button>
                 </form>
             </section>
@@ -103,9 +94,9 @@
                                     <span class="account-access-summary">
                                         {{ $user->active_devices_count }} / {{ $user->device_limit }} devices
                                         <span aria-hidden="true">·</span>
-                                        {{ $user->can_add_movies ? 'Can add movies' : 'Movie search disabled' }}
+                                        Can search and import movies
                                         <span aria-hidden="true">·</span>
-                                        {{ $user->can_add_series ? 'Can import series' : 'Series import disabled' }}
+                                        Can search and import series
                                     </span>
                                 </div>
                                 <div class="account-row-controls">
@@ -141,16 +132,6 @@
                                                 </div>
                                             </div>
                                             <div class="account-row-actions">
-                                                <input type="hidden" name="can_add_movies" value="0">
-                                                <input type="hidden" name="can_add_series" value="0">
-                                                <label class="admin-checkbox account-role">
-                                                    <input type="checkbox" name="can_add_movies" value="1" @checked($user->can_add_movies)>
-                                                    <span>Can add movies</span>
-                                                </label>
-                                                <label class="admin-checkbox account-role">
-                                                    <input type="checkbox" name="can_add_series" value="1" @checked($user->can_add_series)>
-                                                    <span>Can import series</span>
-                                                </label>
                                                 <button class="text-button account-save" type="submit">Save changes</button>
                                             </div>
                                         </form>

@@ -228,7 +228,7 @@ class SeriesImportWorkflowTest extends TestCase
 
         $this->actingAs($member)
             ->delete(route('admin.library.series.imports.destroy', $state['import']))
-            ->assertForbidden();
+            ->assertNotFound();
 
         $seriesContributor = User::factory()->create(['is_admin' => false, 'can_add_series' => true]);
         $this->actingAs($seriesContributor)
@@ -249,7 +249,7 @@ class SeriesImportWorkflowTest extends TestCase
             ->post(route('admin.library.series.imports.store'), [
                 'candidate' => 'not-a-valid-token',
             ])
-            ->assertForbidden();
+            ->assertRedirect();
 
         $this->assertDatabaseCount('series_imports', 0);
     }
@@ -505,21 +505,21 @@ class SeriesImportWorkflowTest extends TestCase
         $this->assertSame(2, $state['import']->items()->where('status', 'queued')->count());
     }
 
-    public function test_members_cannot_retry_subtitles_for_completed_episodes(): void
+    public function test_members_can_retry_subtitles_for_their_own_completed_episodes(): void
     {
         config(['services.subdl.api_key' => 'test-subdl-key']);
         Storage::fake('local');
         Http::preventStrayRequests();
         $member = User::factory()->create(['is_admin' => false]);
-        $admin = User::factory()->create(['is_admin' => true]);
-        $state = $this->completedSubtitleEpisodes($admin);
+        $state = $this->completedSubtitleEpisodes($member);
 
         $this->actingAs($member)
             ->post(route('admin.library.series.imports.retry-subtitles', $state['import']))
-            ->assertForbidden();
+            ->assertRedirect(route('home'))
+            ->assertSessionHas('status');
 
-        $this->assertSame('complete', $state['import']->fresh()->status);
-        $this->assertSame('unavailable', $state['items'][0]->fresh()->subtitle_status);
+        $this->assertSame('queued', $state['import']->fresh()->status);
+        $this->assertSame('queued', $state['items'][0]->fresh()->status);
     }
 
     #[DataProvider('subtitleCases')]

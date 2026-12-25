@@ -13,8 +13,10 @@
         }
     @endphp
 
-    <div class="page-shell upload-page library-studio-page admin-dashboard-shell">
-        @include('admin.partials.sidebar')
+    <div class="page-shell upload-page library-studio-page @can('manage-users') admin-dashboard-shell @endcan">
+        @can('manage-users')
+            @include('admin.partials.sidebar')
+        @endcan
         <div class="admin-dashboard-content">
         @can('manage-users')
             <a class="back-link" href="{{ route('admin.library.index') }}"><span aria-hidden="true">←</span> Library Studio</a>
