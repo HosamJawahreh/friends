@@ -2,8 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Models\Episode;
 use App\Models\Movie;
 use App\Models\MovieWatchProgress;
+use App\Models\Series;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
@@ -34,16 +36,71 @@ class MovieTest extends TestCase
 
     public function test_home_shows_a_compact_continue_watching_item_for_the_latest_movie(): void
     {
+        $this->travelTo('2026-12-24 12:00:00');
         $user = User::factory()->create();
+        $episode = $this->createEpisode();
+        $user->watchProgress()->create([
+            'episode_id' => $episode->id,
+            'position_seconds' => 20,
+            'duration_seconds' => 100,
+        ]);
+
+        $this->travel(1)->seconds();
         $movie = $this->createMovie('A Family Favorite', 'A.Family.Favorite.mp4');
         $this->createProgress($user, $movie, 300, 600);
 
         $this->actingAs($user)
             ->get(route('home'))
             ->assertOk()
-            ->assertDontSee('class="home-continue-strip"', false)
-            ->assertDontSee('Continue Watching')
+            ->assertSee('class="home-continue-strip"', false)
+            ->assertSee('Continue Watching')
+            ->assertSee($movie->title)
+            ->assertSee('style="width: 50%"', false)
+            ->assertSee(route('movies.show', $movie), false)
             ->assertDontSee('class="movies-heading"', false);
+    }
+
+    public function test_home_resumes_the_latest_episode_over_an_older_movie(): void
+    {
+        $this->travelTo('2026-12-24 12:00:00');
+        $user = User::factory()->create();
+        $movie = $this->createMovie('An Older Movie', 'An.Older.Movie.mp4');
+        $this->createProgress($user, $movie, 40, 120);
+
+        $this->travel(1)->seconds();
+        $episode = $this->createEpisode('The Latest Episode');
+        $user->watchProgress()->create([
+            'episode_id' => $episode->id,
+            'position_seconds' => 35,
+            'duration_seconds' => 100,
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('home'))
+            ->assertOk()
+            ->assertSee('class="home-continue-strip"', false)
+            ->assertSee($episode->title)
+            ->assertSee('Family Series · S01E01')
+            ->assertSee('style="width: 35%"', false)
+            ->assertSee(route('episodes.show', $episode), false)
+            ->assertDontSee('Continue An Older Movie');
+    }
+
+    public function test_home_hides_continue_watching_for_completed_or_unavailable_media(): void
+    {
+        $user = User::factory()->create();
+        $completedMovie = $this->createMovie('Completed Movie', 'Completed.Movie.mp4');
+        $completedProgress = $this->createProgress($user, $completedMovie, 120, 120);
+        $completedProgress->update(['completed_at' => now()]);
+
+        $unavailableMovie = $this->createMovie('Unavailable Movie', 'Unavailable.Movie.mp4', false);
+        $this->createProgress($user, $unavailableMovie, 30, 120);
+
+        $this->actingAs($user)
+            ->get(route('home'))
+            ->assertOk()
+            ->assertDontSee('class="home-continue-strip"', false)
+            ->assertDontSee('Continue Watching');
     }
 
     public function test_authenticated_users_can_search_only_available_movies(): void
@@ -475,6 +532,24 @@ class MovieTest extends TestCase
             'movie_id' => $movie->id,
             'position_seconds' => $position,
             'duration_seconds' => $duration,
+        ]);
+    }
+
+    private function createEpisode(string $title = 'The Pilot'): Episode
+    {
+        $series = Series::factory()->create([
+            'title' => 'Family Series',
+            'slug' => 'family-series',
+            'is_available' => true,
+        ]);
+
+        return $series->episodes()->create([
+            'season_number' => 1,
+            'episode_number' => 1,
+            'title' => $title,
+            'filename' => 'Family.Series.S01E01.mp4',
+            'disk_path' => 'series/family-series/Season 01/Family.Series.S01E01.mp4',
+            'is_available' => true,
         ]);
     }
 }

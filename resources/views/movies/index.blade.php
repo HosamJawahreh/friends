@@ -4,6 +4,22 @@
 
 @section('content')
     <div class="page-shell movies-page">
+        @if ($continueWatching !== null)
+            <section class="home-continue-strip" aria-labelledby="continue-watching-heading">
+                <div class="home-continue-copy">
+                    <div class="eyebrow" id="continue-watching-heading">Continue Watching</div>
+                    <strong>{{ $continueWatching['title'] }}</strong>
+                    <span>{{ $continueWatching['subtitle'] }}</span>
+                </div>
+                <a class="home-continue-art" href="{{ $continueWatching['url'] }}" aria-label="Continue {{ $continueWatching['title'] }}">
+                    <img src="{{ $continueWatching['poster_url'] }}" alt="" loading="lazy">
+                    @if ($continueWatching['percent'] > 0)
+                        <span class="home-continue-progress"><span style="width: {{ $continueWatching['percent'] }}%"></span></span>
+                    @endif
+                </a>
+                <a class="home-continue-action" href="{{ $continueWatching['url'] }}">Continue <span aria-hidden="true">→</span></a>
+            </section>
+        @endif
         <section class="content-section movie-library" aria-labelledby="movie-library-heading">
             <div class="section-heading library-heading">
                 <div>

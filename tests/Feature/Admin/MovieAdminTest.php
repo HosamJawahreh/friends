@@ -59,8 +59,17 @@ class MovieAdminTest extends TestCase
             ->assertOk()
             ->assertSee($movie->title)
             ->assertSee(route('movies.stream', $movie), false)
-            ->assertSee(route('admin.library.movies.retry-subtitles', $movie), false)
-            ->assertSee('ADMIN MOVIE VIEW');
+            ->assertSee('MOVIE DETAILS')
+            ->assertDontSee(route('admin.library.movies.retry-subtitles', $movie), false)
+            ->assertDontSee(route('admin.library.movies.edit', $movie), false)
+            ->assertDontSee(route('admin.library.movies.destroy', $movie), false);
+
+        $this->actingAs($admin)
+            ->get(route('admin.library.movies.create', ['tab' => 'collection']))
+            ->assertOk()
+            ->assertSee(route('admin.library.movies.edit', $movie), false)
+            ->assertSee(route('admin.library.movies.destroy', $movie), false)
+            ->assertSee("return confirm('Delete this movie and keep its private media files?')", false);
 
         $this->actingAs($admin)
             ->get(route('admin.library.movies.edit', $movie))

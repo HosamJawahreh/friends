@@ -1134,7 +1134,7 @@ body:has(.player-page) .video-seek { height: 3px; }
     .hero-home .hero-copy { padding-left: 75px; }
     .episode-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 25px; }
     .continue-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-    .movie-grid { grid-template-columns: repeat(6, minmax(0,1fr)); }
+    .movie-grid { grid-template-columns: repeat(8, minmax(0,1fr)); }
     .season-grid { grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 12px; }
 }
 

@@ -88,10 +88,62 @@ class MovieController extends Controller
             return $item;
         }));
 
+        $episodeProgress = $request->user()->watchProgress()
+            ->whereNull('completed_at')
+            ->where('position_seconds', '>', 0)
+            ->whereHas('episode', fn (Builder $query) => $query
+                ->where('is_available', true)
+                ->whereHas('series', fn (Builder $query) => $query->where('is_available', true)))
+            ->with('episode.series')
+            ->orderByDesc('updated_at')
+            ->orderByDesc('id')
+            ->first();
+        $movieProgress = $request->user()->movieWatchProgress()
+            ->whereNull('completed_at')
+            ->where('position_seconds', '>', 0)
+            ->whereHas('movie', fn (Builder $query) => $query->where('is_available', true))
+            ->with('movie')
+            ->orderByDesc('updated_at')
+            ->orderByDesc('id')
+            ->first();
+
+        $continueWatching = null;
+        if ($movieProgress !== null
+            && ($episodeProgress === null || $movieProgress->updated_at->gt($episodeProgress->updated_at))) {
+            $duration = (float) ($movieProgress->duration_seconds ?? 0);
+            $continueWatching = [
+                'title' => $movieProgress->movie->title,
+                'subtitle' => 'Movie',
+                'url' => route('movies.show', $movieProgress->movie),
+                'poster_url' => route('movies.poster', ['movie' => $movieProgress->movie, 'library' => 1]),
+                'percent' => $duration > 0
+                    ? min(100, (int) round((float) $movieProgress->position_seconds / $duration * 100))
+                    : 0,
+            ];
+        } elseif ($episodeProgress !== null) {
+            $duration = (float) ($episodeProgress->duration_seconds ?? 0);
+            $episode = $episodeProgress->episode;
+            $continueWatching = [
+                'title' => $episode->title,
+                'subtitle' => sprintf(
+                    '%s · S%02dE%02d',
+                    $episode->series?->title ?? 'Friends',
+                    $episode->season_number,
+                    $episode->episode_number,
+                ),
+                'url' => route('episodes.show', $episode),
+                'poster_url' => route('episodes.poster', $episode),
+                'percent' => $duration > 0
+                    ? min(100, (int) round((float) $episodeProgress->position_seconds / $duration * 100))
+                    : 0,
+            ];
+        }
+
         return view('movies.index', [
             'items' => $items,
             'type' => $type,
             'search' => $search,
+            'continueWatching' => $continueWatching,
         ]);
     }
 

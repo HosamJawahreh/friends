@@ -168,7 +168,12 @@
                                                     @csrf
                                                     <button class="text-button" type="submit">Prepare for browser <span aria-hidden="true">↻</span></button>
                                                 </form>
-                                                <a class="text-button" href="{{ route('admin.library.movies.show', $movie) }}">View <span aria-hidden="true">→</span></a>
+                                                <a class="text-button" href="{{ route('admin.library.movies.edit', $movie) }}">Edit <span aria-hidden="true">↗</span></a>
+                                                <form method="POST" action="{{ route('admin.library.movies.destroy', $movie) }}" onsubmit="return confirm('Delete this movie and keep its private media files?')">
+                                                    @csrf
+                                                    @method('DELETE')
+                                                    <button class="text-button" type="submit">Delete <span aria-hidden="true">×</span></button>
+                                                </form>
                                             </span>
                                         </li>
                                     @endforeach
