@@ -12,6 +12,14 @@
         </section>
 
         <section class="admin-panel">
+            <form method="POST" action="{{ route('admin.library.movies.refresh-metadata', $movie) }}">
+                @csrf
+                <button class="text-button" type="submit">Refresh official metadata and poster <span aria-hidden="true">↻</span></button>
+                @error('metadata') <span class="form-error">{{ $message }}</span> @enderror
+            </form>
+        </section>
+
+        <section class="admin-panel">
             <form class="series-create-form" method="POST" action="{{ route('admin.library.movies.update', $movie) }}" enctype="multipart/form-data">
                 @csrf
                 @method('PATCH')

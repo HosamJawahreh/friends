@@ -6,10 +6,14 @@ use App\Jobs\ImportFilmohubSeries;
 use App\Models\Episode;
 use App\Models\Series;
 use App\Models\SeriesImport;
+use App\Models\SeriesImportItem;
 use App\Models\User;
 use App\Support\PrivatePosterManager;
 use App\Support\SeriesImportProcessLauncher;
+use GuzzleHttp\Promise\PromiseInterface;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Storage;
@@ -70,6 +74,64 @@ class SeriesImportWorkflowTest extends TestCase
         ]);
     }
 
+    public function test_series_import_job_saves_the_catalog_poster_privately(): void
+    {
+        Storage::fake('local');
+        Http::fake([
+            'www.filmohub.com/api/img*' => Http::response(
+                File::get(public_path('images/hero/central-perk-cafe.webp')),
+                200,
+                ['Content-Type' => 'image/webp'],
+            ),
+        ]);
+        Http::preventStrayRequests();
+        Process::preventStrayProcesses();
+        $admin = User::factory()->create(['is_admin' => true]);
+        $state = $this->completedSubtitleEpisodes($admin);
+        $sourceMetadata = $state['import']->source_metadata;
+        $sourceMetadata['poster_url'] = 'https://www.filmohub.com/api/img?p=sherlock';
+        $state['import']->update([
+            'status' => 'starting',
+            'process_id' => getmypid(),
+            'source_metadata' => $sourceMetadata,
+        ]);
+
+        app()->call([new ImportFilmohubSeries($state['import']->id), 'handle']);
+
+        $this->assertSame('series/sherlock/poster.webp', $state['import']->series->fresh()->poster_path);
+        Storage::disk('local')->assertExists('series/sherlock/poster.webp');
+        Http::assertSentCount(1);
+    }
+
+    public function test_admins_can_refresh_a_series_poster_for_an_existing_import(): void
+    {
+        Storage::fake('local');
+        Http::fake([
+            'www.filmohub.com/api/img*' => Http::response(
+                File::get(public_path('images/hero/central-perk-cafe.webp')),
+                200,
+                ['Content-Type' => 'image/webp'],
+            ),
+        ]);
+        Http::preventStrayRequests();
+        $admin = User::factory()->create(['is_admin' => true]);
+        $state = $this->completedSubtitleEpisodes($admin);
+        $sourceMetadata = $state['import']->source_metadata;
+        $sourceMetadata['poster_url'] = 'https://www.filmohub.com/api/img?p=sherlock';
+        $state['import']->update(['source_metadata' => $sourceMetadata]);
+
+        $this->actingAs($admin)
+            ->from(route('admin.library.index'))
+            ->post(route('admin.library.series.imports.refresh-poster', $state['import']))
+            ->assertRedirect(route('admin.library.index'))
+            ->assertSessionHas('status', 'Official series poster refreshed.');
+
+        $this->assertSame('series/sherlock/poster.webp', $state['import']->series->fresh()->poster_path);
+        $this->assertSame('available', $state['import']->fresh()->source_metadata['poster_status']);
+        Storage::disk('local')->assertExists('series/sherlock/poster.webp');
+        Http::assertSentCount(1);
+    }
+
     public function test_members_cannot_start_a_series_import(): void
     {
         Http::preventStrayRequests();
@@ -82,6 +144,181 @@ class SeriesImportWorkflowTest extends TestCase
             ->assertForbidden();
 
         $this->assertDatabaseCount('series_imports', 0);
+    }
+
+    public function test_admins_can_retry_missing_subtitles_without_redownloading_completed_episodes(): void
+    {
+        config(['services.subdl.api_key' => 'test-subdl-key']);
+        Storage::fake('local');
+        Http::fake([
+            'api.subdl.com/api/v1/subtitles*' => function (Request $request): PromiseInterface {
+                parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
+                $episodeNumber = (int) ($query['episode_number'] ?? 0);
+
+                return Http::response(['subtitles' => [[
+                    'language' => 'Arabic',
+                    'season' => 1,
+                    'episode' => $episodeNumber,
+                    'release_name' => sprintf('Sherlock.S01E%02d.ar.srt', $episodeNumber),
+                    'hi' => false,
+                    'files' => [[
+                        'file_name' => sprintf('Sherlock.S01E%02d.ar.srt', $episodeNumber),
+                        'url' => sprintf('https://dl.subdl.com/subtitle/sherlock-s01e%02d', $episodeNumber),
+                    ]],
+                ]]], 200);
+            },
+            'dl.subdl.com/subtitle/sherlock-s01e01' => Http::response(
+                "1\n00:00:01,000 --> 00:00:02,000\nمرحبا\n",
+                200,
+                ['Content-Type' => 'text/plain; charset=UTF-8'],
+            ),
+            'dl.subdl.com/subtitle/sherlock-s01e02' => Http::response(
+                "1\n00:00:01,000 --> 00:00:02,000\nأهلا\n",
+                200,
+                ['Content-Type' => 'text/plain; charset=UTF-8'],
+            ),
+        ]);
+        Http::preventStrayRequests();
+        Process::preventStrayProcesses();
+        $admin = User::factory()->create(['is_admin' => true]);
+        $state = $this->completedSubtitleEpisodes($admin);
+        $launcher = \Mockery::mock(SeriesImportProcessLauncher::class);
+        $launcher->shouldReceive('launch')
+            ->once()
+            ->with(\Mockery::on(fn (SeriesImport $import): bool => $import->status === 'queued'
+                && $import->items()->where('status', 'queued')->count() === 2))
+            ->andReturn(8173);
+        $this->app->instance(SeriesImportProcessLauncher::class, $launcher);
+
+        $this->actingAs($admin)
+            ->getJson(route('admin.library.series.imports.status'))
+            ->assertOk()
+            ->assertJsonPath('imports.0.can_retry_subtitles', true);
+        $response = $this->actingAs($admin)
+            ->from(route('admin.library.index'))
+            ->post(route('admin.library.series.imports.retry-subtitles', $state['import']));
+
+        $response->assertRedirect(route('admin.library.index'))
+            ->assertSessionHas('status', 'Arabic subtitle lookup queued for 2 completed episode(s).');
+        $state['import']->refresh()->update([
+            'status' => 'starting',
+            'process_id' => getmypid(),
+        ]);
+
+        app()->call([new ImportFilmohubSeries($state['import']->id), 'handle']);
+
+        $this->assertSame('complete', $state['import']->fresh()->status);
+        foreach ($state['items'] as $index => $item) {
+            $item->refresh();
+            $episode = $state['episodes'][$index]->fresh();
+            $expectedSubtitlePath = str_replace('.mp4', '.ar.srt', $episode->disk_path);
+
+            $this->assertSame('complete', $item->status);
+            $this->assertSame('attached', $item->subtitle_status);
+            $this->assertSame($expectedSubtitlePath, $episode->subtitle_path);
+            $this->assertSame(['selected_quality' => '720p'], $item->source_metadata);
+            Storage::disk('local')->assertExists($episode->disk_path);
+            Storage::disk('local')->assertExists($expectedSubtitlePath);
+        }
+        Http::assertSentCount(4);
+        Http::assertSent(fn (Request $request): bool => str_starts_with($request->url(), 'https://api.subdl.com/api/v1/subtitles')
+            && $request->hasHeader('X-API-Key', 'test-subdl-key'));
+    }
+
+    public function test_admins_can_queue_subtitle_retries_for_all_12_completed_episodes(): void
+    {
+        config(['services.subdl.api_key' => 'test-subdl-key']);
+        Storage::fake('local');
+        Http::preventStrayRequests();
+        $admin = User::factory()->create(['is_admin' => true]);
+        $state = $this->completedSubtitleEpisodes($admin, 12);
+        $launcher = \Mockery::mock(SeriesImportProcessLauncher::class);
+        $launcher->shouldReceive('launch')
+            ->once()
+            ->with(\Mockery::on(fn (SeriesImport $import): bool => $import->status === 'queued'
+                && $import->items()->where('status', 'queued')->count() === 12))
+            ->andReturn(8174);
+        $this->app->instance(SeriesImportProcessLauncher::class, $launcher);
+
+        $this->actingAs($admin)
+            ->get(route('admin.library.series.create'))
+            ->assertOk()
+            ->assertSee('Retry missing Arabic subtitles');
+        $this->post(route('admin.library.series.imports.retry-subtitles', $state['import']))
+            ->assertRedirect()
+            ->assertSessionHas('status', 'Arabic subtitle lookup queued for 12 completed episode(s).');
+
+        $this->assertSame(12, $state['import']->items()->where('status', 'queued')->count());
+    }
+
+    public function test_subtitle_retry_leaves_completed_episode_complete_when_subdl_has_no_match(): void
+    {
+        config(['services.subdl.api_key' => 'test-subdl-key']);
+        Storage::fake('local');
+        Http::fake([
+            'api.subdl.com/api/v1/subtitles*' => Http::response(['subtitles' => []], 200),
+        ]);
+        Http::preventStrayRequests();
+        Process::preventStrayProcesses();
+        $admin = User::factory()->create(['is_admin' => true]);
+        $state = $this->completedSubtitleEpisodes($admin);
+        $item = $state['items'][0];
+        $sourceMetadata = $item->source_metadata;
+        $sourceMetadata['subtitle_only_retry'] = true;
+        $item->update([
+            'status' => 'queued',
+            'source_metadata' => $sourceMetadata,
+        ]);
+        $state['import']->update([
+            'status' => 'starting',
+            'process_id' => getmypid(),
+        ]);
+
+        app()->call([new ImportFilmohubSeries($state['import']->id), 'handle']);
+
+        $this->assertSame('complete', $item->fresh()->status);
+        $this->assertSame('no_match', $item->fresh()->subtitle_status);
+        $this->assertNull($state['episodes'][0]->fresh()->subtitle_path);
+        Storage::disk('local')->assertExists($state['episodes'][0]->disk_path);
+        Http::assertSentCount(1);
+    }
+
+    public function test_subtitle_retry_requires_a_configured_subdl_key(): void
+    {
+        config(['services.subdl.api_key' => null]);
+        Storage::fake('local');
+        Http::preventStrayRequests();
+        $admin = User::factory()->create(['is_admin' => true]);
+        $state = $this->completedSubtitleEpisodes($admin);
+        $launcher = \Mockery::mock(SeriesImportProcessLauncher::class);
+        $launcher->shouldNotReceive('launch');
+        $this->app->instance(SeriesImportProcessLauncher::class, $launcher);
+
+        $response = $this->actingAs($admin)
+            ->from(route('admin.library.index'))
+            ->post(route('admin.library.series.imports.retry-subtitles', $state['import']));
+
+        $response->assertRedirect(route('admin.library.index'))
+            ->assertSessionHas('error', 'SubDL is not configured. Set SUBDL_API_KEY and reload the application before retrying subtitles.');
+        $this->assertSame('complete', $state['import']->fresh()->status);
+        $this->assertSame('complete', $state['items'][0]->fresh()->status);
+    }
+
+    public function test_members_cannot_retry_subtitles_for_completed_episodes(): void
+    {
+        config(['services.subdl.api_key' => 'test-subdl-key']);
+        Storage::fake('local');
+        Http::preventStrayRequests();
+        $member = User::factory()->create(['is_admin' => false]);
+        $admin = User::factory()->create(['is_admin' => true]);
+        $state = $this->completedSubtitleEpisodes($admin);
+
+        $this->actingAs($member)
+            ->post(route('admin.library.series.imports.retry-subtitles', $state['import']))
+            ->assertForbidden();
+
+        $this->assertSame('complete', $state['import']->fresh()->status);
+        $this->assertSame('unavailable', $state['items'][0]->fresh()->subtitle_status);
     }
 
     #[DataProvider('subtitleCases')]
@@ -221,6 +458,63 @@ class SeriesImportWorkflowTest extends TestCase
             'non-Arabic source downloads a matching Arabic subtitle' => ['en', 'attached', 'arabic-subtitle'],
             'Arabic source skips external subtitle lookup' => ['ar', 'skipped_arabic_source', null],
         ];
+    }
+
+    /**
+     * @return array{import: SeriesImport, items: list<SeriesImportItem>, episodes: list<Episode>}
+     */
+    private function completedSubtitleEpisodes(User $user, int $episodeCount = 2): array
+    {
+        $series = Series::factory()->create([
+            'title' => 'Sherlock',
+            'slug' => 'sherlock',
+            'season_count' => max(1, (int) ceil($episodeCount / 3)),
+        ]);
+        $import = SeriesImport::factory()->create([
+            'user_id' => $user->id,
+            'series_id' => $series->id,
+            'title' => 'Sherlock',
+            'source_url' => 'https://www.filmohub.com/foreign/tv/sherlock',
+            'status' => 'complete',
+            'phase' => 'Complete',
+            'completed_episodes' => $episodeCount,
+            'total_episodes' => $episodeCount,
+            'progress_percent' => 100,
+            'source_metadata' => [
+                'year' => 2010,
+                'imdb_id' => 'tt1475582',
+                'original_language' => 'en',
+            ],
+        ]);
+        $items = [];
+        $episodes = [];
+        for ($index = 0; $index < $episodeCount; $index++) {
+            $seasonNumber = intdiv($index, 3) + 1;
+            $episodeNumber = ($index % 3) + 1;
+            $subtitleStatus = $index % 2 === 0 ? 'unavailable' : 'not_configured';
+            $diskPath = sprintf('series/sherlock/Season %02d/Sherlock.S%02dE%02d.720p.Filmohub.mp4', $seasonNumber, $seasonNumber, $episodeNumber);
+            Storage::disk('local')->put($diskPath, 'existing-video-'.$episodeNumber);
+            $episodes[] = $series->episodes()->create([
+                'season_number' => $seasonNumber,
+                'episode_number' => $episodeNumber,
+                'title' => 'Episode '.$episodeNumber,
+                'filename' => basename($diskPath),
+                'disk_path' => $diskPath,
+                'is_available' => true,
+            ]);
+            $items[] = $import->items()->create([
+                'season_number' => $seasonNumber,
+                'episode_number' => $episodeNumber,
+                'title' => 'Episode '.$episodeNumber,
+                'status' => 'complete',
+                'phase' => 'Complete',
+                'progress_percent' => 100,
+                'subtitle_status' => $subtitleStatus,
+                'source_metadata' => ['selected_quality' => '720p'],
+            ]);
+        }
+
+        return ['import' => $import, 'items' => $items, 'episodes' => $episodes];
     }
 
     private function seriesSearchEvent(): string

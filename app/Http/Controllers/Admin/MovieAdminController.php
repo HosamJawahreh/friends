@@ -4,10 +4,13 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Movie;
+use App\Support\FilmohubPosterDownloader;
+use App\Support\OfficialMovieMetadataResolver;
 use App\Support\PosterArtworkGenerator;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
 use RuntimeException;
@@ -29,6 +32,80 @@ class MovieAdminController extends Controller
         return view('admin.movies.edit', [
             'movie' => $movie,
         ]);
+    }
+
+    public function refreshMetadata(
+        Movie $movie,
+        OfficialMovieMetadataResolver $metadataResolver,
+        FilmohubPosterDownloader $posterDownloader,
+    ): RedirectResponse {
+        $year = $movie->source_metadata['year'] ?? null;
+        if (! is_numeric($year) || (int) $year < 1888) {
+            preg_match('/(?<!\d)((?:19|20)\d{2})(?!\d)/', $movie->title, $yearMatch);
+            $year = $yearMatch[1] ?? null;
+        }
+        if (! is_numeric($year) || (int) $year < 1888) {
+            return back()->withErrors(['metadata' => 'A release year is required to find official movie metadata.']);
+        }
+
+        try {
+            $metadata = $metadataResolver->resolve($movie->title, (int) $year);
+        } catch (RuntimeException $exception) {
+            Log::notice('Official movie metadata refresh failed.', [
+                'movie_id' => $movie->getKey(),
+                'reason' => $exception->getMessage(),
+            ]);
+
+            return back()->withErrors(['metadata' => 'Official movie metadata could not be reached. Try again later.']);
+        }
+
+        if ($metadata === null) {
+            return back()->withErrors(['metadata' => 'No exact official movie title and year match was found.']);
+        }
+
+        $posterUrl = $metadata['poster_url'] ?? null;
+        if (! is_string($posterUrl)) {
+            return back()->withErrors(['metadata' => 'Official movie metadata does not include a poster.']);
+        }
+
+        try {
+            $posterContents = $posterDownloader->download($posterUrl);
+        } catch (RuntimeException $exception) {
+            return back()->withErrors(['metadata' => $exception->getMessage()]);
+        }
+
+        $posterPath = $movie->poster_path;
+        if (! is_string($posterPath) || $posterPath === '') {
+            $videoPath = pathinfo($movie->disk_path);
+            $posterPath = $videoPath['dirname'].'/'.$videoPath['filename'].'.poster.webp';
+        }
+        $disk = Storage::disk('local');
+        $disk->makeDirectory(dirname($posterPath));
+        if (! $disk->put($posterPath, $posterContents)) {
+            return back()->withErrors(['metadata' => 'The official movie poster could not be saved to private storage.']);
+        }
+
+        $sourceMetadata = $movie->source_metadata ?? [];
+        $sourceMetadata['year'] = (int) $year;
+        $sourceMetadata['tmdb_id'] = $metadata['tmdb_id'];
+        $sourceMetadata['poster_url'] = $posterUrl;
+        $sourceMetadata['metadata_sources'] = array_values(array_unique([
+            ...(is_array($sourceMetadata['metadata_sources'] ?? null) ? $sourceMetadata['metadata_sources'] : []),
+            'TMDb',
+        ]));
+        $sourceMetadata['metadata_field_sources'] = [
+            ...(is_array($sourceMetadata['metadata_field_sources'] ?? null) ? $sourceMetadata['metadata_field_sources'] : []),
+            'description' => 'TMDb',
+            'poster' => 'TMDb',
+        ];
+        $movie->update([
+            'description' => $metadata['description'],
+            'poster_path' => $posterPath,
+            'source_metadata' => $sourceMetadata,
+        ]);
+
+        return redirect()->route('admin.library.movies.edit', $movie)
+            ->with('status', 'Official movie metadata and poster refreshed.');
     }
 
     public function update(

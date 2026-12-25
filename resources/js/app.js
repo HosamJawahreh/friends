@@ -3137,6 +3137,8 @@ if (seriesImports) {
 
                 const retry = row.querySelector('[data-series-import-retry]');
                 if (retry) retry.hidden = !item.can_retry;
+                const retrySubtitles = row.querySelector('[data-series-import-retry-subtitles]');
+                if (retrySubtitles) retrySubtitles.hidden = !item.can_retry_subtitles;
                 const cancel = row.querySelector('[data-series-import-cancel]');
                 if (cancel) cancel.hidden = !active;
 

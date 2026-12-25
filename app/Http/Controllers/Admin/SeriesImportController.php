@@ -3,17 +3,20 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Episode;
 use App\Models\Series;
 use App\Models\SeriesImport;
 use App\Support\FilmohubSeriesProvider;
 use App\Support\MovieImportIdentity;
 use App\Support\SeriesImportProcessInspector;
 use App\Support\SeriesImportProcessLauncher;
+use App\Support\SeriesPosterManager;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 use RuntimeException;
@@ -286,6 +289,7 @@ class SeriesImportController extends Controller
                 'error' => $import->error,
                 'can_retry' => in_array($import->status, ['partial', 'failed'], true)
                     && $import->items->contains(fn ($item): bool => $item->status === 'failed'),
+                'can_retry_subtitles' => $import->canRetrySubtitles(),
                 'items' => $import->items->map(fn ($item): array => [
                     'season_number' => (int) $item->season_number,
                     'episode_number' => (int) $item->episode_number,
@@ -340,6 +344,180 @@ class SeriesImportController extends Controller
         }
 
         return back()->with('status', 'Failed episodes queued for retry.');
+    }
+
+    public function retrySubtitles(SeriesImport $seriesImport, SeriesImportProcessLauncher $launcher): RedirectResponse
+    {
+        $apiKey = config('services.subdl.api_key');
+        if (! is_string($apiKey) || trim($apiKey) === '') {
+            return back()->with('error', 'SubDL is not configured. Set SUBDL_API_KEY and reload the application before retrying subtitles.');
+        }
+
+        $retry = DB::transaction(function () use ($seriesImport): array {
+            $import = SeriesImport::query()
+                ->with('series')
+                ->whereKey($seriesImport->getKey())
+                ->lockForUpdate()
+                ->firstOrFail();
+            if (! $import->canRetrySubtitles()) {
+                return [
+                    'import_id' => null,
+                    'item_ids' => [],
+                    'previous_import' => [],
+                    'previous_items' => [],
+                ];
+            }
+
+            $candidates = $import->items()
+                ->where('status', 'complete')
+                ->whereIn('subtitle_status', SeriesImport::RETRYABLE_SUBTITLE_STATUSES)
+                ->orderBy('season_number')
+                ->orderBy('episode_number')
+                ->lockForUpdate()
+                ->get();
+            $episodes = $import->series->episodes()
+                ->whereIn('season_number', $candidates->pluck('season_number')->unique()->all())
+                ->whereIn('episode_number', $candidates->pluck('episode_number')->unique()->all())
+                ->get()
+                ->keyBy(static fn (Episode $episode): string => $episode->season_number.'-'.$episode->episode_number);
+            $disk = Storage::disk('local');
+            $itemsToRetry = [];
+            foreach ($candidates as $item) {
+                $episode = $episodes->get($item->season_number.'-'.$item->episode_number);
+                if ($episode?->is_available && $disk->exists($episode->disk_path)) {
+                    $itemsToRetry[] = $item;
+                }
+            }
+
+            if ($itemsToRetry === []) {
+                return [
+                    'import_id' => null,
+                    'item_ids' => [],
+                    'previous_import' => [],
+                    'previous_items' => [],
+                ];
+            }
+
+            $previousImport = [
+                'status' => $import->status,
+                'phase' => $import->phase,
+                'progress_percent' => $import->progress_percent,
+                'completed_episodes' => $import->completed_episodes,
+                'current_season_number' => $import->current_season_number,
+                'current_episode_number' => $import->current_episode_number,
+                'process_id' => $import->process_id,
+                'error' => $import->error,
+            ];
+            $previousItems = [];
+            foreach ($itemsToRetry as $item) {
+                $previousItems[] = [
+                    'id' => (int) $item->getKey(),
+                    'status' => $item->status,
+                    'phase' => $item->phase,
+                    'progress_percent' => $item->progress_percent,
+                    'subtitle_status' => $item->subtitle_status,
+                    'error' => $item->error,
+                    'source_metadata' => $item->source_metadata,
+                ];
+                $sourceMetadata = $item->source_metadata ?? [];
+                $sourceMetadata['subtitle_only_retry'] = true;
+                $item->update([
+                    'status' => 'queued',
+                    'phase' => 'Retrying Arabic subtitles',
+                    'progress_percent' => 0,
+                    'subtitle_status' => null,
+                    'error' => null,
+                    'source_metadata' => $sourceMetadata,
+                ]);
+            }
+
+            $firstItem = $itemsToRetry[0];
+            $completedEpisodes = $import->items()->whereIn('status', ['complete', 'skipped'])->count();
+            $import->update([
+                'status' => 'queued',
+                'phase' => 'Queued for Arabic subtitle retry',
+                'progress_percent' => (int) floor($completedEpisodes / max(1, $import->total_episodes) * 100),
+                'completed_episodes' => $completedEpisodes,
+                'current_season_number' => $firstItem->season_number,
+                'current_episode_number' => $firstItem->episode_number,
+                'process_id' => null,
+                'error' => null,
+            ]);
+
+            return [
+                'import_id' => (int) $import->getKey(),
+                'item_ids' => array_map(static fn ($item): int => (int) $item->getKey(), $itemsToRetry),
+                'previous_import' => $previousImport,
+                'previous_items' => $previousItems,
+            ];
+        });
+
+        if ($retry['import_id'] === null) {
+            return back()->with('error', 'No completed episodes with missing Arabic subtitles and an available video file were found.');
+        }
+
+        try {
+            $launcher->launch(SeriesImport::query()->findOrFail($retry['import_id']));
+        } catch (RuntimeException $exception) {
+            $this->restoreSubtitleRetry($retry);
+
+            return back()->with('error', 'The subtitle retry could not be started. '.$exception->getMessage());
+        }
+
+        return back()->with('status', sprintf(
+            'Arabic subtitle lookup queued for %d completed episode(s).',
+            count($retry['item_ids']),
+        ));
+    }
+
+    public function refreshPoster(SeriesImport $seriesImport, SeriesPosterManager $posters): RedirectResponse
+    {
+        try {
+            $posterPath = $posters->ensure($seriesImport->loadMissing('series'), true);
+        } catch (RuntimeException $exception) {
+            return back()->with('error', 'The official series poster could not be refreshed. '.$exception->getMessage());
+        }
+
+        if ($posterPath === null) {
+            return back()->with('error', 'No official poster is available for this series import.');
+        }
+
+        return back()->with('status', 'Official series poster refreshed.');
+    }
+
+    /**
+     * @param array{
+     *     import_id: int,
+     *     item_ids: list<int>,
+     *     previous_import: array<string, mixed>,
+     *     previous_items: list<array<string, mixed>>
+     * } $retry
+     */
+    private function restoreSubtitleRetry(array $retry): void
+    {
+        DB::transaction(function () use ($retry): void {
+            $import = SeriesImport::query()->whereKey($retry['import_id'])->lockForUpdate()->firstOrFail();
+            if ($import->status !== 'queued' || $import->process_id !== null) {
+                return;
+            }
+
+            $import->update($retry['previous_import']);
+            foreach ($retry['previous_items'] as $previousItem) {
+                $item = $import->items()->whereKey($previousItem['id'])->lockForUpdate()->first();
+                if ($item === null || $item->status !== 'queued') {
+                    continue;
+                }
+
+                $item->update([
+                    'status' => $previousItem['status'],
+                    'phase' => $previousItem['phase'],
+                    'progress_percent' => $previousItem['progress_percent'],
+                    'subtitle_status' => $previousItem['subtitle_status'],
+                    'error' => $previousItem['error'],
+                    'source_metadata' => $previousItem['source_metadata'],
+                ]);
+            }
+        });
     }
 
     public function destroy(SeriesImport $seriesImport): RedirectResponse

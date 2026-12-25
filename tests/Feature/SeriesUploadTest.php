@@ -58,7 +58,9 @@ class SeriesUploadTest extends TestCase
 
         $this->actingAs($admin)
             ->get(route('series.poster', $series))
-            ->assertRedirect(asset('images/backgrounds/cinematic-movie-placeholder.webp'));
+            ->assertOk()
+            ->assertHeader('Cache-Control', 'no-store, private')
+            ->assertHeader('X-Content-Type-Options', 'nosniff');
     }
 
     public function test_administrators_can_open_the_series_builder_and_episode_uploader(): void

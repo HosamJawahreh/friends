@@ -30,6 +30,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 ])]
 class SeriesImport extends Model
 {
+    public const RETRYABLE_SUBTITLE_STATUSES = ['no_match', 'not_configured', 'unavailable'];
+
     /** @use HasFactory<SeriesImportFactory> */
     use HasFactory;
 
@@ -61,5 +63,27 @@ class SeriesImport extends Model
     public function items(): HasMany
     {
         return $this->hasMany(SeriesImportItem::class);
+    }
+
+    public function canRetrySubtitles(): bool
+    {
+        if (! in_array($this->status, ['complete', 'partial'], true)) {
+            return false;
+        }
+
+        $originalLanguage = strtolower((string) ($this->source_metadata['original_language'] ?? ''));
+        if (in_array($originalLanguage, ['ar', 'ara'], true)) {
+            return false;
+        }
+
+        if ($this->relationLoaded('items')) {
+            return $this->items->contains(static fn (SeriesImportItem $item): bool => $item->status === 'complete'
+                && in_array($item->subtitle_status, self::RETRYABLE_SUBTITLE_STATUSES, true));
+        }
+
+        return $this->items()
+            ->where('status', 'complete')
+            ->whereIn('subtitle_status', self::RETRYABLE_SUBTITLE_STATUSES)
+            ->exists();
     }
 }

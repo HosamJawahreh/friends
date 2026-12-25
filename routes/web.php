@@ -95,6 +95,12 @@ Route::middleware(['auth', EnsureUserDeviceSession::class, EnsurePasswordChanged
         Route::post('/series/imports/{seriesImport}/retry', [SeriesImportController::class, 'retry'])
             ->middleware('throttle:movie-import-start')
             ->name('series.imports.retry');
+        Route::post('/series/imports/{seriesImport}/retry-subtitles', [SeriesImportController::class, 'retrySubtitles'])
+            ->middleware('throttle:movie-import-start')
+            ->name('series.imports.retry-subtitles');
+        Route::post('/series/imports/{seriesImport}/refresh-poster', [SeriesImportController::class, 'refreshPoster'])
+            ->middleware('throttle:10,1')
+            ->name('series.imports.refresh-poster');
         Route::delete('/series/imports/{seriesImport}', [SeriesImportController::class, 'destroy'])
             ->middleware('throttle:movie-import-destroy')
             ->name('series.imports.destroy');
@@ -103,6 +109,9 @@ Route::middleware(['auth', EnsureUserDeviceSession::class, EnsurePasswordChanged
             ->name('movies.store');
         Route::get('/movies/{movie}', [MovieAdminController::class, 'show'])->name('movies.show');
         Route::get('/movies/{movie}/edit', [MovieAdminController::class, 'edit'])->name('movies.edit');
+        Route::post('/movies/{movie}/refresh-metadata', [MovieAdminController::class, 'refreshMetadata'])
+            ->middleware('throttle:10,1')
+            ->name('movies.refresh-metadata');
         Route::patch('/movies/{movie}', [MovieAdminController::class, 'update'])->name('movies.update');
         Route::delete('/movies/{movie}', [MovieAdminController::class, 'destroy'])->name('movies.destroy');
         Route::post('/movies/{movie}/prepare', [MoviePreparationController::class, 'store'])

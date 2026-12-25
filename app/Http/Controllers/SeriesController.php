@@ -66,10 +66,6 @@ class SeriesController extends Controller
     {
         abort_unless($series->is_available, 404);
 
-        if ($series->slug !== 'friends') {
-            return redirect(asset('images/backgrounds/cinematic-movie-placeholder.webp'));
-        }
-
         $posterPath = $series->poster_path === null
             ? null
             : $mediaLibrary->path($series->poster_path);

@@ -10,6 +10,7 @@ use App\Support\MovieImportIdentity;
 use App\Support\MovieImportProcessLauncher;
 use App\Support\MovieSourceAggregator;
 use App\Support\MovieSourceRegistry;
+use App\Support\OfficialMovieMetadataResolver;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -113,8 +114,12 @@ class MovieImportController extends Controller
         return view('admin.library.movie-selected', ['movie' => $movie, 'token' => $token]);
     }
 
-    public function store(Request $request, MovieImportIdentity $identity, MovieSourceRegistry $registry): View|RedirectResponse
-    {
+    public function store(
+        Request $request,
+        MovieImportIdentity $identity,
+        MovieSourceRegistry $registry,
+        OfficialMovieMetadataResolver $metadataResolver,
+    ): View|RedirectResponse {
         $data = $request->validate([
             'candidate' => ['required', 'string', 'max:20000'],
             'variant' => ['required', 'integer', 'min:0', 'max:20'],
@@ -136,6 +141,8 @@ class MovieImportController extends Controller
             || preg_match('/^\d{3,4}p$/', $variant['quality']) !== 1) {
             return back()->withErrors(['variant' => 'This download choice has expired. Select the movie again.']);
         }
+        $movie = $metadataResolver->enrich($movie);
+
         $candidates = is_array($variant['candidates'] ?? null) ? $variant['candidates'] : [];
         if ($candidates === [] && is_string($variant['download_page_url'] ?? null)) {
             $candidates = [[
@@ -211,6 +218,7 @@ class MovieImportController extends Controller
                 'genres' => $movie['genres'] ?? [],
                 'duration' => $movie['duration'] ?? null,
                 'imdb_id' => $movie['imdb_id'] ?? null,
+                'tmdb_id' => $movie['tmdb_id'] ?? null,
                 'metadata_sources' => $movie['metadata_sources'] ?? [],
                 'metadata_field_sources' => $movie['metadata_field_sources'] ?? [],
                 'original_language' => is_string($primaryCandidate['original_language'] ?? null)

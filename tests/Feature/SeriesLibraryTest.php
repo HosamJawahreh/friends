@@ -239,6 +239,25 @@ class SeriesLibraryTest extends TestCase
             ->assertRedirect(asset('images/backgrounds/cinematic-movie-placeholder.webp'));
     }
 
+    public function test_non_friends_series_poster_serves_persisted_private_artwork(): void
+    {
+        Storage::fake('local');
+        $posterPath = 'series/the-sample-show/poster.webp';
+        Storage::disk('local')->put($posterPath, File::get(public_path('images/hero/central-perk-cafe.webp')));
+        $series = Series::factory()->create([
+            'title' => 'The Sample Show',
+            'slug' => 'the-sample-show',
+            'poster_path' => $posterPath,
+        ]);
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('series.poster', $series))
+            ->assertOk()
+            ->assertHeader('Content-Type', 'image/webp')
+            ->assertHeader('Cache-Control', 'no-store, private')
+            ->assertHeader('X-Content-Type-Options', 'nosniff');
+    }
+
     public function test_library_filters_reject_unrecognized_media_types(): void
     {
         $this->actingAs(User::factory()->create())

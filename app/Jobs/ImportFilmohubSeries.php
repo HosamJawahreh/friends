@@ -3,11 +3,13 @@
 namespace App\Jobs;
 
 use App\Exceptions\SeriesImportCancelledException;
+use App\Models\Episode;
 use App\Models\SeriesImport;
 use App\Models\SeriesImportItem;
 use App\Support\FilmohubSeriesProvider;
 use App\Support\MediaResponseUrlValidator;
 use App\Support\PrivatePosterManager;
+use App\Support\SeriesPosterManager;
 use App\Support\SubdlSubtitleProvider;
 use Illuminate\Contracts\Process\InvokedProcess;
 use Illuminate\Support\Facades\Log;
@@ -29,6 +31,7 @@ class ImportFilmohubSeries
         MediaResponseUrlValidator $mediaValidator,
         SubdlSubtitleProvider $subtitles,
         PrivatePosterManager $posters,
+        SeriesPosterManager $seriesPosters,
         ?ExecutableFinder $executableFinder = null,
     ): void {
         $executableFinder ??= new ExecutableFinder;
@@ -47,6 +50,20 @@ class ImportFilmohubSeries
         $diagnosticId = (string) Str::uuid();
 
         try {
+            try {
+                $seriesPosters->ensure($import);
+            } catch (RuntimeException $exception) {
+                $metadata = $import->source_metadata ?? [];
+                $metadata['poster_status'] = 'unavailable';
+                $import->update(['source_metadata' => $metadata]);
+                Log::warning('Filmohub series poster could not be saved.', [
+                    'diagnostic_id' => $diagnosticId,
+                    'import_id' => $this->importId,
+                    'series_id' => $import->series_id,
+                    'reason' => $exception->getMessage(),
+                ]);
+            }
+
             $disk->makeDirectory($temporaryDirectory);
             foreach ($import->items()->whereIn('status', ['queued', 'failed'])->orderBy('season_number')->orderBy('episode_number')->get() as $item) {
                 $this->ensureImportIsRunning();
@@ -117,6 +134,17 @@ class ImportFilmohubSeries
             ->where('season_number', $item->season_number)
             ->where('episode_number', $item->episode_number)
             ->first();
+
+        if (($item->source_metadata['subtitle_only_retry'] ?? false) === true) {
+            if ($existingEpisode === null || ! $existingEpisode->is_available
+                || ! Storage::disk('local')->exists($existingEpisode->disk_path)) {
+                throw new RuntimeException('The completed episode file is unavailable; the subtitle-only retry was canceled.');
+            }
+
+            $this->retryEpisodeSubtitlesOnly($import, $item, $existingEpisode, $subtitles);
+
+            return;
+        }
 
         if ($existingEpisode?->is_available && Storage::disk('local')->exists($existingEpisode->disk_path)) {
             $item->update(['status' => 'skipped', 'phase' => 'Already in library', 'progress_percent' => 100]);
@@ -271,6 +299,59 @@ class ImportFilmohubSeries
             'downloaded_bytes' => $disk->size($destination),
             'subtitle_status' => $subtitle['status'],
             'error' => null,
+        ]);
+    }
+
+    private function retryEpisodeSubtitlesOnly(
+        SeriesImport $import,
+        SeriesImportItem $item,
+        Episode $episode,
+        SubdlSubtitleProvider $subtitles,
+    ): void {
+        $this->ensureImportIsRunning();
+        $item->update([
+            'status' => 'running',
+            'phase' => 'Retrying Arabic subtitles',
+            'progress_percent' => 0,
+            'error' => null,
+        ]);
+        $import->update([
+            'phase' => sprintf('Season %02d · Episode %02d', $item->season_number, $item->episode_number),
+            'current_season_number' => $item->season_number,
+            'current_episode_number' => $item->episode_number,
+        ]);
+
+        $originalLanguage = is_string($import->source_metadata['original_language'] ?? null)
+            ? strtolower($import->source_metadata['original_language'])
+            : null;
+        $subtitle = in_array($originalLanguage, ['ar', 'ara'], true)
+            ? ['path' => null, 'status' => 'skipped_arabic_source']
+            : $subtitles->downloadBestMatch(
+                $import->title,
+                is_int($import->source_metadata['year'] ?? null) ? $import->source_metadata['year'] : null,
+                is_string($import->source_metadata['imdb_id'] ?? null) ? $import->source_metadata['imdb_id'] : null,
+                $item->season_number,
+                $item->episode_number,
+                dirname($episode->disk_path).'/'.pathinfo($episode->disk_path, PATHINFO_FILENAME),
+            );
+
+        $this->ensureImportIsRunning();
+        if ($subtitle['path'] !== null) {
+            $episode->update([
+                'subtitle_path' => $subtitle['path'],
+                'subtitle_language' => 'ar',
+            ]);
+        }
+
+        $sourceMetadata = $item->source_metadata ?? [];
+        unset($sourceMetadata['subtitle_only_retry']);
+        $item->update([
+            'status' => 'complete',
+            'phase' => 'Complete',
+            'progress_percent' => 100,
+            'subtitle_status' => $subtitle['status'],
+            'error' => null,
+            'source_metadata' => $sourceMetadata,
         ]);
     }
 
