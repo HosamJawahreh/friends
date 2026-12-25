@@ -112,7 +112,7 @@ if (playerPage && video) {
     let skipFeedbackTimer;
     let captionsEnabled = Boolean(video.querySelector('track[kind="subtitles"]'));
     const adjustedSubtitleCues = new WeakSet();
-    const filmohubSubtitleAdvanceSeconds = 0.45;
+    const filmohubSubtitleAdvanceSeconds = 1.45;
 
     const showLoading = (label) => {
         if (!loading) {
@@ -1117,18 +1117,6 @@ if (moviePage && movieVideo) {
 
     document.querySelector('#movie-play-toggle')?.addEventListener('click', playOrPauseMovie);
     document.querySelector('#movie-center-play')?.addEventListener('click', playOrPauseMovie);
-    const bindMovieSeekButton = (selector, seconds) => {
-        const button = document.querySelector(selector);
-        button?.addEventListener('click', (event) => {
-            seekMovieBy(seconds);
-            if (event.detail > 0) {
-                button.blur();
-            }
-        });
-    };
-
-    bindMovieSeekButton('#movie-skip-backward', -10);
-    bindMovieSeekButton('#movie-skip-forward', 10);
     document.querySelector('#movie-tap-backward')?.addEventListener('click', () => seekMovieBy(-10));
     document.querySelector('#movie-tap-forward')?.addEventListener('click', () => seekMovieBy(10));
     movieSeek?.addEventListener('input', () => {
