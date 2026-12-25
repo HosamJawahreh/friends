@@ -14,7 +14,7 @@
                     <span>1994 — 2004</span>
                     <span>Comedy</span>
                 </div>
-                <p>Follow the lives, love, and laughter of six friends in New York City.</p>
+                <p>{{ __('Follow the lives, love, and laughter of six friends in New York City.') }}</p>
                 <div class="home-hero-actions {{ $continueWatchingUrl !== null ? 'has-continue' : '' }}">
                     <a class="button button-primary home-desktop-library-cta" href="{{ route('friends-library.index') }}">
                         <span class="hero-button-icon" aria-hidden="true">▶</span><span class="home-button-label">{{ __('Pick something to watch') }}</span>
@@ -24,13 +24,13 @@
                     @endif
                 </div>
             </div>
-            <span class="hero-caption">NEW YORK CITY · YOUR PRIVATE COLLECTION</span>
+            <span class="hero-caption">{{ __('NEW YORK CITY · YOUR PRIVATE COLLECTION') }}</span>
         </section>
 
         <section class="content-section" id="seasons">
             <div class="section-heading">
                 <div>
-                    <div class="eyebrow">FRIENDS · TEN SEASONS. COUNTLESS COMFORT EPISODES.</div>
+                    <div class="eyebrow">{{ __('FRIENDS · TEN SEASONS. COUNTLESS COMFORT EPISODES.') }}</div>
                     <h2>{{ __('Choose a season') }}</h2>
                 </div>
             </div>
@@ -38,7 +38,7 @@
         </section>
 
         <section class="moments-strip" aria-label="Places and things from the show">
-            <div><span class="eyebrow">A FEW FAMILIAR THINGS</span><strong>Every little detail feels like home.</strong></div>
+            <div><span class="eyebrow">{{ __('A FEW FAMILIAR THINGS') }}</span><strong>{{ __('Every little detail feels like home.') }}</strong></div>
             <img src="{{ asset('images/thumbnails/coffee.webp') }}" alt="A cup of coffee at Central Perk" loading="lazy">
             <img src="{{ asset('images/thumbnails/guitar.webp') }}" alt="A guitar by the orange couch" loading="lazy">
             <img src="{{ asset('images/thumbnails/duck.webp') }}" alt="A white duck in the apartment" loading="lazy">

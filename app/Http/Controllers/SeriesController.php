@@ -18,7 +18,7 @@ class SeriesController extends Controller
         abort_unless($series->is_available, 404);
 
         if ($series->slug === 'friends') {
-            return redirect()->route('home');
+            return redirect()->route('friends-library.index');
         }
 
         $seasonCounts = $this->availableSeasonCounts($series);

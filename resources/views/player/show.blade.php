@@ -18,7 +18,7 @@
          data-resume="{{ $progress && ! $progress->completed_at ? $progress->position_seconds : 0 }}"
          data-next-url="{{ $nextEpisode ? route('episodes.show', ['episode' => $nextEpisode]) : '' }}"
          data-media-kind="episode">
-        <a class="back-link" href="{{ $series->slug === 'friends' ? route('home') : route('series.show', $series) }}"><span aria-hidden="true">←</span> Back to {{ $series->slug === 'friends' ? 'Friends episodes' : $series->title }}</a>
+        <a class="back-link" href="{{ $series->slug === 'friends' ? route('friends-library.index') : route('series.show', $series) }}"><span aria-hidden="true">←</span> Back to {{ $series->slug === 'friends' ? 'Friends episodes' : $series->title }}</a>
         <div class="player-layout">
             <section class="watch-column">
                 <div class="video-frame is-loading" id="video-frame" data-subtitle-style="{{ $isFilmohubSeries ? 'filmohub' : 'default' }}" style="--player-poster: url('{{ $episodePosterUrl }}')">

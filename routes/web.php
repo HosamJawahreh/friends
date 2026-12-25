@@ -46,11 +46,11 @@ Route::middleware(['auth', EnsureUserDeviceSession::class, EnsurePasswordChanged
     Route::patch('/account', [AccountController::class, 'update'])->name('account.update');
     Route::delete('/account/devices/{device}', [AccountController::class, 'destroyDevice'])
         ->name('account.devices.destroy');
-    Route::get('/', [CatalogController::class, 'index'])->name('home');
+    Route::get('/', [MovieController::class, 'index'])->name('home');
     Route::get('/seasons/{season}', [CatalogController::class, 'season'])
         ->where('season', '([1-9]|10)')
         ->name('seasons.show');
-    Route::get('/friends-library', [MovieController::class, 'index'])->name('friends-library.index');
+    Route::get('/friends-library', [CatalogController::class, 'index'])->name('friends-library.index');
     Route::get('/friends-library/source-search', [MovieImportController::class, 'search'])
         ->middleware(['can:add-movies', 'throttle:movie-source-search'])
         ->name('friends-library.source-search');

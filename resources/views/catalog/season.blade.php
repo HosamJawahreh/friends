@@ -9,7 +9,7 @@
     @endphp
 
     <div class="page-shell season-page">
-        <a class="back-link" href="{{ route('home') }}#seasons"><span aria-hidden="true">←</span> All seasons</a>
+        <a class="back-link" href="{{ route('friends-library.index') }}#seasons"><span aria-hidden="true">←</span> All seasons</a>
         <section class="season-hero">
             <img class="season-hero-background" src="{{ asset('images/hero/central-perk-cafe.webp') }}" alt="">
             <div class="season-hero-vignette"></div>

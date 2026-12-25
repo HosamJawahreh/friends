@@ -25,7 +25,7 @@
                 </picture>
             </a>
             <nav class="header-nav" aria-label="Main navigation">
-                <a href="{{ route('home') }}" class="{{ request()->routeIs('home') ? 'is-active' : '' }}">{{ __('Home') }}</a>
+                <a href="{{ route('home') }}" class="{{ request()->routeIs('home', 'movies.*', 'series.*') ? 'is-active' : '' }}">{{ __('Library') }}</a>
                 <a href="{{ route('friends-library.index') }}" class="{{ request()->routeIs('friends-library.*', 'movies.*', 'series.*') ? 'is-active' : '' }}">{{ __('Friends Library') }}</a>
                 <a href="{{ route('watch-history.index') }}" class="{{ request()->routeIs('watch-history.*') ? 'is-active' : '' }}">{{ __('Watch history') }}</a>
                 <a href="{{ route('account.edit') }}" class="{{ request()->routeIs('account.*') ? 'is-active' : '' }}">{{ __('My Account') }}</a>
@@ -70,8 +70,8 @@
                     </button>
                 </div>
                 <nav class="mobile-menu-nav" aria-label="Mobile navigation">
-                    <a href="{{ route('home') }}" class="{{ request()->routeIs('home') ? 'is-active' : '' }}">
-                        <span>01</span><strong>{{ __('Home') }}</strong><i aria-hidden="true">→</i>
+                    <a href="{{ route('home') }}" class="{{ request()->routeIs('home', 'movies.*', 'series.*') ? 'is-active' : '' }}">
+                        <span>01</span><strong>{{ __('Library') }}</strong><i aria-hidden="true">→</i>
                     </a>
                     <a href="{{ route('friends-library.index') }}" class="{{ request()->routeIs('friends-library.*', 'movies.*', 'series.*') ? 'is-active' : '' }}">
                         <span>02</span><strong>{{ __('Friends Library') }}</strong><i aria-hidden="true">→</i>
@@ -113,9 +113,9 @@
             </div>
         </div>
         <nav class="mobile-app-nav {{ auth()->user()->can('add-movies') || auth()->user()->can('add-series') ? 'mobile-app-nav--with-add' : 'mobile-app-nav--standard' }}" aria-label="Primary mobile navigation">
-            <a href="{{ route('home') }}" class="{{ request()->routeIs('home') ? 'is-active' : '' }}" aria-label="Home">
+            <a href="{{ route('home') }}" class="{{ request()->routeIs('home', 'movies.*', 'series.*') ? 'is-active' : '' }}" aria-label="{{ __('Library') }}">
                 <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M8.5 29.2 32 9l23.5 20.2v24.2a3.7 3.7 0 0 1-3.7 3.7H39.1V42.3a6.2 6.2 0 0 0-6.2-6.2h-1.8a6.2 6.2 0 0 0-6.2 6.2v14.8H12.2a3.7 3.7 0 0 1-3.7-3.7V29.2Z"/></svg>
-                <small>{{ __('Home') }}</small>
+                <small>{{ __('Library') }}</small>
             </a>
             <a href="{{ route('friends-library.index') }}" class="{{ request()->routeIs('friends-library.*', 'movies.*', 'series.*') ? 'is-active' : '' }}" aria-label="Library">
                 <svg viewBox="0 0 64 64" aria-hidden="true"><g><rect x="10" y="29" width="44" height="28" rx="3.5"/><path d="M10.5 37.5h43M31.8 46.5v2.3" /><path d="m11 25 40.4-8.5a3.2 3.2 0 0 1 3.8 2.5l1.2 5.7L14 34.2 11 25Z"/><path d="m18.7 23.4 7 8.4m5-10.9 7 8.4m5-10.9 7 8.4"/></g></svg>
