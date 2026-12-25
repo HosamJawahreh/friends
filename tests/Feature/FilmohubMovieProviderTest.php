@@ -58,7 +58,8 @@ class FilmohubMovieProviderTest extends TestCase
                     'genres' => ['Drama'],
                 ],
                 'source' => 'catalog',
-            ], JSON_THROW_ON_ERROR).PHP_EOL.PHP_EOL;
+            ], JSON_THROW_ON_ERROR).PHP_EOL.PHP_EOL
+            .'event: done'.PHP_EOL.'data: {"total":1}'.PHP_EOL.PHP_EOL;
     }
 
     private function downloadLink(string $mediaUrl): string

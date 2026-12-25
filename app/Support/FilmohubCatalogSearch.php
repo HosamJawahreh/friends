@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use Illuminate\Support\Facades\Http;
+use Psr\Http\Message\StreamInterface;
 use RuntimeException;
 use Throwable;
 
@@ -11,6 +12,8 @@ class FilmohubCatalogSearch
     private const SEARCH_URL = 'https://www.filmohub.com/api/search/stream';
 
     private const MAX_RESPONSE_BYTES = 4_000_000;
+
+    private const MAX_STREAM_SECONDS = 20;
 
     /**
      * @return list<array{
@@ -51,14 +54,7 @@ class FilmohubCatalogSearch
             throw new RuntimeException('Filmohub returned an unavailable or invalid search response.');
         }
 
-        $bodyStream = $response->toPsrResponse()->getBody();
-        if ($bodyStream->isSeekable()) {
-            $bodyStream->rewind();
-        }
-        $body = $bodyStream->read(self::MAX_RESPONSE_BYTES + 1);
-        if (strlen($body) > self::MAX_RESPONSE_BYTES) {
-            throw new RuntimeException('Filmohub returned an unavailable or invalid search response.');
-        }
+        $body = $this->completedStream($response->toPsrResponse()->getBody());
 
         $results = [];
         $event = null;
@@ -115,6 +111,44 @@ class FilmohubCatalogSearch
         }
 
         return $results;
+    }
+
+    private function completedStream(StreamInterface $stream): string
+    {
+        if ($stream->isSeekable()) {
+            $stream->rewind();
+        }
+
+        $body = '';
+        $deadline = hrtime(true) + self::MAX_STREAM_SECONDS * 1_000_000_000;
+        while (! $stream->eof()) {
+            $remainingBytes = self::MAX_RESPONSE_BYTES + 1 - strlen($body);
+            if ($remainingBytes <= 0) {
+                throw new RuntimeException('Filmohub returned an unavailable or invalid search response.');
+            }
+
+            $chunk = $stream->read(min(8192, $remainingBytes));
+            if ($chunk === '') {
+                if (hrtime(true) >= $deadline) {
+                    throw new RuntimeException('Filmohub search did not finish. Try again later.');
+                }
+
+                usleep(10_000);
+
+                continue;
+            }
+
+            $body .= $chunk;
+            if (strlen($body) > self::MAX_RESPONSE_BYTES) {
+                throw new RuntimeException('Filmohub returned an unavailable or invalid search response.');
+            }
+
+            if (preg_match('/(?:^|\r?\n)event:\s*done(?:\r?\n|$)/', $body) === 1) {
+                return $body;
+            }
+        }
+
+        throw new RuntimeException('Filmohub search ended before results were complete. Try again later.');
     }
 
     private function posterUrl(mixed $path): ?string

@@ -41,7 +41,7 @@ class FilmohubCatalogSearchTest extends TestCase
                         'originalLanguage' => 'en',
                     ],
                     'source' => 'catalog',
-                ]),
+                ]).$this->done(),
                 200,
                 ['Content-Type' => 'text/event-stream; charset=utf-8'],
             ),
@@ -75,10 +75,40 @@ class FilmohubCatalogSearchTest extends TestCase
         app(FilmohubCatalogSearch::class)->search('Sherlock', 'tv');
     }
 
+    public function test_search_rejects_an_incomplete_stream_instead_of_returning_empty_results(): void
+    {
+        Http::fake([
+            'www.filmohub.com/api/search/stream*' => Http::response(
+                $this->event([
+                    'title' => [
+                        'title' => 'Sherlock',
+                        'mediaType' => 'tv',
+                        'releaseYear' => 2010,
+                        'originalLanguage' => 'en',
+                    ],
+                    'source' => 'catalog',
+                ]),
+                200,
+                ['Content-Type' => 'text/event-stream'],
+            ),
+        ]);
+        Http::preventStrayRequests();
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Filmohub search ended before results were complete. Try again later.');
+
+        app(FilmohubCatalogSearch::class)->search('Sherlock', 'tv');
+    }
+
     /** @param array<string, mixed> $payload */
     private function event(array $payload): string
     {
         return 'event: result'.PHP_EOL
             .'data: '.json_encode($payload, JSON_THROW_ON_ERROR).PHP_EOL.PHP_EOL;
+    }
+
+    private function done(): string
+    {
+        return 'event: done'.PHP_EOL.'data: {"total":3}'.PHP_EOL.PHP_EOL;
     }
 }
