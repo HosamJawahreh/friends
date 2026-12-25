@@ -24,7 +24,7 @@ class SeriesImportWorkflowTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_admins_can_queue_all_discovered_episodes_for_import(): void
+    public function test_members_with_series_access_can_queue_all_discovered_episodes_for_import(): void
     {
         Http::fake([
             'www.filmohub.com/api/search/stream*' => Http::response($this->seriesSearchEvent(), 200, [
@@ -39,9 +39,19 @@ class SeriesImportWorkflowTest extends TestCase
             ->with(\Mockery::on(fn (SeriesImport $import): bool => $import->status === 'queued' && $import->total_episodes === 4))
             ->andReturn(8172);
         $this->app->instance(SeriesImportProcessLauncher::class, $launcher);
-        $admin = User::factory()->create(['is_admin' => true]);
+        $member = User::factory()->create(['is_admin' => false, 'can_add_series' => true]);
+        $this->actingAs($member)
+            ->get(route('admin.library.series.create'))
+            ->assertOk()
+            ->assertSee('Filmohub series import')
+            ->assertDontSee('Create a series entry')
+            ->assertDontSee('data-studio-tab="create"', false);
+        $this->post(route('admin.library.series.store'), [
+            'title' => 'Unauthorized manual series',
+            'season_count' => 1,
+        ])->assertForbidden();
 
-        $search = $this->actingAs($admin)->get(route('admin.library.series.import.search').'?query=Sherlock');
+        $search = $this->get(route('admin.library.series.import.search').'?query=Sherlock');
         $search->assertOk()->assertViewIs('admin.library.series-import-search-results');
         $candidate = $search->viewData('results')[0]['candidate_token'];
 
@@ -60,6 +70,7 @@ class SeriesImportWorkflowTest extends TestCase
         $this->assertSame('A consulting detective solves crimes.', $series->description);
         $this->assertSame(2, $series->season_count);
         $this->assertSame(4, $import->total_episodes);
+        $this->assertSame($member->id, $import->user_id);
         $this->assertSame('TMDb', $import->source_metadata['metadata_field_sources']['description']);
         $this->assertDatabaseCount('series_import_items', 4);
         $this->assertDatabaseHas('series_import_items', [
@@ -146,19 +157,19 @@ class SeriesImportWorkflowTest extends TestCase
     }
 
     #[DataProvider('terminalSeriesImportStatuses')]
-    public function test_admins_can_remove_terminal_series_imports_without_removing_completed_episodes(string $status): void
+    public function test_import_owners_can_remove_terminal_or_unresolved_complete_imports_without_removing_episodes(string $status): void
     {
         Storage::fake('local');
-        $admin = User::factory()->create(['is_admin' => true]);
-        $state = $this->completedSubtitleEpisodes($admin);
+        $member = User::factory()->create(['is_admin' => false, 'can_add_series' => true]);
+        $state = $this->completedSubtitleEpisodes($member);
         $state['import']->update(['status' => $status, 'process_id' => null]);
         $temporaryPath = 'series/.imports/'.$state['import']->id.'/S01E01.partial.mp4';
         Storage::disk('local')->put($temporaryPath, 'partial transfer');
 
-        $this->actingAs($admin)
-            ->from(route('admin.library.index'))
+        $this->actingAs($member)
+            ->from(route('admin.library.series.create'))
             ->delete(route('admin.library.series.imports.destroy', $state['import']))
-            ->assertRedirect(route('admin.library.index'))
+            ->assertRedirect(route('admin.library.series.create'))
             ->assertSessionHas('status', 'Series import removed. Completed episodes were preserved.');
 
         $this->assertDatabaseMissing('series_imports', ['id' => $state['import']->id]);
@@ -175,6 +186,7 @@ class SeriesImportWorkflowTest extends TestCase
             'partial imports' => ['partial'],
             'failed imports' => ['failed'],
             'cancelled imports' => ['cancelled'],
+            'completed imports with subtitle issues' => ['complete'],
         ];
     }
 
@@ -211,6 +223,13 @@ class SeriesImportWorkflowTest extends TestCase
             ->delete(route('admin.library.series.imports.destroy', $state['import']))
             ->assertForbidden();
 
+        $seriesContributor = User::factory()->create(['is_admin' => false, 'can_add_series' => true]);
+        $this->actingAs($seriesContributor)
+            ->delete(route('admin.library.series.imports.destroy', $state['import']))
+            ->assertNotFound();
+        $this->post(route('admin.library.series.imports.retry-subtitles', $state['import']))
+            ->assertNotFound();
+
         $this->assertModelExists($state['import']);
     }
 
@@ -226,6 +245,87 @@ class SeriesImportWorkflowTest extends TestCase
             ->assertForbidden();
 
         $this->assertDatabaseCount('series_imports', 0);
+    }
+
+    public function test_series_import_status_is_limited_to_owned_imports_that_need_attention(): void
+    {
+        Storage::fake('local');
+        $member = User::factory()->create(['can_add_series' => true]);
+        $state = $this->completedSubtitleEpisodes($member);
+        $other = User::factory()->create(['can_add_series' => true]);
+
+        $otherImport = SeriesImport::factory()->create([
+            'user_id' => $other->id,
+            'series_id' => $state['import']->series_id,
+            'status' => 'complete',
+            'source_metadata' => ['original_language' => 'en'],
+        ]);
+        $otherImport->items()->create([
+            'season_number' => 9,
+            'episode_number' => 1,
+            'title' => 'Another episode',
+            'status' => 'complete',
+            'subtitle_status' => 'no_match',
+        ]);
+
+        $cleanImport = SeriesImport::factory()->create([
+            'user_id' => $member->id,
+            'series_id' => $state['import']->series_id,
+            'status' => 'complete',
+            'source_metadata' => ['original_language' => 'en'],
+        ]);
+        $cleanImport->items()->create([
+            'season_number' => 9,
+            'episode_number' => 2,
+            'title' => 'Subtitled episode',
+            'status' => 'complete',
+            'subtitle_status' => 'attached',
+        ]);
+
+        $this->actingAs($member)
+            ->getJson(route('admin.library.series.imports.status'))
+            ->assertOk()
+            ->assertJsonCount(1, 'imports')
+            ->assertJsonPath('imports.0.id', $state['import']->id)
+            ->assertJsonPath('imports.0.can_retry_subtitles', true);
+    }
+
+    public function test_members_can_mark_subtitle_issues_complete_without_removing_episodes(): void
+    {
+        Storage::fake('local');
+        $member = User::factory()->create(['can_add_series' => true]);
+        $state = $this->completedSubtitleEpisodes($member);
+
+        $this->actingAs($member)
+            ->from(route('admin.library.series.create'))
+            ->post(route('admin.library.series.imports.mark-subtitles-reviewed', $state['import']))
+            ->assertRedirect(route('admin.library.series.create'))
+            ->assertSessionHas('status', 'Subtitle issues marked as complete. Imported episodes were preserved.');
+
+        $this->assertSame('dismissed', $state['items'][0]->fresh()->subtitle_status);
+        $this->assertModelExists($state['episodes'][0]->fresh());
+        $this->actingAs($member)
+            ->getJson(route('admin.library.series.imports.status'))
+            ->assertOk()
+            ->assertJsonCount(0, 'imports');
+    }
+
+    public function test_members_cannot_remove_completed_imports_without_subtitle_issues(): void
+    {
+        Storage::fake('local');
+        $member = User::factory()->create(['can_add_series' => true]);
+        $state = $this->completedSubtitleEpisodes($member);
+        $state['items'][0]->update(['subtitle_status' => 'attached']);
+        $state['items'][1]->update(['subtitle_status' => 'skipped_arabic_source']);
+
+        $this->actingAs($member)
+            ->from(route('admin.library.series.create'))
+            ->delete(route('admin.library.series.imports.destroy', $state['import']))
+            ->assertRedirect(route('admin.library.series.create'))
+            ->assertSessionHas('error', 'Only active, partial, failed, cancelled, or completed imports with subtitle issues can be removed.');
+
+        $this->assertModelExists($state['import']->fresh());
+        $this->assertModelExists($state['episodes'][0]->fresh());
     }
 
     public function test_admins_can_retry_missing_subtitles_without_redownloading_completed_episodes(): void

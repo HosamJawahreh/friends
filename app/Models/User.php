@@ -15,7 +15,7 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\Mail;
 
-#[Fillable(['name', 'email', 'password', 'password_change_required', 'can_add_movies', 'is_admin', 'device_limit'])]
+#[Fillable(['name', 'email', 'password', 'password_change_required', 'can_add_movies', 'can_add_series', 'is_admin', 'device_limit'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable implements CanResetPasswordContract
 {
@@ -34,6 +34,7 @@ class User extends Authenticatable implements CanResetPasswordContract
             'password' => 'hashed',
             'password_change_required' => 'boolean',
             'can_add_movies' => 'boolean',
+            'can_add_series' => 'boolean',
             'is_admin' => 'boolean',
             'device_limit' => 'integer',
         ];

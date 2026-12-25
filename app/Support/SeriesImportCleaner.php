@@ -48,7 +48,8 @@ class SeriesImportCleaner
                 return 'cancelled';
             }
 
-            if (! in_array($import->status, self::REMOVABLE_STATUSES, true)) {
+            $canRemoveCompletedSubtitleIssues = $import->status === 'complete' && $import->canRetrySubtitles();
+            if (! in_array($import->status, self::REMOVABLE_STATUSES, true) && ! $canRemoveCompletedSubtitleIssues) {
                 return 'not_removable';
             }
 

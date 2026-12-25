@@ -3170,6 +3170,13 @@ if (seriesImports) {
                 pollError.hidden = true;
             }
 
+            const visibleImportIds = new Set(imports.map((item) => Number(item.id)));
+            for (const row of seriesImports.querySelectorAll('[data-series-import-id]')) {
+                if (!visibleImportIds.has(Number(row.dataset.seriesImportId))) row.remove();
+            }
+            const emptyState = seriesImports.parentElement.querySelector('[data-series-import-empty]');
+            if (emptyState) emptyState.hidden = imports.length > 0;
+
             for (const item of imports) {
                 const row = rows.find((entry) => Number(entry.dataset.seriesImportId) === item.id);
                 if (!row) continue;
@@ -3179,7 +3186,7 @@ if (seriesImports) {
                 const progress = Math.min(100, Math.max(0, Number(item.progress_percent) || 0));
                 const active = ['queued', 'starting', 'running', 'finalizing'].includes(item.status);
                 const state = row.querySelector('[data-series-import-state]');
-                for (const status of ['queued', 'starting', 'running', 'complete', 'partial', 'failed', 'cancelled']) {
+                for (const status of ['queued', 'starting', 'running', 'finalizing', 'complete', 'partial', 'failed', 'cancelled']) {
                     state.classList.remove(`movie-import-state--${status}`);
                 }
                 state.classList.add(`movie-import-state--${item.status}`);
@@ -3201,10 +3208,13 @@ if (seriesImports) {
                 if (retry) retry.hidden = !item.can_retry;
                 const retrySubtitles = row.querySelector('[data-series-import-retry-subtitles]');
                 if (retrySubtitles) retrySubtitles.hidden = !item.can_retry_subtitles;
+                const markSubtitlesReviewed = row.querySelector('[data-series-import-mark-subtitles]');
+                if (markSubtitlesReviewed) markSubtitlesReviewed.hidden = !item.can_mark_subtitles_reviewed;
                 const cancel = row.querySelector('[data-series-import-cancel]');
                 if (cancel) cancel.hidden = !active;
                 const remove = row.querySelector('[data-series-import-remove]');
-                if (remove) remove.hidden = !['partial', 'failed', 'cancelled'].includes(item.status);
+                if (remove) remove.hidden = !['partial', 'failed', 'cancelled'].includes(item.status)
+                    && !(item.status === 'complete' && item.can_retry_subtitles);
 
                 for (const episode of item.items || []) {
                     const key = `s${String(episode.season_number).padStart(2, '0')}e${String(episode.episode_number).padStart(2, '0')}`;
@@ -3216,6 +3226,7 @@ if (seriesImports) {
                         no_match: ' · No Arabic match',
                         not_configured: ' · SubDL key not configured',
                         unavailable: ' · Subtitle providers unavailable',
+                        dismissed: ' · Subtitle issue marked complete',
                         skipped_arabic_source: ' · Original Arabic; external subtitles skipped',
                     }[episode.subtitle_status] || '';
                     listItem.textContent = `S${String(episode.season_number).padStart(2, '0')} · E${String(episode.episode_number).padStart(2, '0')} — ${episode.title}: ${episode.phase || episode.status}${subtitleLabel}${episode.error ? ` — ${episode.error}` : ''}`;

@@ -4,6 +4,8 @@ namespace App\Models;
 
 use Database\Factories\SeriesImportFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -63,6 +65,20 @@ class SeriesImport extends Model
     public function items(): HasMany
     {
         return $this->hasMany(SeriesImportItem::class);
+    }
+
+    #[Scope]
+    protected function needsAttention(Builder $query): Builder
+    {
+        return $query->where(function (Builder $query): void {
+            $query->whereIn('status', ['queued', 'starting', 'running', 'finalizing', 'partial', 'failed', 'cancelled'])
+                ->orWhere(function (Builder $query): void {
+                    $query->where('status', 'complete')
+                        ->whereHas('items', fn (Builder $items): Builder => $items
+                            ->where('status', 'complete')
+                            ->whereIn('subtitle_status', self::RETRYABLE_SUBTITLE_STATUSES));
+                });
+        });
     }
 
     public function canRetrySubtitles(): bool

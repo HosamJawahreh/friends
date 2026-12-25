@@ -265,11 +265,12 @@ class SeriesImportController extends Controller
         ];
     }
 
-    public function index(SeriesImportProcessInspector $inspector): JsonResponse
+    public function index(Request $request, SeriesImportProcessInspector $inspector): JsonResponse
     {
         $imports = SeriesImport::query()
             ->with(['series:id,title,slug', 'items' => fn ($query) => $query->orderBy('season_number')->orderBy('episode_number')])
-            ->whereIn('status', ['queued', 'starting', 'running', 'finalizing', 'complete', 'partial', 'failed', 'cancelled'])
+            ->needsAttention()
+            ->when(! $request->user()->is_admin, fn ($query) => $query->where('user_id', $request->user()->id))
             ->latest('id')
             ->limit(10)
             ->get();
@@ -293,6 +294,7 @@ class SeriesImportController extends Controller
                     'error' => 'The import process stopped unexpectedly. Retry failed episodes.',
                     'process_id' => null,
                 ]);
+                $import->refresh()->load('items');
             }
         });
 
@@ -313,6 +315,7 @@ class SeriesImportController extends Controller
                 'can_retry' => in_array($import->status, ['partial', 'failed'], true)
                     && $import->items->contains(fn ($item): bool => $item->status === 'failed'),
                 'can_retry_subtitles' => $import->canRetrySubtitles(),
+                'can_mark_subtitles_reviewed' => $import->canRetrySubtitles(),
                 'items' => $import->items->map(fn ($item): array => [
                     'season_number' => (int) $item->season_number,
                     'episode_number' => (int) $item->episode_number,
@@ -326,8 +329,10 @@ class SeriesImportController extends Controller
         ]);
     }
 
-    public function retry(SeriesImport $seriesImport, SeriesImportProcessLauncher $launcher): RedirectResponse
+    public function retry(Request $request, SeriesImport $seriesImport, SeriesImportProcessLauncher $launcher): RedirectResponse
     {
+        abort_unless($request->user()->is_admin || $seriesImport->user_id === $request->user()->id, 404);
+
         if (! in_array($seriesImport->status, ['partial', 'failed'], true)
             || ! $seriesImport->items()->where('status', 'failed')->exists()) {
             return back()->with('error', 'There are no failed episodes to retry.');
@@ -369,8 +374,10 @@ class SeriesImportController extends Controller
         return back()->with('status', 'Failed episodes queued for retry.');
     }
 
-    public function retrySubtitles(SeriesImport $seriesImport, SeriesImportProcessLauncher $launcher): RedirectResponse
+    public function retrySubtitles(Request $request, SeriesImport $seriesImport, SeriesImportProcessLauncher $launcher): RedirectResponse
     {
+        abort_unless($request->user()->is_admin || $seriesImport->user_id === $request->user()->id, 404);
+
         $retry = DB::transaction(function () use ($seriesImport): array {
             $import = SeriesImport::query()
                 ->with('series')
@@ -490,6 +497,29 @@ class SeriesImportController extends Controller
         ));
     }
 
+    public function markSubtitlesReviewed(Request $request, SeriesImport $seriesImport): RedirectResponse
+    {
+        abort_unless($request->user()->is_admin || $seriesImport->user_id === $request->user()->id, 404);
+
+        $updatedItems = DB::transaction(function () use ($seriesImport): int {
+            $import = SeriesImport::query()->whereKey($seriesImport->getKey())->lockForUpdate()->firstOrFail();
+            if (! $import->canRetrySubtitles()) {
+                return 0;
+            }
+
+            return $import->items()
+                ->where('status', 'complete')
+                ->whereIn('subtitle_status', SeriesImport::RETRYABLE_SUBTITLE_STATUSES)
+                ->update(['subtitle_status' => 'dismissed']);
+        });
+
+        if ($updatedItems === 0) {
+            return back()->with('error', 'There are no unresolved Arabic subtitle issues to mark as complete.');
+        }
+
+        return back()->with('status', 'Subtitle issues marked as complete. Imported episodes were preserved.');
+    }
+
     public function refreshPoster(
         SeriesImport $seriesImport,
         OfficialSeriesMetadataResolver $metadataResolver,
@@ -575,14 +605,16 @@ class SeriesImportController extends Controller
         });
     }
 
-    public function destroy(SeriesImport $seriesImport, SeriesImportCleaner $cleaner): RedirectResponse
+    public function destroy(Request $request, SeriesImport $seriesImport, SeriesImportCleaner $cleaner): RedirectResponse
     {
+        abort_unless($request->user()->is_admin || $seriesImport->user_id === $request->user()->id, 404);
+
         return match ($cleaner->cancelOrRemove((int) $seriesImport->getKey())) {
             'cancelled' => back()->with('status', 'Series import canceled.'),
             'removed' => back()->with('status', 'Series import removed. Completed episodes were preserved.'),
             'running' => back()->with('error', 'This series import is still shutting down. Try removing it again shortly.'),
             'temporary_files_failed' => back()->with('error', 'The series import was removed, but its temporary files could not be cleaned up.'),
-            default => back()->with('error', 'Only partial, failed, or cancelled series imports can be removed.'),
+            default => back()->with('error', 'Only active, partial, failed, cancelled, or completed imports with subtitle issues can be removed.'),
         };
     }
 }

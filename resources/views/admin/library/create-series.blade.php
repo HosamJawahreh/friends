@@ -4,19 +4,30 @@
 
 @section('content')
     @php
+        $canManageSeries = auth()->user()->can('manage-users');
         $activeSeriesStudioTab = request()->query('tab', 'find');
-        $activeSeriesStudioTab = in_array($activeSeriesStudioTab, ['find', 'create', 'collection'], true)
+        $activeSeriesStudioTab = $canManageSeries && in_array($activeSeriesStudioTab, ['find', 'create', 'collection'], true)
             ? $activeSeriesStudioTab
             : 'find';
     @endphp
 
     <div class="page-shell upload-page library-studio-page">
-        <a class="back-link" href="{{ route('admin.library.index') }}"><span aria-hidden="true">←</span> Library Studio</a>
+        @if ($canManageSeries)
+            <a class="back-link" href="{{ route('admin.library.index') }}"><span aria-hidden="true">←</span> Library Studio</a>
+        @else
+            <a class="back-link" href="{{ route('friends-library.index') }}"><span aria-hidden="true">←</span> Friends Library</a>
+        @endif
 
         <section class="library-studio-heading">
             <div class="eyebrow"><span class="eyebrow-dot"></span> PRIVATE LIBRARY · SERIES STUDIO</div>
             <h1>Series <em>studio.</em></h1>
-            <p>Find a series to import, create a series and add episodes, or manage the series already in your library.</p>
+            <p>
+                @if ($canManageSeries)
+                    Find a series to import, create a series and add episodes, or manage the series already in your library.
+                @else
+                    Search Filmohub for a series to add to your library and follow its import progress.
+                @endif
+            </p>
         </section>
 
         @if (session('status'))
@@ -34,16 +45,18 @@
                             tabindex="{{ $activeSeriesStudioTab === 'find' ? '0' : '-1' }}" data-studio-tab="find">
                         Find a series
                     </button>
-                    <button class="studio-tab" id="series-studio-tab-create" type="button" role="tab"
-                            aria-controls="series-studio-panel-create" aria-selected="{{ $activeSeriesStudioTab === 'create' ? 'true' : 'false' }}"
-                            tabindex="{{ $activeSeriesStudioTab === 'create' ? '0' : '-1' }}" data-studio-tab="create">
-                        Create a series
-                    </button>
-                    <button class="studio-tab" id="series-studio-tab-collection" type="button" role="tab"
-                            aria-controls="series-studio-panel-collection" aria-selected="{{ $activeSeriesStudioTab === 'collection' ? 'true' : 'false' }}"
-                            tabindex="{{ $activeSeriesStudioTab === 'collection' ? '0' : '-1' }}" data-studio-tab="collection">
-                        Series
-                    </button>
+                    @if ($canManageSeries)
+                        <button class="studio-tab" id="series-studio-tab-create" type="button" role="tab"
+                                aria-controls="series-studio-panel-create" aria-selected="{{ $activeSeriesStudioTab === 'create' ? 'true' : 'false' }}"
+                                tabindex="{{ $activeSeriesStudioTab === 'create' ? '0' : '-1' }}" data-studio-tab="create">
+                            Create a series
+                        </button>
+                        <button class="studio-tab" id="series-studio-tab-collection" type="button" role="tab"
+                                aria-controls="series-studio-panel-collection" aria-selected="{{ $activeSeriesStudioTab === 'collection' ? 'true' : 'false' }}"
+                                tabindex="{{ $activeSeriesStudioTab === 'collection' ? '0' : '-1' }}" data-studio-tab="collection">
+                            Series
+                        </button>
+                    @endif
                 </div>
 
                 <section class="studio-panel" id="series-studio-panel-find" role="tabpanel"
@@ -70,6 +83,7 @@
                     @include('admin.library.partials.series-imports', ['seriesImports' => $seriesImports])
                 </section>
 
+                @if ($canManageSeries)
                 <section class="studio-panel" id="series-studio-panel-create" role="tabpanel"
                          aria-labelledby="series-studio-tab-create" tabindex="0" data-studio-panel="create"
                          @if ($activeSeriesStudioTab !== 'create') hidden @endif>
@@ -114,7 +128,9 @@
                         'selectedSeriesId' => $selectedSeriesId,
                     ])
                 </section>
+                @endif
 
+                @if ($canManageSeries)
                 <section class="studio-panel" id="series-studio-panel-collection" role="tabpanel"
                          aria-labelledby="series-studio-tab-collection" tabindex="0" data-studio-panel="collection"
                          @if ($activeSeriesStudioTab !== 'collection') hidden @endif>
@@ -180,6 +196,7 @@
                             @endif
                         </div>
                     </section>
+                    @endif
                 </section>
             </div>
         </div>

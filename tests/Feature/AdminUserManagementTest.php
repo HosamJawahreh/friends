@@ -56,6 +56,7 @@ class AdminUserManagementTest extends TestCase
                 'password' => $password,
                 'password_confirmation' => $password,
                 'can_add_movies' => '1',
+                'can_add_series' => '1',
                 'is_admin' => '1',
             ])
             ->assertRedirect(route('admin.users.index'));
@@ -65,6 +66,7 @@ class AdminUserManagementTest extends TestCase
             'is_admin' => false,
             'device_limit' => 3,
             'can_add_movies' => true,
+            'can_add_series' => true,
             'password_change_required' => true,
         ]);
         self::assertTrue(Hash::check($password, User::query()->where('email', 'member@example.com')->firstOrFail()->password));
@@ -87,6 +89,7 @@ class AdminUserManagementTest extends TestCase
         $this->assertDatabaseHas('users', [
             'email' => 'three-devices@example.com',
             'device_limit' => 3,
+            'can_add_series' => false,
         ]);
 
         $this->assertDatabaseMissing('users', ['email' => 'admin@example.com']);
@@ -123,6 +126,7 @@ class AdminUserManagementTest extends TestCase
                 'password' => 'a-new-secure-password',
                 'password_confirmation' => 'a-new-secure-password',
                 'can_add_movies' => '1',
+                'can_add_series' => '1',
                 'is_admin' => '1',
             ])
             ->assertRedirect(route('admin.users.index'));
@@ -133,6 +137,7 @@ class AdminUserManagementTest extends TestCase
             'is_admin' => false,
             'device_limit' => 3,
             'can_add_movies' => true,
+            'can_add_series' => true,
         ]);
         self::assertTrue(Hash::check('a-new-secure-password', $member->fresh()->password));
 
@@ -171,6 +176,7 @@ class AdminUserManagementTest extends TestCase
                 'password' => $newPassword,
                 'password_confirmation' => $newPassword,
                 'can_add_movies' => '0',
+                'can_add_series' => '0',
             ])
             ->assertRedirect(route('admin.users.index'));
 

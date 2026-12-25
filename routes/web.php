@@ -77,8 +77,7 @@ Route::middleware(['auth', EnsureUserDeviceSession::class, EnsurePasswordChanged
         Route::post('/movies/imports/{import}/start', [MovieImportStatusController::class, 'start'])->middleware('throttle:movie-import-start')->name('movies.imports.start');
         Route::delete('/movies/imports/{import}', [MovieImportStatusController::class, 'destroy'])->middleware('throttle:movie-import-destroy')->name('movies.imports.destroy');
     });
-    Route::middleware('can:manage-users')->prefix('manage/library')->name('admin.library.')->group(function (): void {
-        Route::get('/', [LibraryController::class, 'index'])->name('index');
+    Route::middleware('can:add-series')->prefix('manage/library')->name('admin.library.')->group(function (): void {
         Route::get('/series/create', [LibraryController::class, 'createSeries'])->name('series.create');
         Route::get('/series/import/search', [SeriesImportController::class, 'search'])
             ->middleware('throttle:movie-source-search')
@@ -98,12 +97,18 @@ Route::middleware(['auth', EnsureUserDeviceSession::class, EnsurePasswordChanged
         Route::post('/series/imports/{seriesImport}/retry-subtitles', [SeriesImportController::class, 'retrySubtitles'])
             ->middleware('throttle:movie-import-start')
             ->name('series.imports.retry-subtitles');
-        Route::post('/series/imports/{seriesImport}/refresh-poster', [SeriesImportController::class, 'refreshPoster'])
-            ->middleware('throttle:10,1')
-            ->name('series.imports.refresh-poster');
+        Route::post('/series/imports/{seriesImport}/mark-subtitles-reviewed', [SeriesImportController::class, 'markSubtitlesReviewed'])
+            ->middleware('throttle:movie-import-start')
+            ->name('series.imports.mark-subtitles-reviewed');
         Route::delete('/series/imports/{seriesImport}', [SeriesImportController::class, 'destroy'])
             ->middleware('throttle:movie-import-destroy')
             ->name('series.imports.destroy');
+    });
+    Route::middleware('can:manage-users')->prefix('manage/library')->name('admin.library.')->group(function (): void {
+        Route::get('/', [LibraryController::class, 'index'])->name('index');
+        Route::post('/series/imports/{seriesImport}/refresh-poster', [SeriesImportController::class, 'refreshPoster'])
+            ->middleware('throttle:10,1')
+            ->name('series.imports.refresh-poster');
         Route::post('/movies', [MovieUploadController::class, 'store'])
             ->middleware('throttle:10,1')
             ->name('movies.store');
