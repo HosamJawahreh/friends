@@ -19,17 +19,19 @@ class SubsourceSubtitleProviderTest extends TestCase
             'John Q 2002.srt' => "1\n00:00:01,000 --> 00:00:02,000\nمرحبا بالعالم\n",
         ]);
         Http::fake([
-            'api.subsource.net/api/v1/movies/search*' => Http::response([
-                'success' => true,
-                'data' => [[
-                    'movieId' => 53146,
-                    'title' => 'John Q',
-                    'type' => 'movie',
-                    'releaseYear' => 2002,
-                    'imdbId' => 'tt0251160',
-                    'season' => null,
-                ]],
-            ]),
+            'api.subsource.net/api/v1/movies/search*' => Http::sequence()
+                ->pushStatus(503)
+                ->push([
+                    'success' => true,
+                    'data' => [[
+                        'movieId' => 53146,
+                        'title' => 'John Q',
+                        'type' => 'movie',
+                        'releaseYear' => 2002,
+                        'imdbId' => 'tt0251160',
+                        'season' => null,
+                    ]],
+                ]),
             'api.subsource.net/api/v1/subtitles?*' => Http::response([
                 'success' => true,
                 'data' => [[
@@ -77,6 +79,11 @@ class SubsourceSubtitleProviderTest extends TestCase
 
         $requests = Http::recorded()->map(static fn (array $record): Request => $record[0]);
         $this->assertSame([
+            [
+                'path' => '/api/v1/movies/search',
+                'query' => ['searchType' => 'imdb', 'imdb' => 'tt0251160'],
+                'api_key_present' => true,
+            ],
             [
                 'path' => '/api/v1/movies/search',
                 'query' => ['searchType' => 'imdb', 'imdb' => 'tt0251160'],
@@ -366,14 +373,17 @@ class SubsourceSubtitleProviderTest extends TestCase
     {
         $provider = $this->configuredProvider();
         Http::fake([
-            'api.subsource.net/api/v1/movies/search*' => Http::response(['error' => 'temporarily unavailable'], 503),
+            'api.subsource.net/api/v1/movies/search*' => Http::sequence()
+                ->pushStatus(503)
+                ->pushStatus(503)
+                ->pushStatus(503),
         ]);
         Http::preventStrayRequests();
 
         $result = $provider->downloadBestMatch('John Q', 2002, 'tt0251160', null, null, 'movies/john-q');
 
         $this->assertSame(['path' => null, 'status' => 'unavailable'], $result);
-        $this->assertCount(1, Http::recorded());
+        $this->assertCount(3, Http::recorded());
     }
 
     public function test_reuses_an_existing_valid_subtitle_without_api_requests(): void

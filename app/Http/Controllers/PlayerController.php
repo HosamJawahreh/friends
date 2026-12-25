@@ -18,6 +18,9 @@ class PlayerController extends Controller
         $episode->loadMissing('series');
         abort_unless($episode->is_available && $episode->series?->is_available, 404);
         $series = $episode->series;
+        $isFilmohubSeries = $series->imports()
+            ->where('source_url', 'like', 'https://www.filmohub.com/foreign/tv/%')
+            ->exists();
 
         $progress = $request->user()->watchProgress()
             ->where('episode_id', $episode->id)
@@ -53,6 +56,7 @@ class PlayerController extends Controller
         return view('player.show', [
             'episode' => $episode,
             'series' => $series,
+            'isFilmohubSeries' => $isFilmohubSeries,
             'progress' => $progress,
             'nextEpisode' => $nextEpisode,
             'seasonEpisodes' => $seasonEpisodes,

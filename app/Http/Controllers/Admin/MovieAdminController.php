@@ -44,9 +44,10 @@ class MovieAdminController extends Controller
         return match ($result) {
             'attached' => back()->with('status', 'Arabic subtitles added to the movie.'),
             'already_attached' => back()->with('status', 'Arabic subtitles are already attached to this movie.'),
-            'no_match' => back()->withErrors(['subtitle' => 'No Arabic subtitle matched this movie on Subf2m or SubDL.']),
-            'not_configured' => back()->withErrors(['subtitle' => 'SubDL is not configured and Subf2m found no Arabic match.']),
-            'unavailable' => back()->withErrors(['subtitle' => 'The movie file or subtitle providers are unavailable. Check application logs.']),
+            'no_match' => back()->withErrors(['subtitle' => 'No Arabic subtitle matched this movie on SubSource or SubDL.']),
+            'not_configured' => back()->withErrors(['subtitle' => 'SubSource and SubDL are not configured for subtitle searches.']),
+            'media_unavailable' => back()->withErrors(['subtitle' => 'The movie file is missing from private storage, so subtitle search could not run.']),
+            'providers_unavailable' => back()->withErrors(['subtitle' => 'Subtitle providers are temporarily unavailable. The movie file is unchanged; please retry later.']),
             default => back()->withErrors(['subtitle' => 'The subtitle retry failed. Check application logs.']),
         };
     }

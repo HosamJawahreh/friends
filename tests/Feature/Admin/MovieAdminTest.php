@@ -198,13 +198,57 @@ class MovieAdminTest extends TestCase
             ->post(route('admin.library.movies.retry-subtitles', $movie))
             ->assertRedirect(route('admin.library.movies.show', $movie))
             ->assertSessionHasErrors([
-                'subtitle' => 'No Arabic subtitle matched this movie on Subf2m or SubDL.',
+                'subtitle' => 'No Arabic subtitle matched this movie on SubSource or SubDL.',
             ]);
 
         $movie->refresh();
         $this->assertNull($movie->subtitle_path);
         $this->assertSame('no_match', $movie->source_metadata['subtitle_status']);
         Storage::disk('local')->assertExists($movie->disk_path);
+    }
+
+    public function test_movie_subtitle_retry_reports_provider_outages_without_changing_the_movie(): void
+    {
+        Storage::fake('local');
+        Storage::disk('local')->put('movies/private-movie.mp4', 'movie bytes');
+        $admin = User::factory()->create(['is_admin' => true]);
+        $movie = $this->createMovie();
+        $subtitles = \Mockery::mock(FilmohubSubtitleProvider::class);
+        $subtitles->shouldReceive('downloadBestMatch')
+            ->once()
+            ->andReturn(['path' => null, 'status' => 'unavailable']);
+        $this->app->instance(FilmohubSubtitleProvider::class, $subtitles);
+
+        $this->actingAs($admin)
+            ->from(route('admin.library.movies.show', $movie))
+            ->post(route('admin.library.movies.retry-subtitles', $movie))
+            ->assertRedirect(route('admin.library.movies.show', $movie))
+            ->assertSessionHasErrors([
+                'subtitle' => 'Subtitle providers are temporarily unavailable. The movie file is unchanged; please retry later.',
+            ]);
+
+        $this->assertNull($movie->fresh()->subtitle_path);
+        Storage::disk('local')->assertExists($movie->disk_path);
+    }
+
+    public function test_movie_subtitle_retry_reports_when_the_movie_file_is_missing(): void
+    {
+        Storage::fake('local');
+        $admin = User::factory()->create(['is_admin' => true]);
+        $movie = $this->createMovie();
+        $subtitles = \Mockery::mock(FilmohubSubtitleProvider::class);
+        $subtitles->shouldNotReceive('downloadBestMatch');
+        $this->app->instance(FilmohubSubtitleProvider::class, $subtitles);
+
+        $this->actingAs($admin)
+            ->from(route('admin.library.movies.show', $movie))
+            ->post(route('admin.library.movies.retry-subtitles', $movie))
+            ->assertRedirect(route('admin.library.movies.show', $movie))
+            ->assertSessionHasErrors([
+                'subtitle' => 'The movie file is missing from private storage, so subtitle search could not run.',
+            ]);
+
+        $this->assertNull($movie->fresh()->subtitle_path);
     }
 
     public function test_members_cannot_retry_movie_subtitles(): void

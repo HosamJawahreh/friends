@@ -21,7 +21,7 @@
         <a class="back-link" href="{{ $series->slug === 'friends' ? route('home') : route('series.show', $series) }}"><span aria-hidden="true">←</span> Back to {{ $series->slug === 'friends' ? 'Friends episodes' : $series->title }}</a>
         <div class="player-layout">
             <section class="watch-column">
-                <div class="video-frame is-loading" id="video-frame" style="--player-poster: url('{{ $episodePosterUrl }}')">
+                <div class="video-frame is-loading" id="video-frame" data-subtitle-style="{{ $isFilmohubSeries ? 'filmohub' : 'default' }}" style="--player-poster: url('{{ $episodePosterUrl }}')">
                     <video id="episode-player" aria-label="{{ $episode->title }}" playsinline preload="metadata" poster="{{ $episodePosterUrl }}">
                         <source src="{{ route('episodes.stream', $episode) }}" type="video/mp4">
                         @if ($episode->subtitle_path)

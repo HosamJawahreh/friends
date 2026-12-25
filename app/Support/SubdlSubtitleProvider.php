@@ -2,6 +2,9 @@
 
 namespace App\Support;
 
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -35,9 +38,7 @@ class SubdlSubtitleProvider implements SubtitleProvider
         }
 
         try {
-            $response = Http::connectTimeout(5)
-                ->timeout(20)
-                ->withoutRedirecting()
+            $response = $this->pendingRequest(20)
                 ->get(self::API_URL, [
                     'api_key' => trim($apiKey),
                     ...$this->searchParameters($title, $year, $imdbId, $seasonNumber, $episodeNumber),
@@ -338,9 +339,7 @@ class SubdlSubtitleProvider implements SubtitleProvider
     private function downloadFile(string $url): ?array
     {
         try {
-            $response = Http::connectTimeout(5)
-                ->timeout(30)
-                ->withoutRedirecting()
+            $response = $this->pendingRequest(30)
                 ->get($url);
         } catch (Throwable $exception) {
             Log::notice('SubDL subtitle file download failed.', ['exception' => $exception::class]);
@@ -358,6 +357,21 @@ class SubdlSubtitleProvider implements SubtitleProvider
         }
 
         return ['contents' => $response->body()];
+    }
+
+    private function pendingRequest(int $timeoutSeconds): PendingRequest
+    {
+        return Http::connectTimeout(5)
+            ->timeout($timeoutSeconds)
+            ->retry(
+                [1000, 2000],
+                0,
+                static fn (Throwable $exception): bool => $exception instanceof ConnectionException
+                    || ($exception instanceof RequestException
+                        && ($exception->response->serverError() || $exception->response->status() === 429)),
+                false,
+            )
+            ->withoutRedirecting();
     }
 
     private function subtitleExtension(string $filename, string $contents): ?string

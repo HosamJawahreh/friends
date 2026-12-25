@@ -15,25 +15,29 @@ class SubdlSubtitleProviderTest extends TestCase
         config(['services.subdl.api_key' => 'test-subdl-key']);
         Storage::fake('local');
         Http::fake([
-            'api.subdl.com/api/v1/subtitles*' => Http::response([
-                'subtitles' => [[
-                    'language' => 'Arabic',
-                    'season' => 1,
-                    'episode' => 2,
-                    'release_name' => 'Sherlock.S01E02.720p.BluRay',
-                    'hi' => false,
-                    'num_downloads' => 20,
-                    'files' => [[
-                        'file_name' => 'Sherlock.S01E02.ar.srt',
-                        'url' => 'https://dl.subdl.com/subtitle/123/456',
+            'api.subdl.com/api/v1/subtitles*' => Http::sequence()
+                ->pushStatus(503)
+                ->push([
+                    'subtitles' => [[
+                        'language' => 'Arabic',
+                        'season' => 1,
+                        'episode' => 2,
+                        'release_name' => 'Sherlock.S01E02.720p.BluRay',
+                        'hi' => false,
+                        'num_downloads' => 20,
+                        'files' => [[
+                            'file_name' => 'Sherlock.S01E02.ar.srt',
+                            'url' => 'https://dl.subdl.com/subtitle/123/456',
+                        ]],
                     ]],
-                ]],
-            ], 200),
-            'dl.subdl.com/subtitle/123/456' => Http::response(
-                "1\n00:00:01,000 --> 00:00:02,000\nمرحبا\n",
-                200,
-                ['Content-Type' => 'text/plain; charset=UTF-8'],
-            ),
+                ]),
+            'dl.subdl.com/subtitle/123/456' => Http::sequence()
+                ->pushStatus(503)
+                ->push(
+                    "1\n00:00:01,000 --> 00:00:02,000\nمرحبا\n",
+                    200,
+                    ['Content-Type' => 'text/plain; charset=UTF-8'],
+                ),
         ]);
         Http::preventStrayRequests();
 
@@ -61,6 +65,7 @@ class SubdlSubtitleProviderTest extends TestCase
                 && ($parameters['episode_number'] ?? null) === '2'
                 && ! $request->hasHeader('X-API-Key');
         });
+        Http::assertSentCount(4);
     }
 
     public function test_wrong_episode_results_are_not_downloaded(): void

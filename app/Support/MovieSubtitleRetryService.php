@@ -13,13 +13,13 @@ class MovieSubtitleRetryService
     public function __construct(private FilmohubSubtitleProvider $subtitles) {}
 
     /**
-     * @return 'attached'|'no_match'|'not_configured'|'unavailable'|'failed'|'already_attached'
+     * @return 'attached'|'no_match'|'not_configured'|'providers_unavailable'|'media_unavailable'|'failed'|'already_attached'
      */
     public function retry(Movie $candidate, bool $refreshCache = false): string
     {
         $movie = Movie::query()->find($candidate->getKey());
         if ($movie === null || ! $movie->is_available) {
-            return 'unavailable';
+            return 'media_unavailable';
         }
         if ($movie->subtitle_path !== null) {
             return 'already_attached';
@@ -37,7 +37,7 @@ class MovieSubtitleRetryService
                 'movie_id' => $movie->getKey(),
             ]);
 
-            return 'unavailable';
+            return 'media_unavailable';
         }
 
         $title = is_string($sourceMetadata['original_title'] ?? null)
@@ -94,12 +94,16 @@ class MovieSubtitleRetryService
             ]);
 
             if ($subtitlePath === null) {
-                Log::notice('Movie subtitle retry found no Arabic match.', [
-                    'movie_id' => $movie->getKey(),
-                    'status' => $subtitle['status'],
-                ]);
+                Log::notice($subtitle['status'] === 'unavailable'
+                    ? 'Movie subtitle providers were unavailable.'
+                    : 'Movie subtitle retry found no Arabic match.', [
+                        'movie_id' => $movie->getKey(),
+                        'status' => $subtitle['status'],
+                    ]);
 
-                return $subtitle['status'];
+                return $subtitle['status'] === 'unavailable'
+                    ? 'providers_unavailable'
+                    : $subtitle['status'];
             }
 
             Log::info('Movie subtitle retry attached an Arabic subtitle.', [

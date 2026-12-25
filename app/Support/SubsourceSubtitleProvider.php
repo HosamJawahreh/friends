@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -23,6 +24,8 @@ class SubsourceSubtitleProvider implements SubtitleProvider
     private const MAX_SUBTITLE_PAGES = 10;
 
     private const MAX_DOWNLOAD_ATTEMPTS = 10;
+
+    private const MAX_API_ATTEMPTS = 3;
 
     /**
      * @return array{
@@ -406,24 +409,44 @@ class SubsourceSubtitleProvider implements SubtitleProvider
     private function throttledGet(string $url, array $query): Response
     {
         $apiKey = trim((string) config('services.subsource.api_key'));
+        $attempt = 0;
 
-        return Cache::lock('subsource:request-interval', 30)->block(30, function () use ($url, $query, $apiKey): Response {
-            $lastRequestAt = Cache::get('subsource:last-request-at');
-            if (is_numeric($lastRequestAt)) {
-                $delay = 1 - (microtime(true) - (float) $lastRequestAt);
-                if ($delay > 0) {
-                    usleep((int) ceil($delay * 1_000_000));
+        while (true) {
+            $attempt++;
+
+            try {
+                $response = Cache::lock('subsource:request-interval', 30)->block(30, function () use ($url, $query, $apiKey): Response {
+                    $lastRequestAt = Cache::get('subsource:last-request-at');
+                    if (is_numeric($lastRequestAt)) {
+                        $delay = 1 - (microtime(true) - (float) $lastRequestAt);
+                        if ($delay > 0) {
+                            usleep((int) ceil($delay * 1_000_000));
+                        }
+                    }
+
+                    Cache::put('subsource:last-request-at', microtime(true), now()->addMinutes(2));
+
+                    return Http::withHeaders(['X-API-Key' => $apiKey])
+                        ->connectTimeout(5)
+                        ->timeout(20)
+                        ->withoutRedirecting()
+                        ->get($url, $query);
+                });
+            } catch (ConnectionException $exception) {
+                if ($attempt >= self::MAX_API_ATTEMPTS) {
+                    throw $exception;
                 }
+
+                continue;
             }
 
-            Cache::put('subsource:last-request-at', microtime(true), now()->addMinutes(2));
-
-            return Http::withHeaders(['X-API-Key' => $apiKey])
-                ->connectTimeout(5)
-                ->timeout(20)
-                ->withoutRedirecting()
-                ->get($url, $query);
-        });
+            if (
+                $attempt >= self::MAX_API_ATTEMPTS
+                || (! $response->serverError() && $response->status() !== 429)
+            ) {
+                return $response;
+            }
+        }
     }
 
     private function downloadPayload(string $baseUrl, int $subtitleId, bool $refreshCache): ?array

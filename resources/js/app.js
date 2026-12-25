@@ -83,6 +83,7 @@ const video = document.querySelector('#episode-player');
 
 if (playerPage && video) {
     const frame = document.querySelector('#video-frame');
+    const usesFilmohubSubtitleStyle = frame?.dataset.subtitleStyle === 'filmohub';
     const loading = document.querySelector('#video-loading');
     const status = document.querySelector('#progress-status');
     const speed = document.querySelector('#playback-speed');
@@ -110,6 +111,8 @@ if (playerPage && video) {
     let hideControlsTimer;
     let skipFeedbackTimer;
     let captionsEnabled = Boolean(video.querySelector('track[kind="subtitles"]'));
+    const adjustedSubtitleCues = new WeakSet();
+    const filmohubSubtitleAdvanceSeconds = 0.45;
 
     const showLoading = (label) => {
         if (!loading) {
@@ -377,6 +380,27 @@ if (playerPage && video) {
     };
 
     const updateCaptionPosition = () => {
+        if (usesFilmohubSubtitleStyle && typeof VTTCue !== 'undefined') {
+            for (const track of video.textTracks) {
+                if (!track.cues) {
+                    continue;
+                }
+
+                for (const cue of track.cues) {
+                    if (!(cue instanceof VTTCue) || adjustedSubtitleCues.has(cue)) {
+                        continue;
+                    }
+
+                    const advance = Math.min(filmohubSubtitleAdvanceSeconds, Math.max(0, cue.startTime));
+                    if (advance > 0) {
+                        cue.startTime -= advance;
+                        cue.endTime = Math.max(cue.startTime, cue.endTime - advance);
+                    }
+                    adjustedSubtitleCues.add(cue);
+                }
+            }
+        }
+
         if (typeof VTTCue === 'undefined' || !frame) {
             return;
         }
@@ -561,8 +585,16 @@ if (playerPage && video) {
     });
     video.textTracks?.addEventListener('addtrack', updateCaptions);
     video.querySelectorAll('track[kind="subtitles"]').forEach((track) => {
-        track.addEventListener('load', updateCaptionPosition, { once: true });
+        track.addEventListener('load', () => {
+            if (usesFilmohubSubtitleStyle) {
+                updateCaptions();
+            }
+            updateCaptionPosition();
+        }, { once: true });
     });
+    if (usesFilmohubSubtitleStyle) {
+        video.addEventListener('play', updateCaptions);
+    }
     window.addEventListener('resize', updateCaptionPosition);
     updateCaptions();
 

@@ -22,6 +22,9 @@
                     'subtitleAvailable' => (bool) $movie->subtitle_path,
                     'subtitleLanguage' => $movie->subtitle_language ?? 'en',
                     'subtitleLabel' => $movie->subtitle_language === 'ar' ? 'Arabic' : 'Subtitles',
+                    'subtitleStyle' => ($movie->source_metadata['selected_provider'] ?? $movie->source_metadata['provider'] ?? null) === 'Filmohub'
+                        ? 'filmohub'
+                        : 'default',
                 ])
 
                 <div class="player-title-block">

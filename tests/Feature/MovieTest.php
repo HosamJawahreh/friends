@@ -301,6 +301,7 @@ class MovieTest extends TestCase
             ->assertSee('playsinline preload="metadata"', false)
             ->assertSee('id="episode-player"', false)
             ->assertSee('class="video-frame is-loading"', false)
+            ->assertSee('data-subtitle-style="default"', false)
             ->assertSee('class="video-loading-dots"', false)
             ->assertSee('class="video-loading-message" hidden', false)
             ->assertDontSee('Getting your movie ready')
@@ -313,6 +314,20 @@ class MovieTest extends TestCase
             ->assertSee('poster="'.asset('images/backgrounds/non-friends-player-background.webp').'"', false)
             ->assertDontSee(route('movies.poster', ['movie' => $movie, 'library' => 1]), false)
             ->assertDontSee('controls=""', false);
+    }
+
+    public function test_filmohub_movies_use_the_filmohub_subtitle_presentation(): void
+    {
+        Storage::fake('local');
+        $path = 'movies/a-filmohub-movie.mp4';
+        Storage::disk('local')->put($path, '0123456789');
+        $movie = $this->createMovie('A Filmohub Movie', basename($path), true, $path);
+        $movie->update(['source_metadata' => ['selected_provider' => 'Filmohub']]);
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('movies.show', $movie))
+            ->assertOk()
+            ->assertSee('data-subtitle-style="filmohub"', false);
     }
 
     public function test_the_movie_player_keeps_playback_behind_the_authenticated_stream_when_a_public_mirror_exists(): void

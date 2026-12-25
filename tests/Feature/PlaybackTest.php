@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Episode;
 use App\Models\Series;
+use App\Models\SeriesImport;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\File;
@@ -160,7 +161,32 @@ class PlaybackTest extends TestCase
             ->get(route('episodes.show', $episode))
             ->assertOk()
             ->assertSee('poster="'.asset('images/backgrounds/non-friends-player-background.webp').'"', false)
+            ->assertSee('data-subtitle-style="default"', false)
             ->assertDontSee(route('episodes.poster', $episode), false);
+    }
+
+    public function test_filmohub_series_uses_the_filmohub_subtitle_presentation(): void
+    {
+        $series = Series::factory()->create([
+            'title' => 'The Sample Show',
+            'slug' => 'the-sample-show',
+        ]);
+        SeriesImport::factory()->for($series)->create([
+            'source_url' => 'https://www.filmohub.com/foreign/tv/the-sample-show',
+        ]);
+        $episode = $series->episodes()->create([
+            'season_number' => 1,
+            'episode_number' => 1,
+            'title' => 'The Premiere',
+            'filename' => 'The.Sample.Show.S01E01.mp4',
+            'disk_path' => 'series/the-sample-show/Season 01/The.Sample.Show.S01E01.mp4',
+            'is_available' => true,
+        ]);
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('episodes.show', $episode))
+            ->assertOk()
+            ->assertSee('data-subtitle-style="filmohub"', false);
     }
 
     public function test_unavailable_episode_posters_return_not_found(): void
