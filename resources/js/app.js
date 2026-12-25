@@ -2729,7 +2729,6 @@ movieSourceForm?.addEventListener('submit', async (event) => {
     const loadingDetail = loadingStatus?.querySelector('[data-movie-search-detail]');
     const defaultTitle = loadingTitle?.dataset.defaultText || 'Searching movie sources';
     const defaultDetail = loadingDetail?.dataset.defaultText || '';
-    let navigatingToResults = false;
 
     movieSourceForm.setAttribute('aria-busy', 'true');
     if (loadingStatus) {
@@ -2764,6 +2763,10 @@ movieSourceForm?.addEventListener('submit', async (event) => {
             } else {
                 const html = await response.text();
                 renderInlineMovieSearchResults(html);
+                if (loadingStatus) {
+                    loadingStatus.dataset.state = 'complete';
+                    loadingStatus.hidden = true;
+                }
             }
 
             return;
@@ -2778,21 +2781,23 @@ movieSourceForm?.addEventListener('submit', async (event) => {
 
         const html = await response.text();
         renderInlineMovieSearchResults(html);
+        if (loadingStatus) {
+            loadingStatus.dataset.state = 'complete';
+            loadingStatus.hidden = true;
+        }
     } catch (error) {
         if (loadingStatus) loadingStatus.dataset.state = 'error';
         if (loadingTitle) loadingTitle.textContent = 'Search could not be completed';
         if (loadingDetail) loadingDetail.textContent = error.message || 'Please try again in a moment.';
         console.error('Movie source search failed', error);
     } finally {
-        if (!navigatingToResults) {
-            movieSourceForm.setAttribute('aria-busy', 'false');
-            if (submitButton && submitLabel) {
-                submitButton.disabled = false;
-                submitLabel.textContent = 'Find movie';
-            }
-            if (loadingTitle && loadingStatus?.dataset.state === 'loading') loadingTitle.textContent = defaultTitle;
-            if (loadingDetail && loadingStatus?.dataset.state === 'loading') loadingDetail.textContent = defaultDetail;
+        movieSourceForm.setAttribute('aria-busy', 'false');
+        if (submitButton && submitLabel) {
+            submitButton.disabled = false;
+            submitLabel.textContent = 'Find movie';
         }
+        if (loadingTitle && loadingStatus?.dataset.state === 'loading') loadingTitle.textContent = defaultTitle;
+        if (loadingDetail && loadingStatus?.dataset.state === 'loading') loadingDetail.textContent = defaultDetail;
     }
 });
 
