@@ -97,21 +97,9 @@
                 <svg viewBox="0 0 64 64" aria-hidden="true"><g><rect x="10" y="29" width="44" height="28" rx="3.5"/><path d="M10.5 37.5h43M31.8 46.5v2.3" /><path d="m11 25 40.4-8.5a3.2 3.2 0 0 1 3.8 2.5l1.2 5.7L14 34.2 11 25Z"/><path d="m18.7 23.4 7 8.4m5-10.9 7 8.4m5-10.9 7 8.4"/></g></svg>
                 <small>{{ __('Friends Library') }}</small>
             </a>
-            @can('add-movies')
-                <a href="{{ route('admin.library.movies.create') }}" class="mobile-app-add {{ request()->routeIs('admin.library.movies.create', 'admin.library.movies.source-search') ? 'is-active' : '' }}" aria-label="Add movie">
-                    <img src="{{ asset('images/mobile-nav/plus-button.svg') }}" alt="" aria-hidden="true">
-                </a>
-            @else
-                @can('add-series')
-                    <a href="{{ route('admin.library.series.create') }}" class="mobile-app-add {{ request()->routeIs('admin.library.series.*') ? 'is-active' : '' }}" aria-label="Add series">
-                        <img src="{{ asset('images/mobile-nav/plus-button.svg') }}" alt="" aria-hidden="true">
-                    </a>
-                @else
-                    <span class="mobile-app-add mobile-app-add--disabled" role="img" aria-label="Add unavailable" aria-disabled="true">
-                        <img src="{{ asset('images/mobile-nav/plus-button.svg') }}" alt="" aria-hidden="true">
-                    </span>
-                @endcan
-            @endcan
+            <a href="{{ route('home') }}#movie-search" class="mobile-app-add" aria-label="{{ __('Search the library') }}" title="{{ __('Search the library') }}" data-home-search-shortcut>
+                <img src="{{ asset('images/mobile-nav/plus-button.svg') }}" alt="" aria-hidden="true">
+            </a>
             <a href="{{ route('watch-history.index') }}" class="{{ request()->routeIs('watch-history.*') ? 'is-active' : '' }}" aria-label="Watch history">
                 <svg viewBox="0 0 64 64" aria-hidden="true"><g><path d="M12.6 23.5A23.2 23.2 0 1 1 11 38.8"/><path d="M12 10.5v14.8h14.8"/><path d="M33 19v14l9 5"/></g></svg>
                 <small>{{ __('History') }}</small>

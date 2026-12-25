@@ -33,12 +33,22 @@
                       data-live-search data-current-query="{{ $search }}">
                     <input type="hidden" name="type" value="{{ $type }}">
                     <label class="sr-only" for="movie-search">{{ __('Search your library') }}</label>
-                    <span aria-hidden="true">⌕</span>
+                    <span class="home-library-search-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none">
+                            <circle cx="10.8" cy="10.8" r="6.8" />
+                            <path d="m16 16 4.2 4.2" />
+                        </svg>
+                    </span>
                     <input id="movie-search" name="q" value="{{ $search }}" maxlength="100" placeholder="{{ __('Search movies and series...') }}" autocomplete="off">
                     @if ($search !== '')
-                        <a class="clear-search" href="{{ route('home', ['type' => $type]) }}" aria-label="Clear search">×</a>
+                        <a class="clear-search" href="{{ route('home', ['type' => $type]) }}" aria-label="Clear search">
+                            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15" /></svg>
+                        </a>
                     @endif
-                    <button class="home-search-submit" type="submit">Search</button>
+                    <button class="home-search-submit" type="submit">
+                        <span>{{ __('Search') }}</span>
+                        <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3.5 10h12m-5-5 5 5-5 5" /></svg>
+                    </button>
                 </form>
             </div>
             <p id="library-search-feedback" class="library-search-feedback sr-only" data-search-feedback role="status" aria-live="polite"></p>

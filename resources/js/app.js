@@ -2481,6 +2481,38 @@ if (
     let activeSearchController = null;
     let searchRequestNumber = 0;
 
+    const focusLibrarySearch = () => {
+        librarySearchInput.focus({ preventScroll: true });
+        librarySearchInput.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    };
+
+    if (window.location.hash === '#movie-search') {
+        focusLibrarySearch();
+    }
+
+    const homeSearchShortcut = document.querySelector('[data-home-search-shortcut]');
+    if (homeSearchShortcut instanceof HTMLAnchorElement) {
+        homeSearchShortcut.addEventListener('click', (event) => {
+            if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+                return;
+            }
+
+            const destination = new URL(homeSearchShortcut.href);
+            const current = new URL(window.location.href);
+            if (destination.pathname !== current.pathname || destination.search !== current.search) {
+                return;
+            }
+
+            event.preventDefault();
+            window.history.replaceState(
+                window.history.state,
+                '',
+                `${destination.pathname}${destination.search}${destination.hash}`,
+            );
+            focusLibrarySearch();
+        });
+    }
+
     const updateLibrarySearch = async () => {
         window.clearTimeout(searchTimeout);
         const query = librarySearchInput.value.trim();
