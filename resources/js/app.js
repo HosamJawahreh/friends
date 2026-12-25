@@ -2824,7 +2824,9 @@ movieSourceForm?.addEventListener('submit', async (event) => {
                 if (loadingDetail) loadingDetail.textContent = 'يمكنك بدء بحث جديد بعد اكتمال البحث الحالي.';
             } else {
                 const html = await response.text();
-                renderInlineMovieSearchResults(html);
+                if (!renderInlineMovieSearchResults(html)) {
+                    throw new Error('The movie search returned an unexpected response. Refresh the page and try again.');
+                }
                 if (loadingStatus) {
                     loadingStatus.dataset.state = 'complete';
                     loadingStatus.hidden = true;
@@ -2915,8 +2917,8 @@ inlineMovieSourceForm?.addEventListener('submit', async (event) => {
 const renderInlineMovieSearchResults = (html) => {
     const resultDocument = new DOMParser().parseFromString(html, 'text/html');
     const resultsContainer = document.querySelector('[data-source-search-results]');
-    if (!resultsContainer) {
-        return;
+    if (!resultsContainer || !resultDocument.querySelector('.source-results-page')) {
+        return false;
     }
 
     const fragments = [];
@@ -2939,6 +2941,8 @@ const renderInlineMovieSearchResults = (html) => {
     if (existingImports && returnedImports) {
         existingImports.outerHTML = returnedImports.outerHTML;
     }
+
+    return true;
 };
 
 document.addEventListener('submit', async (event) => {
@@ -2952,6 +2956,11 @@ document.addEventListener('submit', async (event) => {
 
     event.preventDefault();
     const button = form.querySelector('button[type="submit"]');
+    const feedback = form.querySelector('[data-movie-import-feedback]');
+    if (feedback) {
+        feedback.textContent = '';
+        feedback.hidden = true;
+    }
     if (button) {
         button.disabled = true;
         button.textContent = 'Starting download…';
@@ -2973,15 +2982,24 @@ document.addEventListener('submit', async (event) => {
                 window.history.replaceState(null, '', currentUrl);
                 window.location.reload();
                 return;
-            } else {
-                renderInlineMovieSearchResults(html);
+            }
+            if (!renderInlineMovieSearchResults(html)) {
+                const responseDocument = new DOMParser().parseFromString(html, 'text/html');
+                const serverMessage = responseDocument.querySelector('.source-results-error, [role="alert"]')?.textContent.trim();
+                throw new Error(serverMessage || 'The download could not be confirmed. Refresh the page and check Recent downloads.');
             }
             document.querySelector('[data-source-search-results]')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
         } else {
-            throw new Error(`Could not start download (HTTP ${response.status}).`);
+            const responseDocument = new DOMParser().parseFromString(html, 'text/html');
+            const serverMessage = responseDocument.querySelector('.source-results-error, [role="alert"]')?.textContent.trim();
+            throw new Error(serverMessage || `Could not start download (HTTP ${response.status}).`);
         }
     } catch (error) {
         console.error('Movie import start failed', error);
+        if (feedback) {
+            feedback.textContent = error.message || 'The download could not be started. Refresh the page and try again.';
+            feedback.hidden = false;
+        }
         if (button) {
             button.disabled = false;
             button.textContent = 'Download movie';

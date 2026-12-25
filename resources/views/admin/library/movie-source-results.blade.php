@@ -146,6 +146,7 @@
                                             <button class="source-import-button" type="submit">Download movie <span aria-hidden="true">↓</span></button>
                                         </div>
                                         <small>Quality is checked again before the download starts.</small>
+                                        <span class="form-error" data-movie-import-feedback role="alert" hidden></span>
                                     </form>
                                     <form method="POST" action="{{ route('admin.library.movies.source-select') }}" class="source-result-details-form">
                                         @csrf

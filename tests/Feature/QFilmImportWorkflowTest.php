@@ -233,6 +233,7 @@ class QFilmImportWorkflowTest extends TestCase
         $searchResponse = $this->actingAs($admin)->get(route('admin.library.movies.source-search', ['title' => 'The Equalizer']))
             ->assertOk()
             ->assertSee('A man protects a young girl from violent gangsters.')
+            ->assertSee('data-movie-import-feedback', false)
             ->assertDontSee('QFilm');
         $this->assertSame(1, preg_match('/name="candidate"\s+value="([^"]+)"/', $searchResponse->getContent(), $matches));
         $candidate = html_entity_decode($matches[1], ENT_QUOTES | ENT_HTML5);
@@ -305,6 +306,43 @@ class QFilmImportWorkflowTest extends TestCase
         $this->assertStringNotContainsString('liiivideo.com', json_encode($import->source_metadata, JSON_THROW_ON_ERROR));
         $this->assertSame('queued', $import->fresh()->status);
         $this->assertNull($import->fresh()->process_id);
+    }
+
+    public function test_movie_import_launch_failure_is_reported_and_saved_as_failed(): void
+    {
+        $launcher = \Mockery::mock(MovieImportProcessLauncher::class);
+        $launcher->shouldReceive('launch')->once()->andThrow(new \RuntimeException('exec is unavailable'));
+        $this->app->instance(MovieImportProcessLauncher::class, $launcher);
+        $admin = User::factory()->create(['is_admin' => true]);
+        $candidate = [
+            'provider' => 'QFilm',
+            'external_id' => '2e4b1526d',
+            'title' => 'The Equalizer',
+            'original_title' => 'The Equalizer',
+            'year' => 2014,
+            'type' => 'movie',
+            'source_url' => 'https://qfilm.tv/movie/2e4b1526d',
+            'search_query' => 'The Equalizer',
+            'idempotency_key' => 'qfilm-equalizer-launch-failure-test',
+            'quality_options' => [[
+                'quality' => '720p',
+                'download_page_url' => 'https://qfilm.tv/download/movie/2e4b1526d',
+            ]],
+        ];
+        $token = Crypt::encryptString(json_encode($candidate, JSON_THROW_ON_ERROR));
+
+        $this->actingAs($admin)
+            ->post(route('admin.library.movies.import'), [
+                'candidate' => $token,
+                'variant' => 0,
+                'inline' => '1',
+            ])
+            ->assertRedirect(route('admin.library.movies.source-search', ['title' => 'The Equalizer']))
+            ->assertSessionHasErrors('import');
+
+        $import = MovieImport::query()->sole();
+        $this->assertSame('failed', $import->status);
+        $this->assertNull($import->process_id);
     }
 
     public function test_qfilm_import_job_resolves_fresh_media_and_uses_existing_ffprobe_ffmpeg_pipeline(): void

@@ -247,6 +247,9 @@ class MovieImportController extends Controller
                     'process_id' => null,
                     'error' => 'The independent movie import process could not be started.',
                 ]);
+
+                return $this->redirectAfterImport($movie)
+                    ->withErrors(['import' => 'The movie download could not be started. Check Recent downloads for the failed import and retry it.']);
             }
         }
 
