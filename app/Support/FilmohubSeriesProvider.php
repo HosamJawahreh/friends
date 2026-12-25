@@ -13,6 +13,7 @@ class FilmohubSeriesProvider
 
     public function __construct(
         private FilmohubCatalogSearch $catalogSearch,
+        private FilmohubStreamReader $streamReader,
         private MovieImportIdentity $identity,
     ) {}
 
@@ -152,16 +153,7 @@ class FilmohubSeriesProvider
             throw new RuntimeException('Filmohub returned an unavailable or invalid series page.');
         }
 
-        $bodyStream = $response->toPsrResponse()->getBody();
-        if ($bodyStream->isSeekable()) {
-            $bodyStream->rewind();
-        }
-        $body = $bodyStream->read(5_000_001);
-        if (strlen($body) > 5_000_000) {
-            throw new RuntimeException('Filmohub returned an unavailable or invalid series page.');
-        }
-
-        return $body;
+        return $this->streamReader->readToEnd($response->toPsrResponse()->getBody(), 5_000_000);
     }
 
     /** @return list<array{season_number: int, episode_number: int, title: string, filename: string, url: string}> */

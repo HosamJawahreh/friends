@@ -17,6 +17,7 @@ class FilmohubMovieProvider implements MovieSourceProvider
         private FilmohubCatalogSearch $catalogSearch,
         private CinemetaMetadataEnricher $cinemeta,
         private MovieImportIdentity $identity,
+        private FilmohubStreamReader $streamReader,
     ) {}
 
     public function providerId(): string
@@ -246,16 +247,7 @@ class FilmohubMovieProvider implements MovieSourceProvider
             throw new RuntimeException('Filmohub returned an unavailable or invalid movie page.');
         }
 
-        $bodyStream = $response->toPsrResponse()->getBody();
-        if ($bodyStream->isSeekable()) {
-            $bodyStream->rewind();
-        }
-        $body = $bodyStream->read(5_000_001);
-        if (strlen($body) > 5_000_000) {
-            throw new RuntimeException('Filmohub returned an unavailable or invalid movie page.');
-        }
-
-        return $body;
+        return $this->streamReader->readToEnd($response->toPsrResponse()->getBody(), 5_000_000);
     }
 
     private function document(string $html): \DOMDocument
