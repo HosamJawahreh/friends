@@ -302,7 +302,7 @@ class MovieImportController extends Controller
         return view('admin.library.movie-source-results', compact(
             'query', 'results', 'error', 'diagnosticId', 'localMovies',
             'searchIncomplete', 'technicalError', 'imports', 'metadataNotice',
-            'supportedProviderIds',
+            'supportedProviderIds', 'user',
         ));
     }
 

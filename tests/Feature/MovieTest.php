@@ -7,6 +7,7 @@ use App\Models\Movie;
 use App\Models\MovieWatchProgress;
 use App\Models\Series;
 use App\Models\User;
+use App\Support\MovieSourceAggregator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
@@ -124,6 +125,38 @@ class MovieTest extends TestCase
             ->assertSee($descriptionMatch->title)
             ->assertDontSee($otherMovie->title)
             ->assertDontSee($unavailableMovie->title);
+    }
+
+    public function test_home_search_renders_submit_and_movie_and_series_source_targets(): void
+    {
+        $this->actingAs(User::factory()->create())
+            ->get(route('home'))
+            ->assertOk()
+            ->assertSee('class="home-search-submit" type="submit"', false)
+            ->assertSee(route('admin.library.movies.source-search'), false)
+            ->assertSee(route('admin.library.series.import.search'), false)
+            ->assertSee(route('admin.library.series.create'), false)
+            ->assertSee('data-home-source-search', false)
+            ->assertSee('data-source-search-results', false)
+            ->assertSee('data-series-search-results', false);
+    }
+
+    public function test_members_see_public_links_for_existing_movies_in_source_search_results(): void
+    {
+        $member = User::factory()->create(['is_admin' => false]);
+        $movie = $this->createMovie('Private Movie', 'Private.Movie.mp4');
+        $this->mock(MovieSourceAggregator::class)
+            ->shouldReceive('search')
+            ->once()
+            ->with('Private Movie')
+            ->andReturn(['matches' => [], 'error' => null]);
+
+        $this->actingAs($member)
+            ->get(route('admin.library.movies.source-search', ['title' => 'Private Movie']))
+            ->assertOk()
+            ->assertSee(route('movies.show', $movie), false)
+            ->assertDontSee(route('admin.library.movies.show', $movie), false)
+            ->assertDontSee(route('admin.library.movies.edit', $movie), false);
     }
 
     public function test_movie_descriptions_appear_in_the_player_but_not_library_cards(): void

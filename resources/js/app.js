@@ -2469,6 +2469,17 @@ const librarySearchInput = librarySearchForm?.querySelector('input[name="q"]');
 let libraryResults = document.querySelector('[data-library-results]');
 let libraryFilterTabs = document.querySelector('.library-filter-tabs');
 const librarySearchFeedback = document.querySelector('[data-search-feedback]');
+const homeSourceSearch = document.querySelector('[data-home-source-search]');
+const homeSourceLoading = homeSourceSearch?.querySelector('[data-home-source-loading]');
+const homeSourceLoadingTitle = homeSourceSearch?.querySelector('[data-home-source-loading-title]');
+const homeSourceLoadingDetail = homeSourceSearch?.querySelector('[data-home-source-loading-detail]');
+const homeSourceMessage = homeSourceSearch?.querySelector('[data-home-source-message]');
+const homeMovieSearchUrl = librarySearchForm?.querySelector('[data-home-movie-search-url]')?.dataset.homeMovieSearchUrl;
+const homeSeriesSearchUrl = librarySearchForm?.querySelector('[data-home-series-search-url]')?.dataset.homeSeriesSearchUrl;
+const homeSeriesStudioUrl = librarySearchForm?.querySelector('[data-home-series-studio-url]')?.dataset.homeSeriesStudioUrl;
+const homeMovieSearchResults = homeSourceSearch?.querySelector('[data-source-search-results]');
+let homeSeriesSearchResults = homeSourceSearch?.querySelector('[data-series-search-results]');
+let previousHomeSeriesResults = null;
 
 if (
     librarySearchForm instanceof HTMLFormElement
@@ -2480,8 +2491,325 @@ if (
     let isComposing = false;
     let activeSearchController = null;
     let searchRequestNumber = 0;
+    let activeSourceSearchController = null;
+    let sourceSearchRequestNumber = 0;
+    let activeSeriesActionController = null;
+    let seriesActionRequestNumber = 0;
+    const searchButton = librarySearchForm.querySelector('button[type="submit"]');
 
-    const updateLibrarySearch = async () => {
+    const setHomeSourceMessage = (message, isError = false) => {
+        if (!(homeSourceMessage instanceof HTMLElement)) {
+            return;
+        }
+
+        homeSourceMessage.textContent = message;
+        homeSourceMessage.hidden = message === '';
+        homeSourceMessage.classList.toggle('is-error', isError);
+    };
+
+    const setHomeSourceLoading = (isLoading, title = 'Searching available sources') => {
+        if (homeSourceSearch instanceof HTMLElement) {
+            homeSourceSearch.hidden = false;
+            homeSourceSearch.setAttribute('aria-busy', isLoading ? 'true' : 'false');
+        }
+
+        if (homeSourceLoading instanceof HTMLElement) {
+            homeSourceLoading.hidden = !isLoading;
+        }
+        if (homeSourceLoadingTitle instanceof HTMLElement) {
+            homeSourceLoadingTitle.textContent = title;
+        }
+        if (homeSourceLoadingDetail instanceof HTMLElement) {
+            homeSourceLoadingDetail.textContent = title === 'Searching available sources'
+                ? 'Checking movie and series catalogs. You can review matches before starting a download.'
+                : 'Please wait while the selected series is checked.';
+        }
+    };
+
+    const clearHomeSourceSearch = () => {
+        activeSourceSearchController?.abort();
+        activeSourceSearchController = null;
+        sourceSearchRequestNumber += 1;
+        activeSeriesActionController?.abort();
+        activeSeriesActionController = null;
+        seriesActionRequestNumber += 1;
+
+        if (homeSourceSearch instanceof HTMLElement) {
+            homeSourceSearch.hidden = true;
+            homeSourceSearch.setAttribute('aria-busy', 'false');
+        }
+        if (homeSourceLoading instanceof HTMLElement) {
+            homeSourceLoading.hidden = true;
+        }
+        if (homeMovieSearchResults instanceof HTMLElement) {
+            homeMovieSearchResults.replaceChildren();
+        }
+        if (homeSeriesSearchResults instanceof HTMLElement) {
+            homeSeriesSearchResults.replaceChildren();
+        }
+
+        previousHomeSeriesResults = null;
+        setHomeSourceMessage('');
+    };
+
+    const responseErrorMessage = (response, body) => {
+        if (response.headers.get('content-type')?.includes('application/json')) {
+            try {
+                const payload = JSON.parse(body);
+                const validationMessage = Object.values(payload?.errors || {})
+                    .flat()
+                    .find((message) => typeof message === 'string');
+
+                if (typeof validationMessage === 'string') {
+                    return validationMessage;
+                }
+                if (typeof payload?.message === 'string') {
+                    return payload.message;
+                }
+            } catch (error) {
+                if (!(error instanceof SyntaxError)) {
+                    throw error;
+                }
+            }
+        }
+
+        const responseDocument = new DOMParser().parseFromString(body, 'text/html');
+        return responseDocument.querySelector('.source-results-error, [role="alert"], .form-error')
+            ?.textContent.trim() || '';
+    };
+
+    const fetchSourceResults = async (baseUrl, queryParameter, query, signal, sourceName) => {
+        const requestUrl = new URL(baseUrl, window.location.href);
+        requestUrl.searchParams.set(queryParameter, query);
+
+        const response = await fetch(requestUrl, {
+            headers: { Accept: 'text/html' },
+            credentials: 'same-origin',
+            signal,
+        });
+        const html = await response.text();
+        const responseDocument = new DOMParser().parseFromString(html, 'text/html');
+
+        if (!response.ok || !responseDocument.querySelector('.source-results-page')) {
+            const detail = responseErrorMessage(response, html);
+            throw new Error(detail || `${sourceName} search could not be completed (HTTP ${response.status}).`);
+        }
+
+        return { html, responseDocument };
+    };
+
+    const renderHomeSeriesSearchResults = (responseDocument) => {
+        if (!(homeSeriesSearchResults instanceof HTMLElement)) {
+            throw new Error('The series search results area is unavailable.');
+        }
+
+        const fragments = [];
+        for (const selector of ['.source-results-error', '.source-results-section', '.library-studio-empty']) {
+            responseDocument.querySelectorAll(selector).forEach((element) => {
+                const fragment = element.cloneNode(true);
+                fragment.querySelectorAll('form[action]').forEach((form) => {
+                    if (form.action.includes('/series/import/preview')) {
+                        form.dataset.homeSeriesPreviewForm = 'true';
+                    }
+                });
+                fragments.push(fragment);
+            });
+        }
+
+        previousHomeSeriesResults = homeSeriesSearchResults.cloneNode(true);
+        homeSeriesSearchResults.replaceChildren(...fragments);
+    };
+
+    const searchHomeSources = async (query, mediaType) => {
+        if (
+            !(homeSourceSearch instanceof HTMLElement)
+            || !(homeMovieSearchResults instanceof HTMLElement)
+            || !(homeSeriesSearchResults instanceof HTMLElement)
+        ) {
+            return;
+        }
+
+        clearHomeSourceSearch();
+        const requestNumber = ++sourceSearchRequestNumber;
+        const controller = new AbortController();
+        activeSourceSearchController = controller;
+        setHomeSourceMessage('');
+        setHomeSourceLoading(true);
+
+        const requests = [];
+        const skippedSources = [];
+        if (mediaType !== 'series' && homeMovieSearchUrl) {
+            if (Array.from(query).length >= 3) {
+                requests.push({
+                    name: 'Movie',
+                    render: (result) => {
+                        if (!renderInlineMovieSearchResults(result.html)) {
+                            throw new Error('Movie search results could not be displayed.');
+                        }
+                    },
+                    promise: fetchSourceResults(homeMovieSearchUrl, 'title', query, controller.signal, 'Movie'),
+                });
+            } else {
+                skippedSources.push('Movie sources need at least 3 characters.');
+            }
+        }
+        if (mediaType !== 'movies' && homeSeriesSearchUrl) {
+            if (Array.from(query).length >= 2) {
+                requests.push({
+                    name: 'Series',
+                    render: renderHomeSeriesSearchResults,
+                    promise: fetchSourceResults(homeSeriesSearchUrl, 'query', query, controller.signal, 'Series'),
+                });
+            } else {
+                skippedSources.push('Series sources need at least 2 characters.');
+            }
+        }
+
+        if (requests.length === 0) {
+            setHomeSourceLoading(false);
+            setHomeSourceMessage(
+                skippedSources.join(' ') || 'No source search is available for this account.',
+                true,
+            );
+            activeSourceSearchController = null;
+
+            return;
+        }
+
+        const results = await Promise.allSettled(requests.map((request) => request.promise));
+        if (requestNumber !== sourceSearchRequestNumber) {
+            return;
+        }
+
+        const errors = [];
+        results.forEach((result, index) => {
+            const request = requests[index];
+            if (result.status === 'fulfilled') {
+                try {
+                    request.render(result.value);
+                    const sourceError = result.value.responseDocument
+                        .querySelector('.source-results-error')
+                        ?.textContent.trim();
+                    if (sourceError) {
+                        errors.push(`${request.name}: ${sourceError}`);
+                    }
+                } catch (error) {
+                    errors.push(`${request.name} results could not be displayed.`);
+                    console.error(`${request.name} source results could not be rendered`, error);
+                }
+            } else if (result.reason?.name !== 'AbortError') {
+                errors.push(`${request.name} search failed: ${result.reason?.message || 'Please try again.'}`);
+            }
+        });
+
+        setHomeSourceLoading(false);
+        if (errors.length > 0) {
+            setHomeSourceMessage([...errors, ...skippedSources].join(' '), true);
+        } else if (skippedSources.length > 0) {
+            setHomeSourceMessage(`${skippedSources.join(' ')} Search complete.`);
+        } else {
+            setHomeSourceMessage('Search complete. Review the available matches below.');
+        }
+
+        if (activeSourceSearchController === controller) {
+            activeSourceSearchController = null;
+        }
+    };
+
+    const handleHomeSeriesAction = async (form, action) => {
+        activeSeriesActionController?.abort();
+        const requestNumber = ++seriesActionRequestNumber;
+        const controller = new AbortController();
+        activeSeriesActionController = controller;
+        const button = form.querySelector('button[type="submit"]');
+        const defaultButtonText = button?.textContent.trim() || '';
+        const isPreview = action === 'preview';
+        if (button) {
+            button.disabled = true;
+            button.textContent = isPreview ? 'Loading preview…' : 'Starting import…';
+        }
+        setHomeSourceMessage('');
+        setHomeSourceLoading(true, isPreview ? 'Preparing series preview' : 'Starting series import');
+
+        let completed = false;
+        try {
+            const response = await fetch(form.action, {
+                method: form.method.toUpperCase(),
+                body: new FormData(form),
+                headers: { Accept: 'application/json, text/html' },
+                credentials: 'same-origin',
+                signal: controller.signal,
+            });
+            const body = await response.text();
+            if (requestNumber !== seriesActionRequestNumber) {
+                return;
+            }
+            const responseDocument = new DOMParser().parseFromString(body, 'text/html');
+
+            if (!response.ok) {
+                throw new Error(responseErrorMessage(response, body) || `Series ${action} failed (HTTP ${response.status}).`);
+            }
+
+            if (isPreview) {
+                const previewPanel = responseDocument.querySelector('.series-create-panel')?.cloneNode(true);
+                const importForm = previewPanel?.querySelector('form[action]');
+                if (!(previewPanel instanceof HTMLElement) || !(importForm instanceof HTMLFormElement)) {
+                    throw new Error(responseErrorMessage(response, body) || 'The series preview could not be loaded. Search again.');
+                }
+
+                importForm.dataset.homeSeriesImportForm = 'true';
+                const backButton = document.createElement('button');
+                backButton.className = 'text-button home-series-search-back';
+                backButton.type = 'button';
+                backButton.dataset.homeSeriesBack = 'true';
+                backButton.textContent = '← Back to series results';
+                homeSeriesSearchResults?.replaceChildren(backButton, previewPanel);
+                setHomeSourceMessage('');
+                completed = true;
+
+                return;
+            }
+
+            const status = responseDocument.querySelector('.library-studio-status[role="status"]')
+                ?.textContent.trim();
+            const errorMessage = responseErrorMessage(response, body);
+            if (!response.redirected || !status || errorMessage) {
+                throw new Error(errorMessage || 'The series import could not be confirmed. Check the series import status and try again.');
+            }
+
+            const statusForHome = status.replace(' Progress will update below.', '');
+            setHomeSourceMessage(statusForHome);
+            if (homeSeriesStudioUrl && homeSourceMessage instanceof HTMLElement) {
+                const progressLink = document.createElement('a');
+                progressLink.href = homeSeriesStudioUrl;
+                progressLink.textContent = 'View progress';
+                homeSourceMessage.append(' ', progressLink);
+            }
+            if (button) {
+                button.textContent = 'Import queued';
+            }
+            completed = true;
+        } catch (error) {
+            if (error.name === 'AbortError' || requestNumber !== seriesActionRequestNumber) {
+                return;
+            }
+            console.error(`Series ${action} failed`, error);
+            setHomeSourceMessage(error.message || `Series ${action} could not be completed. Please try again.`, true);
+        } finally {
+            if (requestNumber === seriesActionRequestNumber) {
+                setHomeSourceLoading(false);
+                if (button && !completed) {
+                    button.disabled = false;
+                    button.textContent = defaultButtonText;
+                }
+                if (activeSeriesActionController === controller) {
+                    activeSeriesActionController = null;
+                }
+            }
+        }
+    };
+
+    const updateLibrarySearch = async (searchSourcesAfterUpdate = false) => {
         window.clearTimeout(searchTimeout);
         const query = librarySearchInput.value.trim();
 
@@ -2492,9 +2820,22 @@ if (
             librarySearchFeedback.textContent = '';
             librarySearchFeedback.classList.add('sr-only');
             librarySearchFeedback.classList.remove('is-error');
+            if (searchSourcesAfterUpdate && homeSourceSearch instanceof HTMLElement) {
+                if (query === '' || libraryResults.querySelector('.movie-grid > *')) {
+                    clearHomeSourceSearch();
+                    if (query !== '') {
+                        setHomeSourceMessage('Matches found in your library.');
+                    }
+                } else {
+                    const mediaType = new FormData(librarySearchForm).get('type') || 'all';
+                    await searchHomeSources(query, mediaType);
+                }
+            }
+
             return;
         }
 
+        clearHomeSourceSearch();
         activeSearchController?.abort();
         const controller = new AbortController();
         activeSearchController = controller;
@@ -2579,7 +2920,16 @@ if (
 
             librarySearchForm.dataset.currentQuery = query;
             window.history.replaceState(window.history.state, '', `${requestUrl.pathname}${requestUrl.search}`);
-            librarySearchFeedback.textContent = 'Library search results updated.';
+            const hasLibraryMatches = Boolean(libraryResults.querySelector('.movie-grid > *'));
+            librarySearchFeedback.textContent = hasLibraryMatches
+                ? 'Library search results updated.'
+                : 'No matches in your library.';
+            if (searchSourcesAfterUpdate && query !== '' && !hasLibraryMatches) {
+                const mediaType = parameters.get('type') || 'all';
+                await searchHomeSources(query, mediaType);
+            } else if (searchSourcesAfterUpdate && hasLibraryMatches) {
+                setHomeSourceMessage('Matches found in your library.');
+            }
         } catch (error) {
             if (error.name === 'AbortError' || requestNumber !== searchRequestNumber) {
                 return;
@@ -2605,15 +2955,25 @@ if (
             librarySearchFeedback.textContent = '';
             librarySearchFeedback.classList.add('sr-only');
             librarySearchFeedback.classList.remove('is-error');
+            clearHomeSourceSearch();
+            if (searchButton instanceof HTMLButtonElement) {
+                searchButton.disabled = false;
+                searchButton.textContent = 'Search';
+            }
             return;
         }
 
+        clearHomeSourceSearch();
         activeSearchController?.abort();
         activeSearchController = null;
         searchRequestNumber += 1;
         librarySearchFeedback.textContent = '';
         librarySearchFeedback.classList.add('sr-only');
         librarySearchFeedback.classList.remove('is-error');
+        if (searchButton instanceof HTMLButtonElement) {
+            searchButton.disabled = false;
+            searchButton.textContent = 'Search';
+        }
         searchTimeout = window.setTimeout(() => {
             void updateLibrarySearch();
         }, 300);
@@ -2626,7 +2986,38 @@ if (
     });
     librarySearchForm.addEventListener('submit', (event) => {
         event.preventDefault();
-        void updateLibrarySearch();
+        if (searchButton instanceof HTMLButtonElement) {
+            searchButton.disabled = true;
+            searchButton.textContent = 'Searching…';
+        }
+        void updateLibrarySearch(true).finally(() => {
+            if (searchButton instanceof HTMLButtonElement && !searchButton.dataset.importQueued) {
+                searchButton.disabled = false;
+                searchButton.textContent = 'Search';
+            }
+        });
+    });
+    homeSourceSearch?.addEventListener('submit', (event) => {
+        const form = event.target;
+        if (!(form instanceof HTMLFormElement)) {
+            return;
+        }
+        if (form.matches('[data-home-series-preview-form]')) {
+            event.preventDefault();
+            void handleHomeSeriesAction(form, 'preview');
+        } else if (form.matches('[data-home-series-import-form]')) {
+            event.preventDefault();
+            void handleHomeSeriesAction(form, 'import');
+        }
+    });
+    homeSourceSearch?.addEventListener('click', (event) => {
+        if (!(event.target instanceof Element) || !event.target.closest('[data-home-series-back]')) {
+            return;
+        }
+        if (previousHomeSeriesResults instanceof HTMLElement && homeSeriesSearchResults instanceof HTMLElement) {
+            homeSeriesSearchResults.replaceChildren(...Array.from(previousHomeSeriesResults.childNodes, (node) => node.cloneNode(true)));
+            setHomeSourceMessage('');
+        }
     });
     librarySearchInput.addEventListener('compositionstart', () => {
         isComposing = true;
@@ -2984,6 +3375,29 @@ document.addEventListener('submit', async (event) => {
         const html = await response.text();
         if (response.ok) {
             const responseUrl = new URL(response.url, window.location.href);
+            if (response.redirected && responseUrl.pathname === '/') {
+                const responseDocument = new DOMParser().parseFromString(html, 'text/html');
+                const importStatus = responseDocument.querySelector('[data-home-import-status]')?.textContent.trim();
+                const homeSourceMessage = document.querySelector('[data-home-source-message]');
+
+                if (document.querySelector('[data-home-source-search]')) {
+                    if (!importStatus || !(homeSourceMessage instanceof HTMLElement)) {
+                        throw new Error('The download could not be confirmed. Refresh the page and check the library.');
+                    }
+
+                    homeSourceMessage.textContent = importStatus;
+                    homeSourceMessage.hidden = false;
+                    homeSourceMessage.classList.remove('is-error');
+                    if (button) {
+                        button.textContent = 'Download queued';
+                    }
+
+                    return;
+                }
+
+                window.location.assign(responseUrl.href);
+                return;
+            }
             if (response.redirected && responseUrl.pathname === '/friends-library') {
                 const currentUrl = new URL(window.location.href);
                 currentUrl.hash = 'movie-imports-title';

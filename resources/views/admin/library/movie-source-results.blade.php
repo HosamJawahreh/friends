@@ -91,12 +91,18 @@
                                 @endif
                             </div>
                             <div class="source-result-actions">
-                                <a class="source-result-view" href="{{ route('admin.library.movies.show', $movie) }}">
-                                    View movie <span aria-hidden="true">→</span>
-                                </a>
-                                <a class="source-result-view" href="{{ route('admin.library.movies.edit', $movie) }}">
-                                    Edit poster <span aria-hidden="true">→</span>
-                                </a>
+                                @if ($user->can('manage-users'))
+                                    <a class="source-result-view" href="{{ route('admin.library.movies.show', $movie) }}">
+                                        View movie <span aria-hidden="true">→</span>
+                                    </a>
+                                    <a class="source-result-view" href="{{ route('admin.library.movies.edit', $movie) }}">
+                                        Edit poster <span aria-hidden="true">→</span>
+                                    </a>
+                                @else
+                                    <a class="source-result-view" href="{{ route('movies.show', $movie) }}">
+                                        Open movie <span aria-hidden="true">→</span>
+                                    </a>
+                                @endif
                             </div>
                         </article>
                     @endforeach
