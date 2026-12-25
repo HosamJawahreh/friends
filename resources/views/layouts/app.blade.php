@@ -38,14 +38,6 @@
                 @endcan
             </nav>
             <div class="account-menu">
-                <form class="language-switcher language-switcher--header" method="POST" action="{{ route('locale.update') }}" aria-label="{{ __('Choose language') }}">
-                    @csrf
-                    <label class="sr-only" for="header-locale">{{ __('Language') }}</label>
-                    <select id="header-locale" name="locale" data-locale-switcher>
-                        <option value="en" @selected(app()->getLocale() === 'en')>English</option>
-                        <option value="ar" @selected(app()->getLocale() === 'ar')>العربية</option>
-                    </select>
-                </form>
                 <span class="account-greeting">{{ __('Hey') }}, {{ auth()->user()->name }}</span>
                 <form method="POST" action="{{ route('logout') }}">
                     @csrf

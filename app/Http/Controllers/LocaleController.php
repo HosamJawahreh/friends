@@ -12,7 +12,7 @@ class LocaleController extends Controller
     public function update(Request $request): RedirectResponse
     {
         $data = $request->validate([
-            'locale' => ['required', 'string', Rule::in(['en', 'ar'])],
+            'locale' => ['required', 'string', Rule::in(['en'])],
         ]);
 
         $locale = $data['locale'];

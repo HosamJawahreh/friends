@@ -16,18 +16,8 @@ class SetUserLocale
      */
     public function handle(Request $request, Closure $next): Response
     {
-        $supported = ['en', 'ar'];
-        $user = $request->user();
-        $locale = $user instanceof User
-            ? $user->preferred_locale
-            : $request->session()->get('preferred_locale');
-
-        if (! is_string($locale) || ! in_array($locale, $supported, true)) {
-            $locale = 'en';
-        }
-
-        app()->setLocale($locale);
-        $request->session()->put('preferred_locale', $locale);
+        app()->setLocale('en');
+        $request->session()->put('preferred_locale', 'en');
 
         return $next($request);
     }
