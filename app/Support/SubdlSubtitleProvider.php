@@ -82,7 +82,7 @@ class SubdlSubtitleProvider implements SubtitleProvider
             $subtitles,
             fn (mixed $candidate): bool => is_array($candidate)
                 && $this->matchesRequest($candidate, $seasonNumber, $episodeNumber)
-                && $this->matchesSelectedRelease($candidate, $releaseName),
+                && ($seasonNumber === null || $this->matchesSelectedRelease($candidate, $releaseName)),
         ));
         usort($candidates, function (array $left, array $right) use ($releaseName): int {
             $releaseMatch = $this->releaseMatchScore($right, $releaseName)

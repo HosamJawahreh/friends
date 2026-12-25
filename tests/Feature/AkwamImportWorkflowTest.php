@@ -183,8 +183,8 @@ class AkwamImportWorkflowTest extends TestCase
         $this->assertSame('480p', $import->fresh()->source_metadata['selected_quality']);
         $this->assertSame(self::MEDIA_HOST, $import->fresh()->source_metadata['selected_server']);
         $movie = Movie::query()->sole();
-        $this->assertSame('ar', $movie->subtitle_language);
-        $this->assertSame('attached', $movie->source_metadata['subtitle_status']);
+        $this->assertSame('ar', $movie->subtitle_language, json_encode($movie->source_metadata));
+        $this->assertSame('attached', $movie->source_metadata['subtitle_status'], json_encode($movie->source_metadata));
         $this->assertSame('SubDL', $movie->source_metadata['subtitle_metadata']['provider']);
         Storage::disk('local')->assertExists($movie->subtitle_path);
         Http::assertSent(fn (Request $request): bool => str_starts_with(
