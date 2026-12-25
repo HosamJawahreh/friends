@@ -319,8 +319,43 @@ class Subf2mSubtitleProviderTest extends TestCase
             'movies/john-q',
         );
 
-        $this->assertSame(['path' => null, 'status' => 'no_match'], $result);
+        $this->assertSame(['path' => null, 'status' => 'unavailable'], $result);
         Http::assertSentCount(5);
+    }
+
+    public function test_reports_a_forbidden_subtitle_download_as_unavailable(): void
+    {
+        Storage::fake('local');
+        Http::fake([
+            'subf2m.co/subtitles/searchbytitle*' => Http::response($this->searchResults(
+                '/subtitles/john-q',
+                'John Q. (2002)',
+            )),
+            'subf2m.co/subtitles/john-q' => Http::response($this->titlePage('John Q.', 2002, 'tt0251160')),
+            'subf2m.co/subtitles/john-q/arabic' => Http::response($this->subtitleList(
+                'John Q. 720p BluRay',
+                'AlyManzalawy',
+                '/subtitles/john-q/arabic/2980592',
+            )),
+            'subf2m.co/subtitles/john-q/arabic/2980592' => Http::response($this->subtitleDetail(
+                'John Q.',
+                'John Q. 720p BluRay',
+                'AlyManzalawy',
+            )),
+            'subf2m.co/subtitles/john-q/arabic/2980592/download' => Http::response('Forbidden', 403),
+        ]);
+        Http::preventStrayRequests();
+
+        $result = app(Subf2mSubtitleProvider::class)->downloadBestMatch(
+            'John Q',
+            2002,
+            'tt0251160',
+            null,
+            null,
+            'movies/john-q',
+        );
+
+        $this->assertSame(['path' => null, 'status' => 'unavailable'], $result);
     }
 
     public function test_rejects_a_subtitle_marked_arabic_when_its_text_is_not_arabic(): void

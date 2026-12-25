@@ -405,6 +405,9 @@ class Subf2mSubtitleProvider implements SubtitleProvider
         if ($download === null) {
             return null;
         }
+        if (($download['status'] ?? null) === 'unavailable') {
+            return ['path' => null, 'status' => 'unavailable'];
+        }
 
         $file = $this->subtitleFile(
             $download['contents'],
@@ -454,7 +457,7 @@ class Subf2mSubtitleProvider implements SubtitleProvider
     }
 
     /**
-     * @return array{contents: string}|null
+     * @return array{contents: string}|array{status: 'unavailable'}|null
      */
     private function downloadResponse(string $downloadUrl): ?array
     {
@@ -466,14 +469,14 @@ class Subf2mSubtitleProvider implements SubtitleProvider
                 if ($cdnUrl === null) {
                     Log::notice('Subf2m subtitle download redirected outside the approved CDN host.');
 
-                    return null;
+                    return ['status' => 'unavailable'];
                 }
                 $response = $this->throttledGet($cdnUrl);
             }
         } catch (Throwable $exception) {
             Log::notice('Subf2m subtitle download request failed.', ['exception' => $exception::class]);
 
-            return null;
+            return ['status' => 'unavailable'];
         }
 
         if (! $response->successful() || strlen($response->body()) > self::MAX_RESPONSE_BYTES) {
@@ -482,7 +485,7 @@ class Subf2mSubtitleProvider implements SubtitleProvider
                 'content_length' => strlen($response->body()),
             ]);
 
-            return null;
+            return ['status' => 'unavailable'];
         }
 
         return ['contents' => $response->body()];
