@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Movie;
 use App\Support\FilmohubPosterDownloader;
+use App\Support\MovieSubtitleRetryService;
 use App\Support\OfficialMovieMetadataResolver;
 use App\Support\PosterArtworkGenerator;
 use Illuminate\Http\RedirectResponse;
@@ -32,6 +33,22 @@ class MovieAdminController extends Controller
         return view('admin.movies.edit', [
             'movie' => $movie,
         ]);
+    }
+
+    public function retrySubtitles(Movie $movie, MovieSubtitleRetryService $subtitleRetry): RedirectResponse
+    {
+        abort_unless($movie->is_available, 404);
+
+        $result = $subtitleRetry->retry($movie, true);
+
+        return match ($result) {
+            'attached' => back()->with('status', 'Arabic subtitles added to the movie.'),
+            'already_attached' => back()->with('status', 'Arabic subtitles are already attached to this movie.'),
+            'no_match' => back()->withErrors(['subtitle' => 'No Arabic subtitle matched this movie on Subf2m or SubDL.']),
+            'not_configured' => back()->withErrors(['subtitle' => 'SubDL is not configured and Subf2m found no Arabic match.']),
+            'unavailable' => back()->withErrors(['subtitle' => 'The movie file or subtitle providers are unavailable. Check application logs.']),
+            default => back()->withErrors(['subtitle' => 'The subtitle retry failed. Check application logs.']),
+        };
     }
 
     public function refreshMetadata(

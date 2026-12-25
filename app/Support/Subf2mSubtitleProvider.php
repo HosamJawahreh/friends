@@ -44,6 +44,7 @@ class Subf2mSubtitleProvider implements SubtitleProvider
         ?int $episodeNumber,
         string $targetPath,
         ?string $releaseName = null,
+        bool $refreshCache = false,
     ): array {
         if (trim($title) === '' || (($seasonNumber === null) !== ($episodeNumber === null))) {
             Log::notice('Subf2m subtitle search received incomplete title or episode details.', [
@@ -63,7 +64,7 @@ class Subf2mSubtitleProvider implements SubtitleProvider
 
         $searchTitle = trim(preg_replace('/\s*\((?:19|20)\d{2}\)\s*$/', '', $title) ?? $title);
         $query = trim($searchTitle.' '.($year ?? ''));
-        $searchHtml = $this->cachedPage(self::SITE_URL.'/subtitles/searchbytitle', ['query' => $query]);
+        $searchHtml = $this->cachedPage(self::SITE_URL.'/subtitles/searchbytitle', ['query' => $query], $refreshCache);
         if ($searchHtml === null) {
             return ['path' => null, 'status' => 'unavailable'];
         }
@@ -74,7 +75,7 @@ class Subf2mSubtitleProvider implements SubtitleProvider
         }
 
         foreach ($this->titlePageUrls($searchXPath) as $titlePageUrl) {
-            $titleHtml = $this->cachedPage($titlePageUrl);
+            $titleHtml = $this->cachedPage($titlePageUrl, [], $refreshCache);
             if ($titleHtml === null) {
                 continue;
             }
@@ -91,7 +92,7 @@ class Subf2mSubtitleProvider implements SubtitleProvider
             }
 
             $subtitleListUrl = $titlePageUrl.'/arabic';
-            $subtitleListHtml = $this->cachedPage($subtitleListUrl);
+            $subtitleListHtml = $this->cachedPage($subtitleListUrl, [], $refreshCache);
             if ($subtitleListHtml === null) {
                 continue;
             }
@@ -127,6 +128,7 @@ class Subf2mSubtitleProvider implements SubtitleProvider
                     $seasonNumber,
                     $episodeNumber,
                     $targetPath,
+                    $refreshCache,
                 );
                 if ($download !== null) {
                     return $download;
@@ -300,13 +302,15 @@ class Subf2mSubtitleProvider implements SubtitleProvider
             return true;
         }
 
-        $matches = $this->episodeMatches($release, $seasonNumber, $episodeNumber);
-        if ($matches !== null) {
-            return $matches;
+        $episodeMatch = $this->episodeMatches($release, $seasonNumber, $episodeNumber);
+        if ($episodeMatch !== null) {
+            return $episodeMatch;
         }
 
-        return preg_match('/\bS(?<season>\d{1,2})(?!\d)/i', $release, $match) !== 1
-            || (int) $match['season'] === $seasonNumber;
+        preg_match_all('/\bS(?<season>\d{1,2})(?!\d)/i', $release, $matches);
+        $releaseSeasons = array_map('intval', $matches['season'] ?? []);
+
+        return $releaseSeasons === [] || in_array($seasonNumber, $releaseSeasons, true);
     }
 
     private function episodeMatches(string $text, int $seasonNumber, int $episodeNumber): ?bool
@@ -350,8 +354,9 @@ class Subf2mSubtitleProvider implements SubtitleProvider
         ?int $seasonNumber,
         ?int $episodeNumber,
         string $targetPath,
+        bool $refreshCache,
     ): ?array {
-        $detailHtml = $this->cachedPage($entry['detail_url']);
+        $detailHtml = $this->cachedPage($entry['detail_url'], [], $refreshCache);
         if ($detailHtml === null) {
             return null;
         }
@@ -605,23 +610,27 @@ class Subf2mSubtitleProvider implements SubtitleProvider
             : preg_match('/\d{2}:\d{2}:\d{2}[,.]\d{3}\s+-->/m', $contents) === 1;
     }
 
-    private function cachedPage(string $url, array $query = []): ?string
+    private function cachedPage(string $url, array $query = [], bool $refreshCache = false): ?string
     {
         $cacheKey = 'subf2m:page:'.hash('sha256', $url.'?'.http_build_query($query));
+        $fetch = function () use ($url, $query): ?string {
+            $response = $this->throttledGet($url, $query);
+            if (! $response->successful() || strlen($response->body()) > self::MAX_PAGE_BYTES) {
+                Log::notice('Subf2m page request returned an invalid response.', [
+                    'http_status' => $response->status(),
+                    'page_host' => parse_url($url, PHP_URL_HOST),
+                ]);
+
+                return null;
+            }
+
+            return $response->body();
+        };
+
         try {
-            return Cache::remember($cacheKey, now()->addHours(self::CACHE_HOURS), function () use ($url, $query): ?string {
-                $response = $this->throttledGet($url, $query);
-                if (! $response->successful() || strlen($response->body()) > self::MAX_PAGE_BYTES) {
-                    Log::notice('Subf2m page request returned an invalid response.', [
-                        'http_status' => $response->status(),
-                        'page_host' => parse_url($url, PHP_URL_HOST),
-                    ]);
-
-                    return null;
-                }
-
-                return $response->body();
-            });
+            return $refreshCache
+                ? $fetch()
+                : Cache::remember($cacheKey, now()->addHours(self::CACHE_HOURS), $fetch);
         } catch (Throwable $exception) {
             Log::notice('Subf2m page request could not be completed.', [
                 'exception' => $exception::class,

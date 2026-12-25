@@ -27,17 +27,29 @@ class FilmohubSubtitleProvider
         ?int $episodeNumber,
         string $targetPath,
         ?string $releaseName = null,
+        bool $refreshCache = false,
     ): array {
         try {
-            $primary = $this->primaryProvider->downloadBestMatch(
-                $title,
-                $year,
-                $imdbId,
-                $seasonNumber,
-                $episodeNumber,
-                $targetPath,
-                $releaseName,
-            );
+            $primary = $refreshCache
+                ? $this->primaryProvider->downloadBestMatch(
+                    $title,
+                    $year,
+                    $imdbId,
+                    $seasonNumber,
+                    $episodeNumber,
+                    $targetPath,
+                    $releaseName,
+                    true,
+                )
+                : $this->primaryProvider->downloadBestMatch(
+                    $title,
+                    $year,
+                    $imdbId,
+                    $seasonNumber,
+                    $episodeNumber,
+                    $targetPath,
+                    $releaseName,
+                );
         } catch (Throwable $exception) {
             Log::notice('Filmohub primary Arabic subtitle provider failed; trying the fallback provider.', [
                 'exception' => $exception::class,

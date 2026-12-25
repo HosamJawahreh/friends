@@ -41,6 +41,7 @@ class RetryMissingSubtitlesTest extends TestCase
                 null,
                 'movies/.subtitle-retries/movie-'.$movie->getKey(),
                 'John.Q.2002.1080p.mp4',
+                false,
             )
             ->andReturn(['path' => $temporaryPath, 'status' => 'attached', 'metadata' => ['provider' => 'Subf2m']]);
         $this->app->instance(FilmohubSubtitleProvider::class, $subtitles);

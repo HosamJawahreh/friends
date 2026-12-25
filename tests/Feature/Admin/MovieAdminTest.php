@@ -4,6 +4,7 @@ namespace Tests\Feature\Admin;
 
 use App\Models\Movie;
 use App\Models\User;
+use App\Support\FilmohubSubtitleProvider;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\File;
@@ -41,6 +42,7 @@ class MovieAdminTest extends TestCase
             ->assertOk()
             ->assertSee($movie->title)
             ->assertSee(route('movies.stream', $movie), false)
+            ->assertSee(route('admin.library.movies.retry-subtitles', $movie), false)
             ->assertSee('ADMIN MOVIE VIEW');
 
         $this->actingAs($admin)
@@ -125,6 +127,99 @@ class MovieAdminTest extends TestCase
             ->assertForbidden();
 
         $this->assertSame('A private movie.', $movie->fresh()->description);
+    }
+
+    public function test_administrator_can_retry_arabic_subtitles_for_a_movie(): void
+    {
+        Storage::fake('local');
+        Storage::disk('local')->put('movies/John.Q.mp4', 'movie bytes');
+        $admin = User::factory()->create(['is_admin' => true]);
+        $movie = $this->createMovie([
+            'title' => 'John Q (2002)',
+            'disk_path' => 'movies/John.Q.mp4',
+            'source_metadata' => [
+                'original_title' => 'John Q',
+                'year' => 2002,
+                'imdb_id' => 'tt0251160',
+                'selected_filename' => 'John.Q.2002.1080p.BluRay.mp4',
+            ],
+        ]);
+        $temporarySubtitlePath = 'movies/.subtitle-retries/movie-'.$movie->getKey().'.ar.srt';
+        Storage::disk('local')->put($temporarySubtitlePath, "1\n00:00:01,000 --> 00:00:02,000\nمرحبا\n");
+        $subtitles = \Mockery::mock(FilmohubSubtitleProvider::class);
+        $subtitles->shouldReceive('downloadBestMatch')
+            ->once()
+            ->with(
+                'John Q',
+                2002,
+                'tt0251160',
+                null,
+                null,
+                'movies/.subtitle-retries/movie-'.$movie->getKey(),
+                'John.Q.2002.1080p.BluRay.mp4',
+                true,
+            )
+            ->andReturn([
+                'path' => $temporarySubtitlePath,
+                'status' => 'attached',
+                'metadata' => ['provider' => 'Subf2m', 'release' => 'John Q 720p BluRay'],
+            ]);
+        $this->app->instance(FilmohubSubtitleProvider::class, $subtitles);
+
+        $this->actingAs($admin)
+            ->from(route('admin.library.movies.show', $movie))
+            ->post(route('admin.library.movies.retry-subtitles', $movie))
+            ->assertRedirect(route('admin.library.movies.show', $movie))
+            ->assertSessionHas('status', 'Arabic subtitles added to the movie.');
+
+        $movie->refresh();
+        $this->assertSame('movies/John.Q.ar.srt', $movie->subtitle_path);
+        $this->assertSame('ar', $movie->subtitle_language);
+        $this->assertSame('attached', $movie->source_metadata['subtitle_status']);
+        $this->assertSame('Subf2m', $movie->source_metadata['subtitle_metadata']['provider']);
+        Storage::disk('local')->assertExists($movie->subtitle_path);
+        Storage::disk('local')->assertMissing($temporarySubtitlePath);
+    }
+
+    public function test_movie_subtitle_retry_reports_no_match_without_changing_the_media(): void
+    {
+        Storage::fake('local');
+        Storage::disk('local')->put('movies/private-movie.mp4', 'movie bytes');
+        $admin = User::factory()->create(['is_admin' => true]);
+        $movie = $this->createMovie();
+        $subtitles = \Mockery::mock(FilmohubSubtitleProvider::class);
+        $subtitles->shouldReceive('downloadBestMatch')
+            ->once()
+            ->andReturn(['path' => null, 'status' => 'no_match']);
+        $this->app->instance(FilmohubSubtitleProvider::class, $subtitles);
+
+        $this->actingAs($admin)
+            ->from(route('admin.library.movies.show', $movie))
+            ->post(route('admin.library.movies.retry-subtitles', $movie))
+            ->assertRedirect(route('admin.library.movies.show', $movie))
+            ->assertSessionHasErrors([
+                'subtitle' => 'No Arabic subtitle matched this movie on Subf2m or SubDL.',
+            ]);
+
+        $movie->refresh();
+        $this->assertNull($movie->subtitle_path);
+        $this->assertSame('no_match', $movie->source_metadata['subtitle_status']);
+        Storage::disk('local')->assertExists($movie->disk_path);
+    }
+
+    public function test_members_cannot_retry_movie_subtitles(): void
+    {
+        Storage::fake('local');
+        $movie = $this->createMovie();
+        $subtitles = \Mockery::mock(FilmohubSubtitleProvider::class);
+        $subtitles->shouldNotReceive('downloadBestMatch');
+        $this->app->instance(FilmohubSubtitleProvider::class, $subtitles);
+
+        $this->actingAs(User::factory()->create(['is_admin' => false]))
+            ->post(route('admin.library.movies.retry-subtitles', $movie))
+            ->assertForbidden();
+
+        $this->assertNull($movie->fresh()->subtitle_path);
     }
 
     private function catalogEvent(): string

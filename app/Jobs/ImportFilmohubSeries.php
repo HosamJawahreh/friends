@@ -348,6 +348,7 @@ class ImportFilmohubSeries
                 is_string($item->source_metadata['selected_filename'] ?? null)
                     ? $item->source_metadata['selected_filename']
                     : null,
+                true,
             );
 
         $this->ensureImportIsRunning();

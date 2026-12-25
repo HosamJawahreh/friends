@@ -112,6 +112,9 @@ Route::middleware(['auth', EnsureUserDeviceSession::class, EnsurePasswordChanged
         Route::post('/movies/{movie}/refresh-metadata', [MovieAdminController::class, 'refreshMetadata'])
             ->middleware('throttle:10,1')
             ->name('movies.refresh-metadata');
+        Route::post('/movies/{movie}/retry-subtitles', [MovieAdminController::class, 'retrySubtitles'])
+            ->middleware('throttle:10,1')
+            ->name('movies.retry-subtitles');
         Route::patch('/movies/{movie}', [MovieAdminController::class, 'update'])->name('movies.update');
         Route::delete('/movies/{movie}', [MovieAdminController::class, 'destroy'])->name('movies.destroy');
         Route::post('/movies/{movie}/prepare', [MoviePreparationController::class, 'store'])

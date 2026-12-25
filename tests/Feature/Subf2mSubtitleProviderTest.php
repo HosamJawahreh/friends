@@ -6,6 +6,7 @@ use App\Support\FilmohubSubtitleProvider;
 use App\Support\SubdlSubtitleProvider;
 use App\Support\Subf2mSubtitleProvider;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -426,6 +427,99 @@ class Subf2mSubtitleProviderTest extends TestCase
         );
     }
 
+    public function test_extracts_the_requested_episode_from_a_multi_season_archive(): void
+    {
+        Storage::fake('local');
+        $archive = $this->subtitleArchive([
+            'Sherlock.S02E02.srt' => "1\n00:00:01,000 --> 00:00:02,000\nحلقة الموسم الثاني الثانية\n",
+            'Sherlock.S02E03.srt' => "1\n00:00:01,000 --> 00:00:02,000\nحلقة الموسم الثاني الثالثة\n",
+            'Sherlock.S03E02.srt' => "1\n00:00:01,000 --> 00:00:02,000\nحلقة الموسم الثالث الثانية\n",
+        ]);
+        Http::fake([
+            'subf2m.co/subtitles/searchbytitle*' => Http::response($this->searchResults(
+                '/subtitles/sherlock-first-season',
+                'Sherlock - First Season (2010)',
+            )),
+            'subf2m.co/subtitles/sherlock-first-season' => Http::response(
+                $this->titlePage('Sherlock - First Season', 2010, 'tt1475582'),
+            ),
+            'subf2m.co/subtitles/sherlock-first-season/arabic' => Http::response($this->subtitleList(
+                'Sherlock (S1+S2+S3+S4+SP)',
+                'SameerAbuRub1',
+                '/subtitles/sherlock-first-season/arabic/2389632',
+                'Sherlock - First Season',
+                2010,
+                'tt1475582',
+            )),
+            'subf2m.co/subtitles/sherlock-first-season/arabic/2389632' => Http::response($this->subtitleDetail(
+                'Sherlock - First Season',
+                'Sherlock (S1+S2+S3+S4+SP)',
+                'SameerAbuRub1',
+                '/subtitles/sherlock-first-season/arabic/2389632/download',
+            )),
+            'subf2m.co/subtitles/sherlock-first-season/arabic/2389632/download' => Http::response('', 302, [
+                'Location' => 'https://isubcdn.com/subtitles/sherlock-complete.zip',
+            ]),
+            'isubcdn.com/subtitles/sherlock-complete.zip' => Http::response($archive),
+        ]);
+        Http::preventStrayRequests();
+
+        $provider = app(Subf2mSubtitleProvider::class);
+        $episodes = [
+            [2, 2, 'حلقة الموسم الثاني الثانية'],
+            [2, 3, 'حلقة الموسم الثاني الثالثة'],
+            [3, 2, 'حلقة الموسم الثالث الثانية'],
+        ];
+
+        foreach ($episodes as [$seasonNumber, $episodeNumber, $expectedText]) {
+            $targetPath = sprintf('series/sherlock/Season %02d/Sherlock.S%02dE%02d', $seasonNumber, $seasonNumber, $episodeNumber);
+            $result = $provider->downloadBestMatch(
+                'Sherlock',
+                2010,
+                'tt1475582',
+                $seasonNumber,
+                $episodeNumber,
+                $targetPath,
+            );
+
+            $this->assertSame('attached', $result['status']);
+            $this->assertStringContainsString($expectedText, Storage::disk('local')->get($targetPath.'.ar.srt'));
+        }
+    }
+
+    public function test_manual_refresh_bypasses_cached_subf2m_search_pages(): void
+    {
+        Cache::flush();
+        Storage::fake('local');
+        Http::fake([
+            'subf2m.co/subtitles/searchbytitle*' => Http::response('<div class="byTitle"></div>'),
+        ]);
+        Http::preventStrayRequests();
+
+        $provider = app(Subf2mSubtitleProvider::class);
+        $first = $provider->downloadBestMatch(
+            'Sherlock',
+            2010,
+            'tt1475582',
+            2,
+            2,
+            'series/sherlock/Season 02/Sherlock.S02E02.first',
+        );
+        $refreshed = $provider->downloadBestMatch(
+            'Sherlock',
+            2010,
+            'tt1475582',
+            2,
+            2,
+            'series/sherlock/Season 02/Sherlock.S02E02.refreshed',
+            refreshCache: true,
+        );
+
+        $this->assertSame('no_match', $first['status']);
+        $this->assertSame('no_match', $refreshed['status']);
+        Http::assertSentCount(2);
+    }
+
     public function test_subdl_is_used_when_subf2m_is_temporarily_unavailable(): void
     {
         config(['services.subdl.api_key' => 'test-subdl-key']);
@@ -494,6 +588,30 @@ class Subf2mSubtitleProviderTest extends TestCase
 
         $this->assertSame('attached', $result['status']);
         $this->assertSame('SubDL', $result['metadata']['provider']);
+    }
+
+    public function test_manual_subtitle_retry_forces_a_fresh_primary_search(): void
+    {
+        $primary = \Mockery::mock(Subf2mSubtitleProvider::class);
+        $primary->shouldReceive('downloadBestMatch')
+            ->once()
+            ->with('John Q', 2002, 'tt0251160', null, null, 'movies/john-q', 'John.Q.mp4', true)
+            ->andReturn(['path' => 'movies/john-q.ar.srt', 'status' => 'attached']);
+        $fallback = \Mockery::mock(SubdlSubtitleProvider::class);
+        $fallback->shouldNotReceive('downloadBestMatch');
+
+        $result = (new FilmohubSubtitleProvider($primary, $fallback))->downloadBestMatch(
+            'John Q',
+            2002,
+            'tt0251160',
+            null,
+            null,
+            'movies/john-q',
+            'John.Q.mp4',
+            true,
+        );
+
+        $this->assertSame('attached', $result['status']);
     }
 
     public function test_existing_subtitle_is_reused_without_another_download(): void

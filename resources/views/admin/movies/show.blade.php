@@ -9,6 +9,9 @@
         @if (session('status'))
             <div class="library-studio-status" role="status">{{ session('status') }}</div>
         @endif
+        @if ($errors->has('subtitle'))
+            <p class="form-error" role="alert">{{ $errors->first('subtitle') }}</p>
+        @endif
 
         <div class="player-layout">
             <section class="watch-column">
@@ -32,6 +35,12 @@
         </div>
 
         <div class="admin-movie-actions">
+            @if (! $movie->subtitle_path)
+                <form method="POST" action="{{ route('admin.library.movies.retry-subtitles', $movie) }}">
+                    @csrf
+                    <button class="button button-secondary" type="submit">Retry Arabic subtitles</button>
+                </form>
+            @endif
             <a class="button button-secondary" href="{{ route('admin.library.movies.edit', $movie) }}">Edit movie</a>
             <form method="POST" action="{{ route('admin.library.movies.destroy', $movie) }}" onsubmit="return confirm('Delete this movie and its private file?')">
                 @csrf
