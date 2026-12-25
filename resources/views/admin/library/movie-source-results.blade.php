@@ -15,7 +15,7 @@
                     <h1>Review <em>results.</em></h1>
                     <p>Results for <span class="source-results-query">“{{ $query }}”</span>. Select a movie and review its metadata and available qualities.</p>
                 </div>
-                <a class="source-results-search-link" href="{{ route('admin.library.movies.create') }}">
+                <a class="source-results-search-link" href="{{ route('home') }}#movie-search">
                     Search another movie <span aria-hidden="true">↗</span>
                 </a>
             </div>

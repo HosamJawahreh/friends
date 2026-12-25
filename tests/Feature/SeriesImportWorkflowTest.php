@@ -55,6 +55,7 @@ class SeriesImportWorkflowTest extends TestCase
         $search = $this->get(route('admin.library.series.import.search').'?query=Sherlock');
         $search->assertOk()
             ->assertViewIs('admin.library.series-import-search-results')
+            ->assertSee(route('home').'#movie-search', false)
             ->assertDontSee('Filmohub');
         $candidate = $search->viewData('results')[0]['candidate_token'];
 

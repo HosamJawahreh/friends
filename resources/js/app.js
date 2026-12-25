@@ -2469,7 +2469,6 @@ const librarySearchInput = librarySearchForm?.querySelector('input[name="q"]');
 let libraryResults = document.querySelector('[data-library-results]');
 let libraryFilterTabs = document.querySelector('.library-filter-tabs');
 const librarySearchFeedback = document.querySelector('[data-search-feedback]');
-const homeLibrarySearchLoading = document.querySelector('[data-home-library-search-loading]');
 
 if (
     librarySearchForm instanceof HTMLFormElement
@@ -2481,12 +2480,6 @@ if (
     let isComposing = false;
     let activeSearchController = null;
     let searchRequestNumber = 0;
-
-    const setHomeLibrarySearchLoading = (isLoading) => {
-        if (homeLibrarySearchLoading instanceof HTMLElement) {
-            homeLibrarySearchLoading.hidden = !isLoading;
-        }
-    };
 
     const focusLibrarySearch = () => {
         librarySearchInput.focus({ preventScroll: true });
@@ -2531,7 +2524,6 @@ if (
             librarySearchFeedback.textContent = '';
             librarySearchFeedback.classList.add('sr-only');
             librarySearchFeedback.classList.remove('is-error');
-            setHomeLibrarySearchLoading(false);
 
             return;
         }
@@ -2565,7 +2557,6 @@ if (
         librarySearchFeedback.textContent = librarySearchForm.matches('.home-library-search')
             ? 'Searching Friends Library…'
             : 'Searching your library…';
-        setHomeLibrarySearchLoading(true);
 
         try {
             const response = await fetch(requestUrl, {
@@ -2623,7 +2614,6 @@ if (
 
             librarySearchForm.dataset.currentQuery = query;
             window.history.replaceState(window.history.state, '', `${requestUrl.pathname}${requestUrl.search}`);
-            setHomeLibrarySearchLoading(false);
             librarySearchFeedback.textContent = libraryResults.querySelector('.movie-grid > *')
                 ? 'Library search results updated.'
                 : 'No matches in your library.';
@@ -2632,14 +2622,12 @@ if (
                 return;
             }
 
-            setHomeLibrarySearchLoading(false);
             librarySearchFeedback.classList.remove('sr-only');
             librarySearchFeedback.classList.add('is-error');
             librarySearchFeedback.textContent = 'Search could not be updated. Check your connection and try again.';
         } finally {
             if (activeSearchController === controller) {
                 activeSearchController = null;
-                setHomeLibrarySearchLoading(false);
             }
         }
     };
@@ -2654,7 +2642,6 @@ if (
             librarySearchFeedback.textContent = '';
             librarySearchFeedback.classList.add('sr-only');
             librarySearchFeedback.classList.remove('is-error');
-            setHomeLibrarySearchLoading(false);
 
             return;
         }
@@ -2665,7 +2652,6 @@ if (
         librarySearchFeedback.textContent = '';
         librarySearchFeedback.classList.add('sr-only');
         librarySearchFeedback.classList.remove('is-error');
-        setHomeLibrarySearchLoading(false);
         searchTimeout = window.setTimeout(() => {
             void updateLibrarySearch();
         }, 300);

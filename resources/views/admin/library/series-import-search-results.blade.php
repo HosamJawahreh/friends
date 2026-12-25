@@ -15,7 +15,7 @@
                     <h1>Review <em>results.</em></h1>
                     <p>Series matching <span class="source-results-query">“{{ $query }}”</span>. Select a result to inspect every available season and episode.</p>
                 </div>
-                <a class="source-results-search-link" href="{{ route('admin.library.series.create') }}">
+                <a class="source-results-search-link" href="{{ route('home') }}#movie-search">
                     Search another series <span aria-hidden="true">↗</span>
                 </a>
             </div>
