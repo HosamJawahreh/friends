@@ -3045,6 +3045,7 @@ if (sourceImports) {
         });
     }
     const refreshImports = async () => {
+        if (document.hidden) return;
         try {
             const response = await fetch(sourceImports.dataset.statusUrl, { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
             if (!response.ok) {
@@ -3175,6 +3176,7 @@ if (seriesImports) {
     const refreshButton = seriesImports.parentElement.querySelector('[data-series-import-refresh]');
     let timer;
     const refreshSeriesImports = async () => {
+        if (document.hidden) return;
         try {
             const response = await fetch(seriesImports.dataset.statusUrl, {
                 headers: { Accept: 'application/json' },

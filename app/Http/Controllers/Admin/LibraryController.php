@@ -13,21 +13,28 @@ use App\Support\MovieImportReadiness;
 use App\Support\MovieSourceRegistry;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\View\View;
 
 class LibraryController extends Controller
 {
     public function index(MovieImportReadiness $readiness): View
     {
+        $libraryStats = Cache::remember('admin-library-overview-stats', 15, function (): array {
+            return [
+                'movieCount' => Movie::query()->where('is_available', true)->count(),
+                'seriesCount' => Series::query()->where('is_available', true)->count(),
+                'episodeCount' => Episode::query()->where('is_available', true)->count(),
+                'userCount' => User::query()->count(),
+                'activeImportCount' => MovieImport::query()->whereIn('status', ['queued', 'starting', 'running', 'finalizing', 'publishing'])->count()
+                    + SeriesImport::query()->whereIn('status', ['queued', 'starting', 'running', 'finalizing'])->count(),
+                'failedImportCount' => MovieImport::query()->where('status', 'failed')->count()
+                    + SeriesImport::query()->where('status', 'failed')->count(),
+            ];
+        });
+
         return view('admin.library.index', [
-            'movieCount' => Movie::query()->where('is_available', true)->count(),
-            'seriesCount' => Series::query()->where('is_available', true)->count(),
-            'episodeCount' => Episode::query()->where('is_available', true)->count(),
-            'userCount' => User::query()->count(),
-            'activeImportCount' => MovieImport::query()->whereIn('status', ['queued', 'starting', 'running', 'finalizing'])->count()
-                + SeriesImport::query()->whereIn('status', ['queued', 'starting', 'running', 'finalizing'])->count(),
-            'failedImportCount' => MovieImport::query()->where('status', 'failed')->count()
-                + SeriesImport::query()->where('status', 'failed')->count(),
+            ...$libraryStats,
             'importReadiness' => $readiness->check(),
         ]);
     }

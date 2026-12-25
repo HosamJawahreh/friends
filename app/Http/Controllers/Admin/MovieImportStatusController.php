@@ -28,7 +28,7 @@ class MovieImportStatusController extends Controller
         $activeCount = $imports->whereIn('status', ['starting', 'running', 'publishing'])->count();
         $queuedCount = $imports->where('status', 'queued')->count();
 
-        return response()->json([
+        $response = response()->json([
             'download_capacity' => [
                 'limit' => (int) config('movie_imports.max_concurrent_processes', 4),
                 'active' => $activeCount,
@@ -51,6 +51,10 @@ class MovieImportStatusController extends Controller
                 ];
             }),
         ]);
+
+        return $response
+            ->header('Cache-Control', 'no-store, private')
+            ->header('Pragma', 'no-cache');
     }
 
     public function start(Request $request, MovieImport $import, MovieSourceRegistry $sources): JsonResponse|RedirectResponse

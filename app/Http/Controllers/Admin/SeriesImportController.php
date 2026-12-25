@@ -316,7 +316,7 @@ class SeriesImportController extends Controller
             }
         });
 
-        return response()->json([
+        $response = response()->json([
             'imports' => $imports->map(fn (SeriesImport $import): array => [
                 'id' => (int) $import->id,
                 'title' => $import->title,
@@ -348,6 +348,10 @@ class SeriesImportController extends Controller
                 ])->values(),
             ])->values(),
         ]);
+
+        return $response
+            ->header('Cache-Control', 'no-store, private')
+            ->header('Pragma', 'no-cache');
     }
 
     public function retry(Request $request, SeriesImport $seriesImport, SeriesImportProcessLauncher $launcher): RedirectResponse
