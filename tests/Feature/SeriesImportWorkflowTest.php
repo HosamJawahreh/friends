@@ -32,7 +32,7 @@ class SeriesImportWorkflowTest extends TestCase
         $launcher = \Mockery::mock(SeriesImportProcessLauncher::class);
         $launcher->shouldReceive('launch')
             ->once()
-            ->with(\Mockery::on(fn (SeriesImport $import): bool => $import->status === 'queued' && $import->total_episodes === 3))
+            ->with(\Mockery::on(fn (SeriesImport $import): bool => $import->status === 'queued' && $import->total_episodes === 4))
             ->andReturn(8172);
         $this->app->instance(SeriesImportProcessLauncher::class, $launcher);
         $admin = User::factory()->create(['is_admin' => true]);
@@ -43,7 +43,7 @@ class SeriesImportWorkflowTest extends TestCase
 
         $preview = $this->post(route('admin.library.series.import.preview'), ['candidate' => $candidate]);
         $preview->assertOk()->assertViewIs('admin.library.series-import-preview');
-        $this->assertCount(3, $preview->viewData('catalog')['episodes']);
+        $this->assertCount(4, $preview->viewData('catalog')['episodes']);
         $this->assertSame('en', $preview->viewData('catalog')['original_language']);
 
         $response = $this->post(route('admin.library.series.imports.store'), ['candidate' => $candidate]);
@@ -54,12 +54,18 @@ class SeriesImportWorkflowTest extends TestCase
         $import = SeriesImport::query()->sole();
         $this->assertSame('Sherlock', $series->title);
         $this->assertSame(2, $series->season_count);
-        $this->assertSame(3, $import->total_episodes);
-        $this->assertDatabaseCount('series_import_items', 3);
+        $this->assertSame(4, $import->total_episodes);
+        $this->assertDatabaseCount('series_import_items', 4);
         $this->assertDatabaseHas('series_import_items', [
             'series_import_id' => $import->id,
             'season_number' => 2,
             'episode_number' => 1,
+            'status' => 'queued',
+        ]);
+        $this->assertDatabaseHas('series_import_items', [
+            'series_import_id' => $import->id,
+            'season_number' => 2,
+            'episode_number' => 2,
             'status' => 'queued',
         ]);
     }
@@ -237,11 +243,26 @@ class SeriesImportWorkflowTest extends TestCase
 
     private function seriesPage(): string
     {
+        $seasonEpisodes = json_encode([
+            [
+                'label' => '720p · Persian Subtitles',
+                'url' => 'https://s3.dlofwar.top/series/Sherlock.S02E01.720p.BluRay.SoftSub.mkv',
+                'season' => 2,
+                'episode' => 1,
+            ],
+            [
+                'label' => '720p · Persian Subtitles',
+                'url' => 'https://s4.avadl.top/series/Sherlock.S02E02.720p.BluRay.ShAaNiG.mkv',
+                'season' => 2,
+                'episode' => 2,
+            ],
+        ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+        $flightPayload = json_encode([1, $seasonEpisodes], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+
         return '<html><body><h1>Sherlock</h1>'
             .$this->downloadLink('https://s3.dlofwar.top/series/Sherlock.S01E01.720p.BluRay.SoftSub.mkv')
             .$this->downloadLink('https://s3.dlofwar.top/series/Sherlock.S01E02.720p.BluRay.SoftSub.mkv')
-            .$this->downloadLink('https://s3.dlofwar.top/series/Sherlock.S02E01.720p.BluRay.SoftSub.mkv')
-            .'</body></html>';
+            .'<script>self.__next_f.push('.$flightPayload.');</script></body></html>';
     }
 
     private function oneEpisodePage(string $mediaUrl): string

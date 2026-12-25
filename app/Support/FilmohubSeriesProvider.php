@@ -160,23 +160,38 @@ class FilmohubSeriesProvider
     private function episodes(\DOMXPath $xpath, string $title): array
     {
         $links = $xpath->query('//a[@href]');
-        if ($links === false) {
-            return [];
-        }
-
         $prefix = str_replace(' ', '.', trim($title));
         $pattern = '~^'.preg_quote($prefix, '~')
-            .'\\.S(?<season>\\d{1,2})E(?<episode>\\d{1,2})\\..*?720p.*?SoftSub.*\\.mkv$~i';
+            .'\\.S(?<season>\\d{1,2})E(?<episode>\\d{1,2})\\..*?720p.*\\.mkv$~i';
         $episodes = [];
+        $mediaCandidates = [];
 
-        foreach ($links as $link) {
-            if (! $link instanceof \DOMElement) {
-                continue;
+        if ($links !== false) {
+            foreach ($links as $link) {
+                if (! $link instanceof \DOMElement) {
+                    continue;
+                }
+
+                $media = $this->episodeMedia($link->getAttribute('href'), trim($link->textContent));
+                if ($media !== null) {
+                    $mediaCandidates[$media['url']] = $media;
+                }
             }
+        }
 
-            $media = $this->episodeMedia($link->getAttribute('href'));
-            if ($media === null || preg_match($pattern, $media['filename'], $match) !== 1
-                || preg_match('/dub|duble|farsi|persian/i', $media['filename']) === 1) {
+        foreach ($this->embeddedMediaOptions($xpath) as $option) {
+            $media = $this->mediaFromUrl($option['url'], $option['label']);
+            if ($media !== null) {
+                $mediaCandidates[$media['url']] = $media;
+            }
+        }
+
+        foreach ($mediaCandidates as $media) {
+            if (preg_match($pattern, $media['filename'], $match) !== 1
+                || preg_match('/dub|duble|farsi|persian/i', $media['filename']) === 1
+                || preg_match('/dub|duble/i', $media['label'] ?? '') === 1
+                || (preg_match('/SoftSub/i', $media['filename']) !== 1
+                    && preg_match('/\bsubtitles\b/i', $media['label'] ?? '') !== 1)) {
                 continue;
             }
 
@@ -201,8 +216,82 @@ class FilmohubSeriesProvider
         return array_values($episodes);
     }
 
-    /** @return array{filename: string, url: string}|null */
-    private function episodeMedia(string $href): ?array
+    /** @return list<array{url: string, label: string}> */
+    private function embeddedMediaOptions(\DOMXPath $xpath): array
+    {
+        $scripts = $xpath->query('//script');
+        if ($scripts === false) {
+            return [];
+        }
+
+        $urls = [];
+        foreach ($scripts as $script) {
+            if (! $script instanceof \DOMElement) {
+                continue;
+            }
+
+            foreach ($this->nextFlightPayloads($script->textContent) as $push) {
+                $payload = json_decode($push, true);
+                $flightData = is_array($payload) ? ($payload[1] ?? null) : null;
+                if (! is_string($flightData)
+                    || preg_match_all('~"label"\s*:\s*"([^"]*)"\s*,\s*"url"\s*:\s*"(https://[^"]+)"~', $flightData, $matches, PREG_SET_ORDER) === false) {
+                    continue;
+                }
+
+                foreach ($matches as $match) {
+                    $urls[] = ['label' => $match[1], 'url' => $match[2]];
+                }
+            }
+        }
+
+        return $urls;
+    }
+
+    /** @return list<string> */
+    private function nextFlightPayloads(string $scriptContent): array
+    {
+        $call = 'self.__next_f.push(';
+        $payloads = [];
+        $offset = 0;
+        $contentLength = strlen($scriptContent);
+
+        while (($callPosition = strpos($scriptContent, $call, $offset)) !== false) {
+            $payloadStart = $callPosition + strlen($call);
+            $insideString = false;
+            $escaped = false;
+
+            for ($position = $payloadStart; $position < $contentLength; $position++) {
+                $character = $scriptContent[$position];
+                if ($insideString) {
+                    if ($escaped) {
+                        $escaped = false;
+                    } elseif ($character === '\\') {
+                        $escaped = true;
+                    } elseif ($character === '"') {
+                        $insideString = false;
+                    }
+
+                    continue;
+                }
+
+                if ($character === '"') {
+                    $insideString = true;
+                } elseif ($character === ')') {
+                    $payloads[] = substr($scriptContent, $payloadStart, $position - $payloadStart);
+                    $offset = $position + 1;
+
+                    continue 2;
+                }
+            }
+
+            break;
+        }
+
+        return $payloads;
+    }
+
+    /** @return array{filename: string, url: string, label: ?string}|null */
+    private function episodeMedia(string $href, ?string $label = null): ?array
     {
         $parsedLink = parse_url($href);
         if (! is_array($parsedLink) || ! str_starts_with((string) ($parsedLink['path'] ?? ''), '/api/cdn/go')) {
@@ -211,7 +300,17 @@ class FilmohubSeriesProvider
 
         parse_str((string) ($parsedLink['query'] ?? ''), $query);
         $url = $query['url'] ?? null;
-        if (! is_string($url) || ! $this->isApprovedMediaUrl($url)) {
+        if (! is_string($url)) {
+            return null;
+        }
+
+        return $this->mediaFromUrl($url, $label);
+    }
+
+    /** @return array{filename: string, url: string, label: ?string}|null */
+    private function mediaFromUrl(string $url, ?string $label = null): ?array
+    {
+        if (! $this->isApprovedMediaUrl($url)) {
             return null;
         }
 
@@ -220,7 +319,7 @@ class FilmohubSeriesProvider
             return null;
         }
 
-        return ['filename' => $filename, 'url' => $url];
+        return ['filename' => $filename, 'url' => $url, 'label' => $label];
     }
 
     private function approvedSeriesUrl(string $url): string
