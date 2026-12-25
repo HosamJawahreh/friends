@@ -430,6 +430,7 @@ class ImportFilmohubSeries
         $outTimeMicroseconds = 0;
         $downloadedBytes = 0;
         $lastSavedAt = 0.0;
+        $ffmpegErrorOutput = '';
         $process = null;
         $cancelled = false;
         $terminationSignal = defined('SIGTERM') ? (int) constant('SIGTERM') : 15;
@@ -441,6 +442,7 @@ class ImportFilmohubSeries
             &$outTimeMicroseconds,
             &$downloadedBytes,
             &$lastSavedAt,
+            &$ffmpegErrorOutput,
             &$process,
             &$cancelled,
             $terminationSignal,
@@ -450,6 +452,12 @@ class ImportFilmohubSeries
                 if ($process instanceof InvokedProcess && $process->running()) {
                     $process->signal($terminationSignal);
                 }
+
+                return;
+            }
+
+            if ($type === 'err') {
+                $ffmpegErrorOutput = substr($ffmpegErrorOutput.$output, -8000);
 
                 return;
             }
@@ -497,8 +505,21 @@ class ImportFilmohubSeries
 
         $disk = Storage::disk('local');
         $bytes = $disk->exists($temporaryPath) ? $disk->size($temporaryPath) : 0;
-        if ($result->failed() || $bytes < 10_000_000 || $bytes > self::MAX_BYTES) {
-            throw new RuntimeException('FFmpeg did not produce a complete episode file.');
+        if ($bytes >= self::MAX_BYTES) {
+            throw new RuntimeException('The selected episode reached the 2 GB file limit.');
+        }
+        if ($result->failed() || $bytes < 10_000_000) {
+            $errorOutput = $this->sanitizeDiagnosticText(trim($result->errorOutput()));
+            if ($errorOutput === '') {
+                $errorOutput = $this->sanitizeDiagnosticText(trim($ffmpegErrorOutput));
+            }
+
+            $exitCode = $result->exitCode();
+            $failureDetails = 'FFmpeg exited with code '.($exitCode ?? 'unknown')
+                .' after writing '.$bytes.' bytes.';
+            throw new RuntimeException($errorOutput !== ''
+                ? $failureDetails.' '.$errorOutput
+                : $failureDetails);
         }
 
         $item->update([

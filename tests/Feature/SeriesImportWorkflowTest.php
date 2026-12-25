@@ -674,6 +674,80 @@ class SeriesImportWorkflowTest extends TestCase
         });
     }
 
+    public function test_episode_download_failures_include_sanitized_ffmpeg_diagnostics(): void
+    {
+        Storage::fake('local');
+        Process::preventStrayProcesses();
+        config([
+            'services.ffmpeg_binary' => '/usr/bin/true',
+            'services.ffprobe_binary' => '/usr/bin/true',
+            'services.ffmpeg_ca_file' => '/etc/ssl/certs/ca-certificates.crt',
+        ]);
+        $mediaUrl = 'https://s3.dlofwar.top/series/Sherlock.S01E01.720p.BluRay.SoftSub.mkv?token=private-token';
+        Http::fake([
+            'www.filmohub.com/foreign/tv/sherlock' => Http::response($this->oneEpisodePage($mediaUrl), 200),
+            's3.dlofwar.top/series/*' => Http::response('', 206, [
+                'Content-Type' => 'video/x-matroska',
+                'Content-Range' => 'bytes 0-0/800000000',
+                'Content-Length' => '1',
+                'Accept-Ranges' => 'bytes',
+            ]),
+        ]);
+        Http::preventStrayRequests();
+        Process::fake(function ($process) use ($mediaUrl) {
+            $command = $process->command;
+            $lastArgument = (string) $command[array_key_last($command)];
+
+            if (in_array('-progress', $command, true)) {
+                return Process::result(
+                    errorOutput: 'HTTP error 503 while reading '.$mediaUrl,
+                    exitCode: 1,
+                );
+            }
+
+            if (str_starts_with($lastArgument, 'https://')) {
+                return Process::result(output: json_encode([
+                    'format' => ['duration' => '3600'],
+                    'streams' => [
+                        ['index' => 0, 'codec_type' => 'video', 'codec_name' => 'h264'],
+                        ['index' => 1, 'codec_type' => 'audio', 'codec_name' => 'aac', 'tags' => ['language' => 'eng']],
+                    ],
+                ], JSON_THROW_ON_ERROR));
+            }
+
+            return Process::result(output: '{}');
+        });
+
+        $series = Series::factory()->create([
+            'title' => 'Sherlock',
+            'slug' => 'sherlock',
+        ]);
+        $admin = User::factory()->create(['is_admin' => true]);
+        $import = SeriesImport::factory()->create([
+            'user_id' => $admin->id,
+            'series_id' => $series->id,
+            'title' => 'Sherlock',
+            'source_url' => 'https://www.filmohub.com/foreign/tv/sherlock',
+            'status' => 'starting',
+            'process_id' => getmypid(),
+            'total_episodes' => 1,
+            'source_metadata' => ['original_language' => 'ar'],
+        ]);
+        $item = $import->items()->create([
+            'season_number' => 1,
+            'episode_number' => 1,
+            'title' => 'Episode 1',
+            'status' => 'queued',
+        ]);
+
+        app()->call([new ImportFilmohubSeries($import->id), 'handle']);
+
+        $item->refresh();
+        $this->assertSame('failed', $item->status);
+        $this->assertStringContainsString('HTTP error 503', $item->error);
+        $this->assertStringNotContainsString('private-token', $item->error);
+    }
+
     public static function subtitleCases(): array
     {
         return [
