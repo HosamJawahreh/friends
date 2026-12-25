@@ -1,4 +1,4 @@
-<section class="admin-panel library-managed-panel movie-imports-panel" aria-labelledby="series-imports-title">
+<section class="admin-panel library-managed-panel movie-imports-panel series-imports-panel" aria-labelledby="series-imports-title">
     <div class="library-managed-toolbar movie-imports-toolbar">
         <div>
             <div class="eyebrow">SERIES TRANSFERS</div>
@@ -16,6 +16,7 @@
                 $canRetrySubtitles = $import->canRetrySubtitles();
                 $canRemove = in_array($import->status, ['partial', 'failed', 'cancelled'], true)
                     || ($import->status === 'complete' && $canRetrySubtitles);
+                $itemsBySeason = $import->items->groupBy('season_number');
             @endphp
             <li class="movie-import-row" data-series-import-id="{{ $import->id }}" data-import-status="{{ $import->status }}">
                 <div class="movie-import-main">
@@ -42,27 +43,44 @@
                         </div>
                         <small class="movie-import-progress-detail" data-series-import-error>{{ $import->error }}</small>
                     </div>
-                    <ul class="series-import-episodes" data-series-import-items>
-                        @foreach ($import->items as $item)
-                            <li data-series-import-item="{{ sprintf('s%02de%02d', $item->season_number, $item->episode_number) }}">
-                                S{{ str_pad((string) $item->season_number, 2, '0', STR_PAD_LEFT) }} · E{{ str_pad((string) $item->episode_number, 2, '0', STR_PAD_LEFT) }} — {{ $item->title }}: {{ $item->phase ?? ucfirst($item->status) }}
-                                @if ($item->subtitle_status === 'attached')
-                                    · Arabic subtitles added
-                                @elseif ($item->subtitle_status === 'no_match')
-                                    · No Arabic match
-                                @elseif ($item->subtitle_status === 'not_configured')
-                                    · SubDL key not configured
-                                @elseif ($item->subtitle_status === 'unavailable')
-                                    · Subtitle providers unavailable
-                                @elseif ($item->subtitle_status === 'dismissed')
-                                    · Subtitle issue marked complete
-                                @elseif ($item->subtitle_status === 'skipped_arabic_source')
-                                    · Original Arabic; external subtitles skipped
-                                @endif
-                                @if ($item->error) — {{ $item->error }} @endif
-                            </li>
+                    <div class="series-import-episodes" data-series-import-items>
+                        @foreach ($itemsBySeason as $seasonNumber => $seasonItems)
+                            <section class="series-import-season" aria-label="Season {{ $seasonNumber }} episodes">
+                                <div class="series-import-season-heading">
+                                    <h3>Season {{ str_pad((string) $seasonNumber, 2, '0', STR_PAD_LEFT) }}</h3>
+                                    <span>{{ $seasonItems->count() }} episodes</span>
+                                </div>
+                                <ul class="series-import-episode-grid">
+                                    @foreach ($seasonItems as $item)
+                                        @php
+                                            $subtitleLabel = match ($item->subtitle_status) {
+                                                'attached' => 'Arabic subtitles added',
+                                                'no_match' => 'No Arabic subtitles matched this release',
+                                                'not_configured' => 'Subtitle provider not configured',
+                                                'unavailable' => 'Subtitle provider unavailable',
+                                                'dismissed' => 'Subtitle issue marked complete',
+                                                'skipped_arabic_source' => 'Original Arabic audio',
+                                                default => null,
+                                            };
+                                        @endphp
+                                        <li
+                                            class="series-import-episode"
+                                            data-series-import-item="{{ sprintf('s%02de%02d', $item->season_number, $item->episode_number) }}"
+                                            data-episode-status="{{ $item->status }}"
+                                        >
+                                            <div class="series-import-episode-heading">
+                                                <span class="series-import-episode-number">S{{ str_pad((string) $item->season_number, 2, '0', STR_PAD_LEFT) }} · E{{ str_pad((string) $item->episode_number, 2, '0', STR_PAD_LEFT) }}</span>
+                                                <span class="series-import-episode-status" data-series-import-item-state>{{ $item->phase ?? ucfirst($item->status) }}</span>
+                                            </div>
+                                            <span class="series-import-episode-title" data-series-import-item-title>{{ $item->title }}</span>
+                                            <span class="series-import-episode-subtitle" data-series-import-subtitle-status @if (! $subtitleLabel) hidden @endif>{{ $subtitleLabel }}</span>
+                                            <span class="series-import-episode-error" data-series-import-item-error @if (! $item->error) hidden @endif>{{ $item->error }}</span>
+                                        </li>
+                                    @endforeach
+                                </ul>
+                            </section>
                         @endforeach
-                    </ul>
+                    </div>
                 </div>
                 <div class="movie-import-actions">
                     @can('manage-users')

@@ -511,7 +511,7 @@ class Subf2mSubtitleProviderTest extends TestCase
             'api.subdl.com/api/v1/subtitles*' => Http::response([
                 'subtitles' => [[
                     'language' => 'Arabic',
-                    'release_name' => 'John.Q.2002.ar.srt',
+                    'release_name' => 'John.Q.2002.1080p.BluRay.x265-RARBG.ar.srt',
                     'files' => [[
                         'file_name' => 'John.Q.2002.ar.srt',
                         'url' => 'https://dl.subdl.com/subtitle/john-q',
@@ -531,6 +531,7 @@ class Subf2mSubtitleProviderTest extends TestCase
             null,
             null,
             'movies/john-q',
+            'John.Q.2002.1080p.BluRay.x265-RARBG.mp4',
         );
 
         $this->assertSame('attached', $result['status']);

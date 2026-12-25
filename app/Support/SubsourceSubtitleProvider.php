@@ -27,6 +27,8 @@ class SubsourceSubtitleProvider implements SubtitleProvider
 
     private const MAX_API_ATTEMPTS = 3;
 
+    public function __construct(private SubtitleReleaseMatcher $releaseMatcher) {}
+
     /**
      * @return array{
      *     path: string|null,
@@ -57,7 +59,7 @@ class SubsourceSubtitleProvider implements SubtitleProvider
 
         foreach (['srt', 'vtt'] as $extension) {
             $existingPath = $targetPath.'.ar.'.$extension;
-            if (Storage::disk('local')->exists($existingPath)) {
+            if (! $refreshCache && Storage::disk('local')->exists($existingPath)) {
                 return ['path' => $existingPath, 'status' => 'attached'];
             }
         }
@@ -149,7 +151,8 @@ class SubsourceSubtitleProvider implements SubtitleProvider
                 $candidates = array_values(array_filter(
                     $payload['data'],
                     fn (mixed $candidate): bool => is_array($candidate)
-                        && $this->isArabicCandidate($candidate, $movieId),
+                        && $this->isArabicCandidate($candidate, $movieId)
+                        && $this->matchesSelectedRelease($releaseName, $this->releaseNames($candidate)),
                 ));
                 usort(
                     $candidates,
@@ -576,53 +579,14 @@ class SubsourceSubtitleProvider implements SubtitleProvider
     /**
      * @param  list<string>  $candidateReleases
      */
-    private function releaseConflicts(?string $releaseName, array $candidateReleases): bool
+    private function matchesSelectedRelease(?string $releaseName, array $candidateReleases): bool
     {
-        if ($releaseName === null || trim($releaseName) === '' || $candidateReleases === []) {
+        if ($releaseName === null || trim($releaseName) === '') {
             return false;
         }
 
         foreach ($candidateReleases as $candidateRelease) {
-            if (! $this->releaseStringsConflict($releaseName, $candidateRelease)) {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    private function releaseStringsConflict(string $requested, string $candidate): bool
-    {
-        $featureGroups = [
-            'resolution' => [
-                '2160' => ['2160p', '4k', 'uhd'],
-                '1080p' => ['1080p'],
-                '1080i' => ['1080i'],
-                '720p' => ['720p'],
-                '576p' => ['576p'],
-                '480p' => ['480p'],
-                '360p' => ['360p'],
-            ],
-            'source' => [
-                'bluray' => ['bluray', 'brrip', 'bdrip'],
-                'web' => ['webdl', 'webrip'],
-                'hdtv' => ['hdtv', 'pdtv'],
-                'dvd' => ['dvdrip', 'dvdr'],
-            ],
-            'codec' => [
-                'h264' => ['x264', 'h264', 'avc'],
-                'h265' => ['x265', 'h265', 'hevc'],
-            ],
-        ];
-        $requested = $this->compactRelease($requested);
-        $candidate = $this->compactRelease($candidate);
-
-        foreach ($featureGroups as $features) {
-            $requestedFeature = $this->releaseFeature($requested, $features);
-            $candidateFeature = $this->releaseFeature($candidate, $features);
-
-            if ($requestedFeature !== null && $candidateFeature !== null
-                && $requestedFeature !== $candidateFeature) {
+            if ($this->releaseMatcher->matches($releaseName, $candidateRelease)) {
                 return true;
             }
         }
@@ -631,24 +595,21 @@ class SubsourceSubtitleProvider implements SubtitleProvider
     }
 
     /**
-     * @param  array<string, list<string>>  $features
+     * @param  list<string>  $candidateReleases
      */
-    private function releaseFeature(string $release, array $features): ?string
+    private function releaseConflicts(?string $releaseName, array $candidateReleases): bool
     {
-        foreach ($features as $feature => $tokens) {
-            foreach ($tokens as $token) {
-                if (str_contains($release, $token)) {
-                    return $feature;
-                }
+        if ($releaseName === null || trim($releaseName) === '' || $candidateReleases === []) {
+            return false;
+        }
+
+        foreach ($candidateReleases as $candidateRelease) {
+            if (! $this->releaseMatcher->conflicts($releaseName, $candidateRelease)) {
+                return false;
             }
         }
 
-        return null;
-    }
-
-    private function compactRelease(string $release): string
-    {
-        return preg_replace('/[^a-z0-9]+/i', '', mb_strtolower($release)) ?? mb_strtolower($release);
+        return true;
     }
 
     private function releaseMatchScore(string $candidate, ?string $releaseName): int
@@ -706,7 +667,7 @@ class SubsourceSubtitleProvider implements SubtitleProvider
                     $seasonNumber,
                     $episodeNumber,
                 ))
-                || $this->releaseStringsConflict($releaseName ?? '', $entry['filename'])) {
+                || $this->releaseMatcher->conflicts($releaseName, $entry['filename'])) {
                 continue;
             }
 
@@ -797,7 +758,7 @@ class SubsourceSubtitleProvider implements SubtitleProvider
                         $filename,
                         $seasonNumber,
                         $episodeNumber,
-                    )) || $this->releaseStringsConflict($releaseName ?? '', $filename)) {
+                    )) || $this->releaseMatcher->conflicts($releaseName, $filename)) {
                         continue;
                     }
 

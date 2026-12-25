@@ -341,10 +341,10 @@ class SeriesImportWorkflowTest extends TestCase
                     'language' => 'Arabic',
                     'season' => 1,
                     'episode' => $episodeNumber,
-                    'release_name' => sprintf('Sherlock.S01E%02d.ar.srt', $episodeNumber),
+                    'release_name' => sprintf('Sherlock.S01E%02d.720p.BluRay.ar.srt', $episodeNumber),
                     'hi' => false,
                     'files' => [[
-                        'file_name' => sprintf('Sherlock.S01E%02d.ar.srt', $episodeNumber),
+                        'file_name' => sprintf('Sherlock.S01E%02d.720p.BluRay.ar.srt', $episodeNumber),
                         'url' => sprintf('https://dl.subdl.com/subtitle/sherlock-s01e%02d', $episodeNumber),
                     ]],
                 ]]], 200);
@@ -565,7 +565,7 @@ class SeriesImportWorkflowTest extends TestCase
                         'subtitleId' => 2826627,
                         'movieId' => 80279,
                         'language' => 'arabic',
-                        'releaseInfo' => ['Sherlock.S01E01.ar.srt'],
+                        'releaseInfo' => ['Sherlock.S01E01.720p.BluRay.ar.srt'],
                         'hearingImpaired' => false,
                     ]],
                     'pagination' => ['page' => 1, 'pages' => 1],
@@ -576,7 +576,7 @@ class SeriesImportWorkflowTest extends TestCase
                     200,
                     [
                         'Content-Type' => 'text/plain; charset=UTF-8',
-                        'Content-Disposition' => 'attachment; filename="Sherlock.S01E01.ar.srt"',
+                        'Content-Disposition' => 'attachment; filename="Sherlock.S01E01.720p.BluRay.ar.srt"',
                     ],
                 );
             }
@@ -733,7 +733,10 @@ class SeriesImportWorkflowTest extends TestCase
                 'phase' => 'Complete',
                 'progress_percent' => 100,
                 'subtitle_status' => $subtitleStatus,
-                'source_metadata' => ['selected_quality' => '720p'],
+                'source_metadata' => [
+                    'selected_quality' => '720p',
+                    'selected_filename' => basename($diskPath),
+                ],
             ]);
         }
 

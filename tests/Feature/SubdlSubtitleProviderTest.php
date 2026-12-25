@@ -48,6 +48,7 @@ class SubdlSubtitleProviderTest extends TestCase
             1,
             2,
             'series/sherlock/Season 01/Sherlock.S01E02.720p',
+            'Sherlock.S01E02.720p.BluRay.x264.mp4',
         );
 
         $this->assertSame('series/sherlock/Season 01/Sherlock.S01E02.720p.ar.srt', $result['path']);
@@ -95,6 +96,7 @@ class SubdlSubtitleProviderTest extends TestCase
             1,
             2,
             'series/sherlock/Season 01/Sherlock.S01E02',
+            'Sherlock.S01E02.720p.BluRay.x264.mp4',
         );
 
         $this->assertSame(['path' => null, 'status' => 'no_match'], $result);
@@ -131,6 +133,7 @@ class SubdlSubtitleProviderTest extends TestCase
             1,
             2,
             'series/sherlock/Season 01/Sherlock.S01E02',
+            'Sherlock.S01E02.720p.BluRay.x264.mp4',
         );
 
         $saved = Storage::disk('local')->get($result['path']);
@@ -189,5 +192,42 @@ class SubdlSubtitleProviderTest extends TestCase
         $this->assertSame('Sherlock.S01E02.720p.BluRay', $result['metadata']['release']);
         $this->assertSame('attached', $result['status']);
         Http::assertSent(fn (Request $request): bool => $request->url() === 'https://dl.subdl.com/subtitle/selected-release');
+    }
+
+    public function test_does_not_download_a_subtitle_without_matching_release_details(): void
+    {
+        config(['services.subdl.api_key' => 'test-subdl-key']);
+        Storage::fake('local');
+        Http::fake([
+            'api.subdl.com/api/v1/subtitles*' => Http::response([
+                'subtitles' => [[
+                    'language' => 'Arabic',
+                    'season' => 1,
+                    'episode' => 2,
+                    'release_name' => 'Sherlock.S01E02',
+                    'files' => [[
+                        'file_name' => 'Sherlock.S01E02.srt',
+                        'url' => 'https://dl.subdl.com/subtitle/unmatched-release',
+                    ]],
+                ]],
+            ]),
+            'dl.subdl.com/subtitle/unmatched-release' => Http::response(
+                "1\n00:00:01,000 --> 00:00:02,000\nمرحبا\n",
+            ),
+        ]);
+        Http::preventStrayRequests();
+
+        $result = app(SubdlSubtitleProvider::class)->downloadBestMatch(
+            'Sherlock',
+            2010,
+            'tt1475582',
+            1,
+            2,
+            'series/sherlock/Season 01/Sherlock.S01E02',
+            'Sherlock.S01E02.720p.BluRay.x264.mp4',
+        );
+
+        $this->assertSame(['path' => null, 'status' => 'no_match'], $result);
+        Http::assertSentCount(1);
     }
 }

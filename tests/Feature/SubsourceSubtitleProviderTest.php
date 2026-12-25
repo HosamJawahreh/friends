@@ -220,6 +220,39 @@ class SubsourceSubtitleProviderTest extends TestCase
         $this->assertCount(2, Http::recorded());
     }
 
+    public function test_does_not_attach_a_subtitle_without_a_matching_video_release(): void
+    {
+        $provider = $this->configuredProvider();
+        Http::fake([
+            'api.subsource.net/api/v1/movies/search*' => Http::response($this->movieSearchResponse()),
+            'api.subsource.net/api/v1/subtitles?*' => Http::response([
+                'success' => true,
+                'data' => [[
+                    'subtitleId' => 2941376,
+                    'movieId' => 53146,
+                    'language' => 'arabic',
+                    'releaseInfo' => ['John.Q.2002'],
+                    'hearingImpaired' => false,
+                ]],
+                'pagination' => ['page' => 1, 'pages' => 1],
+            ]),
+        ]);
+        Http::preventStrayRequests();
+
+        $result = $provider->downloadBestMatch(
+            'John Q',
+            2002,
+            'tt0251160',
+            null,
+            null,
+            'movies/john-q',
+            'John.Q.2002.1080p.BluRay.x265-RARBG.mp4',
+        );
+
+        $this->assertSame(['path' => null, 'status' => 'no_match'], $result);
+        $this->assertCount(2, Http::recorded());
+    }
+
     public function test_rejects_an_exact_title_result_from_a_different_year(): void
     {
         $provider = $this->configuredProvider();
@@ -284,6 +317,7 @@ class SubsourceSubtitleProviderTest extends TestCase
             1,
             2,
             'series/sherlock/Season 01/Sherlock.S01E02',
+            'Sherlock.S01E02.1080p.BluRay.REMUX.AVC',
         );
 
         $this->assertSame(['path' => null, 'status' => 'no_match'], $result);
@@ -313,6 +347,7 @@ class SubsourceSubtitleProviderTest extends TestCase
             null,
             null,
             'movies/john-q-cp1256',
+            'John.Q.2002.1080p.BluRay.x265-RARBG.mp4',
         );
         $saved = Storage::disk('local')->get($result['path']);
 
@@ -341,6 +376,7 @@ class SubsourceSubtitleProviderTest extends TestCase
             null,
             null,
             'movies/john-q-vtt',
+            'John.Q.2002.1080p.BluRay.x265-RARBG.mp4',
         );
 
         $this->assertSame('movies/john-q-vtt.ar.vtt', $result['path']);
@@ -360,8 +396,24 @@ class SubsourceSubtitleProviderTest extends TestCase
         ]);
         Http::preventStrayRequests();
 
-        $first = $provider->downloadBestMatch('John Q', 2002, 'tt0251160', null, null, 'movies/john-q');
-        $second = $provider->downloadBestMatch('John Q', 2002, 'tt0251160', null, null, 'movies/john-q-copy');
+        $first = $provider->downloadBestMatch(
+            'John Q',
+            2002,
+            'tt0251160',
+            null,
+            null,
+            'movies/john-q',
+            'John.Q.2002.1080p.BluRay.x265-RARBG.mp4',
+        );
+        $second = $provider->downloadBestMatch(
+            'John Q',
+            2002,
+            'tt0251160',
+            null,
+            null,
+            'movies/john-q-copy',
+            'John.Q.2002.1080p.BluRay.x265-RARBG.mp4',
+        );
 
         $this->assertSame('attached', $first['status']);
         $this->assertSame('attached', $second['status']);
@@ -399,6 +451,42 @@ class SubsourceSubtitleProviderTest extends TestCase
 
         $this->assertSame(['path' => 'movies/john-q.ar.srt', 'status' => 'attached'], $result);
         $this->assertCount(0, Http::recorded());
+    }
+
+    public function test_refresh_bypasses_an_existing_subtitle_and_downloads_the_matching_release_again(): void
+    {
+        $provider = $this->configuredProvider();
+        Storage::disk('local')->put(
+            'movies/john-q.ar.srt',
+            "1\n00:00:08,000 --> 00:00:09,000\nقديم\n",
+        );
+        $archive = $this->subtitleArchive([
+            'John Q 2002.srt' => "1\n00:00:01,000 --> 00:00:02,000\nمرحبا\n",
+        ]);
+        Http::fake([
+            'api.subsource.net/api/v1/movies/search*' => Http::response($this->movieSearchResponse()),
+            'api.subsource.net/api/v1/subtitles?*' => Http::response($this->movieSubtitleResponse()),
+            'api.subsource.net/api/v1/subtitles/2941376/download' => Http::response($archive),
+        ]);
+        Http::preventStrayRequests();
+
+        $result = $provider->downloadBestMatch(
+            'John Q',
+            2002,
+            'tt0251160',
+            null,
+            null,
+            'movies/john-q',
+            'John.Q.2002.1080p.BluRay.x265-RARBG.mp4',
+            true,
+        );
+
+        $this->assertSame('attached', $result['status']);
+        $this->assertSame(
+            "1\n00:00:01,000 --> 00:00:02,000\nمرحبا\n",
+            Storage::disk('local')->get('movies/john-q.ar.srt'),
+        );
+        $this->assertCount(3, Http::recorded());
     }
 
     private function configuredProvider(): SubsourceSubtitleProvider

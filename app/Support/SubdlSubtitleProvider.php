@@ -16,6 +16,8 @@ class SubdlSubtitleProvider implements SubtitleProvider
 
     private const MAX_SUBTITLE_BYTES = 25_000_000;
 
+    public function __construct(private SubtitleReleaseMatcher $releaseMatcher) {}
+
     /**
      * @return array{
      *     path: string|null,
@@ -79,7 +81,8 @@ class SubdlSubtitleProvider implements SubtitleProvider
         $candidates = array_values(array_filter(
             $subtitles,
             fn (mixed $candidate): bool => is_array($candidate)
-                && $this->matchesRequest($candidate, $seasonNumber, $episodeNumber),
+                && $this->matchesRequest($candidate, $seasonNumber, $episodeNumber)
+                && $this->matchesSelectedRelease($candidate, $releaseName),
         ));
         usort($candidates, function (array $left, array $right) use ($releaseName): int {
             $releaseMatch = $this->releaseMatchScore($right, $releaseName)
@@ -224,6 +227,19 @@ class SubdlSubtitleProvider implements SubtitleProvider
             + ((int) ($candidate['rating'] ?? 0) * 100)
             + (str_contains($candidateRelease, '720p') ? 20 : 0)
             + (str_contains($candidateRelease, 'bluray') ? 10 : 0);
+    }
+
+    /** @param array<string, mixed> $candidate */
+    private function matchesSelectedRelease(array $candidate, ?string $releaseName): bool
+    {
+        if ($releaseName === null || trim($releaseName) === '') {
+            return false;
+        }
+
+        $candidateRelease = $candidate['release_name'] ?? null;
+
+        return is_string($candidateRelease)
+            && $this->releaseMatcher->matches($releaseName, $candidateRelease);
     }
 
     /** @param array<string, mixed> $candidate */

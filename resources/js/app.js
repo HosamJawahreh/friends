@@ -3239,15 +3239,25 @@ if (seriesImports) {
                     const listItem = row.querySelector(`[data-series-import-item="${key}"]`);
                     if (!listItem) continue;
 
+                    listItem.dataset.episodeStatus = episode.status;
+                    listItem.querySelector('[data-series-import-item-title]').textContent = episode.title;
+                    listItem.querySelector('[data-series-import-item-state]').textContent = episode.phase || episode.status;
+
                     const subtitleLabel = {
-                        attached: ' · Arabic subtitles added',
-                        no_match: ' · No Arabic match',
-                        not_configured: ' · SubDL key not configured',
-                        unavailable: ' · Subtitle providers unavailable',
-                        dismissed: ' · Subtitle issue marked complete',
-                        skipped_arabic_source: ' · Original Arabic; external subtitles skipped',
+                        attached: 'Arabic subtitles added',
+                        no_match: 'No Arabic subtitles matched this release',
+                        not_configured: 'Subtitle provider not configured',
+                        unavailable: 'Subtitle provider unavailable',
+                        dismissed: 'Subtitle issue marked complete',
+                        skipped_arabic_source: 'Original Arabic audio',
                     }[episode.subtitle_status] || '';
-                    listItem.textContent = `S${String(episode.season_number).padStart(2, '0')} · E${String(episode.episode_number).padStart(2, '0')} — ${episode.title}: ${episode.phase || episode.status}${subtitleLabel}${episode.error ? ` — ${episode.error}` : ''}`;
+                    const subtitleStatus = listItem.querySelector('[data-series-import-subtitle-status]');
+                    subtitleStatus.textContent = subtitleLabel;
+                    subtitleStatus.hidden = subtitleLabel === '';
+
+                    const episodeError = listItem.querySelector('[data-series-import-item-error]');
+                    episodeError.textContent = episode.error || '';
+                    episodeError.hidden = !episode.error;
                 }
             }
 
