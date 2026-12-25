@@ -17,7 +17,11 @@
                 <div>
                     <div class="eyebrow">IMPORT PREVIEW</div>
                     <h2>{{ count($catalog['episodes']) }} episodes · {{ max(array_column($catalog['episodes'], 'season_number')) }} seasons</h2>
-                    <p class="admin-panel-copy">A fresh download link is resolved for each episode. Embedded subtitle streams are removed; matching Arabic SubDL subtitles are added when available.</p>
+                    @if (in_array($catalog['original_language'], ['ar', 'ara'], true))
+                        <p class="admin-panel-copy">This series is originally Arabic. Embedded subtitle streams will be removed, and no external translation or subtitle will be added.</p>
+                    @else
+                        <p class="admin-panel-copy">A fresh download link is resolved for each episode. Embedded subtitle streams are removed; matching Arabic SubDL subtitles are added when available.</p>
+                    @endif
                 </div>
             </div>
             <ol class="series-import-preview-list">
@@ -27,7 +31,7 @@
             </ol>
             <form method="POST" action="{{ route('admin.library.series.imports.store') }}">
                 @csrf
-                <input type="hidden" name="url" value="{{ $catalog['source_url'] }}">
+                <input type="hidden" name="candidate" value="{{ $candidateToken }}">
                 <button class="button button-primary" type="submit">Import all {{ count($catalog['episodes']) }} episodes <span aria-hidden="true">↓</span></button>
             </form>
         </section>

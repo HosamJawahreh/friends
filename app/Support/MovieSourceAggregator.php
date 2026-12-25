@@ -87,15 +87,19 @@ class MovieSourceAggregator
     {
         $provider = is_string($match['provider'] ?? null) ? $match['provider'] : '';
         $sourceUrl = is_string($match['source_url'] ?? null) ? $match['source_url'] : '';
+        $originalLanguage = is_string($match['original_language'] ?? null)
+            ? strtolower($match['original_language'])
+            : null;
         $options = is_array($match['quality_options'] ?? null) ? $match['quality_options'] : [];
 
-        return array_values(array_map(function (array $option) use ($provider, $sourceUrl): array {
+        return array_values(array_map(function (array $option) use ($provider, $sourceUrl, $originalLanguage): array {
             $option['provider'] = $provider;
             $option['candidates'] = [[
                 'provider' => $provider,
                 'source_url' => $sourceUrl,
                 'download_page_url' => $option['download_page_url'] ?? null,
                 'quality' => $option['quality'] ?? null,
+                'original_language' => $originalLanguage,
             ]];
 
             return $option;

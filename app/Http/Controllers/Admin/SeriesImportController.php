@@ -6,48 +6,102 @@ use App\Http\Controllers\Controller;
 use App\Models\Series;
 use App\Models\SeriesImport;
 use App\Support\FilmohubSeriesProvider;
+use App\Support\MovieImportIdentity;
 use App\Support\SeriesImportProcessInspector;
 use App\Support\SeriesImportProcessLauncher;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 use RuntimeException;
+use Throwable;
 
 class SeriesImportController extends Controller
 {
     public function search(Request $request, FilmohubSeriesProvider $provider): View|RedirectResponse
     {
         $validated = $request->validate([
-            'url' => ['required', 'string', 'max:2048'],
+            'query' => ['required', 'string', 'min:2', 'max:100'],
         ]);
 
         try {
-            $catalog = $provider->inspect($validated['url']);
+            $results = array_map(function (array $candidate): array {
+                $candidate['candidate_token'] = $this->candidateToken($candidate);
+
+                return $candidate;
+            }, $provider->search($validated['query']));
         } catch (RuntimeException $exception) {
-            return back()->withInput()->withErrors(['url' => $exception->getMessage()]);
+            return back()->withInput()->withErrors(['query' => $exception->getMessage()]);
         }
 
-        return view('admin.library.series-import-preview', ['catalog' => $catalog]);
+        return view('admin.library.series-import-search-results', [
+            'query' => $validated['query'],
+            'results' => $results,
+        ]);
+    }
+
+    public function preview(
+        Request $request,
+        FilmohubSeriesProvider $provider,
+        MovieImportIdentity $identity,
+    ): View|RedirectResponse {
+        $validated = $request->validate([
+            'candidate' => ['required', 'string', 'max:20000'],
+        ]);
+        $candidate = $this->candidateFromToken($validated['candidate']);
+        if ($candidate === null) {
+            return back()->withErrors(['candidate' => 'This series result has expired. Search again.']);
+        }
+
+        try {
+            $catalog = $provider->inspect($candidate['source_url']);
+        } catch (RuntimeException $exception) {
+            return back()->withErrors(['candidate' => $exception->getMessage()]);
+        }
+
+        if ($identity->normalize($catalog['title']) !== $identity->normalize($candidate['title'])) {
+            return back()->withErrors(['candidate' => 'The selected Filmohub page no longer matches this result. Search again.']);
+        }
+
+        $catalog = $this->catalogMetadata($catalog, $candidate);
+
+        return view('admin.library.series-import-preview', [
+            'catalog' => $catalog,
+            'candidateToken' => $validated['candidate'],
+        ]);
     }
 
     public function store(
         Request $request,
         FilmohubSeriesProvider $provider,
+        MovieImportIdentity $identity,
         SeriesImportProcessLauncher $launcher,
     ): RedirectResponse {
         $validated = $request->validate([
-            'url' => ['required', 'string', 'max:2048'],
+            'candidate' => ['required', 'string', 'max:20000'],
         ]);
-
-        try {
-            $catalog = $provider->inspect($validated['url']);
-        } catch (RuntimeException $exception) {
-            return back()->withInput()->withErrors(['url' => $exception->getMessage()]);
+        $candidate = $this->candidateFromToken($validated['candidate']);
+        if ($candidate === null) {
+            return redirect()->route('admin.library.series.create')
+                ->withErrors(['query' => 'This series result has expired. Search again.']);
         }
 
+        try {
+            $catalog = $provider->inspect($candidate['source_url']);
+        } catch (RuntimeException $exception) {
+            return redirect()->route('admin.library.series.create')
+                ->withErrors(['query' => $exception->getMessage()]);
+        }
+
+        if ($identity->normalize($catalog['title']) !== $identity->normalize($candidate['title'])) {
+            return redirect()->route('admin.library.series.create')
+                ->withErrors(['query' => 'The selected Filmohub page no longer matches this result. Search again.']);
+        }
+
+        $catalog = $this->catalogMetadata($catalog, $candidate);
         $maxSeason = max(array_column($catalog['episodes'], 'season_number'));
         $import = DB::transaction(function () use ($request, $catalog, $maxSeason): SeriesImport {
             $series = Series::query()->where('title', $catalog['title'])->first();
@@ -90,6 +144,11 @@ class SeriesImportController extends Controller
                 'source_metadata' => [
                     'year' => $catalog['year'],
                     'imdb_id' => $catalog['imdb_id'],
+                    'tmdb_id' => $catalog['tmdb_id'],
+                    'original_language' => $catalog['original_language'],
+                    'description' => $catalog['description'],
+                    'poster_url' => $catalog['poster_url'],
+                    'genres' => $catalog['genres'],
                 ],
                 'idempotency_key' => hash('sha256', $series->id.'|'.$catalog['source_url'].'|'.Str::uuid()),
             ]);
@@ -131,6 +190,53 @@ class SeriesImportController extends Controller
             ->with('status', $import->wasRecentlyCreated
                 ? 'Series import queued. Progress will update below.'
                 : 'This series already has an active import.');
+    }
+
+    /** @param array<string, mixed> $candidate */
+    private function candidateToken(array $candidate): string
+    {
+        return Crypt::encryptString(json_encode([
+            ...$candidate,
+            'expires_at' => now()->addMinutes(15)->timestamp,
+        ], JSON_THROW_ON_ERROR));
+    }
+
+    /** @return array<string, mixed>|null */
+    private function candidateFromToken(string $token): ?array
+    {
+        try {
+            $candidate = json_decode(Crypt::decryptString($token), true, 512, JSON_THROW_ON_ERROR);
+        } catch (Throwable) {
+            return null;
+        }
+
+        if (! is_array($candidate)
+            || ! is_string($candidate['title'] ?? null)
+            || ! is_string($candidate['source_url'] ?? null)
+            || ! is_int($candidate['expires_at'] ?? null)
+            || $candidate['expires_at'] < now()->timestamp) {
+            return null;
+        }
+
+        return $candidate;
+    }
+
+    /**
+     * @param  array<string, mixed>  $catalog
+     * @param  array<string, mixed>  $candidate
+     * @return array<string, mixed>
+     */
+    private function catalogMetadata(array $catalog, array $candidate): array
+    {
+        return [
+            ...$catalog,
+            'year' => $candidate['year'] ?? $catalog['year'],
+            'tmdb_id' => $candidate['tmdb_id'] ?? null,
+            'original_language' => $candidate['original_language'] ?? null,
+            'description' => $candidate['description'] ?? '',
+            'poster_url' => $candidate['poster_url'] ?? null,
+            'genres' => $candidate['genres'] ?? [],
+        ];
     }
 
     public function index(SeriesImportProcessInspector $inspector): JsonResponse

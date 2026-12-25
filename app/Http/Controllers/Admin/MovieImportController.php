@@ -151,6 +151,10 @@ class MovieImportController extends Controller
             $candidate['quality'] = is_string($candidate['quality'] ?? null)
                 ? $candidate['quality']
                 : $variant['quality'];
+            $candidate['original_language'] = is_string($candidate['original_language'] ?? null)
+                && preg_match('/^[a-z]{2,3}$/i', $candidate['original_language']) === 1
+                    ? strtolower($candidate['original_language'])
+                    : null;
 
             return $candidate;
         }, $candidates), function (mixed $candidate) use ($registry): bool {
@@ -209,6 +213,9 @@ class MovieImportController extends Controller
                 'imdb_id' => $movie['imdb_id'] ?? null,
                 'metadata_sources' => $movie['metadata_sources'] ?? [],
                 'metadata_field_sources' => $movie['metadata_field_sources'] ?? [],
+                'original_language' => is_string($primaryCandidate['original_language'] ?? null)
+                    ? $primaryCandidate['original_language']
+                    : null,
                 'download_candidates' => $candidates,
                 'selected_provider' => $primaryCandidate['provider'],
                 'selected_source_url' => $primaryCandidate['source_url'],

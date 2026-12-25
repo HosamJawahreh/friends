@@ -83,6 +83,9 @@ Route::middleware(['auth', EnsureUserDeviceSession::class, EnsurePasswordChanged
         Route::get('/series/import/search', [SeriesImportController::class, 'search'])
             ->middleware('throttle:movie-source-search')
             ->name('series.import.search');
+        Route::post('/series/import/preview', [SeriesImportController::class, 'preview'])
+            ->middleware('throttle:movie-source-select')
+            ->name('series.import.preview');
         Route::post('/series/imports', [SeriesImportController::class, 'store'])
             ->middleware('throttle:movie-import-store')
             ->name('series.imports.store');

@@ -3,12 +3,56 @@
 namespace App\Support;
 
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 use RuntimeException;
 use Throwable;
 
 class FilmohubSeriesProvider
 {
     private const SITE_URL = 'https://www.filmohub.com';
+
+    public function __construct(
+        private FilmohubCatalogSearch $catalogSearch,
+        private MovieImportIdentity $identity,
+    ) {}
+
+    /**
+     * @return list<array{
+     *     title: string,
+     *     year: int|null,
+     *     tmdb_id: int|null,
+     *     original_language: string|null,
+     *     description: string,
+     *     poster_url: string|null,
+     *     genres: list<string>,
+     *     source_url: string
+     * }>
+     */
+    public function search(string $query): array
+    {
+        $results = [];
+        foreach ($this->catalogSearch->search($query, 'tv') as $candidate) {
+            if (! $this->identity->matchesSearch($candidate['title'], $query)) {
+                continue;
+            }
+
+            $slug = $candidate['slug'] ?? Str::slug($candidate['title']);
+            if (! is_string($slug) || $slug === '' || preg_match('/^[a-z0-9-]+$/', $slug) !== 1) {
+                continue;
+            }
+
+            $results[] = [
+                ...$candidate,
+                'source_url' => self::SITE_URL.'/foreign/tv/'.$slug,
+            ];
+
+            if (count($results) >= 10) {
+                break;
+            }
+        }
+
+        return $results;
+    }
 
     /**
      * @return array{
@@ -97,17 +141,27 @@ class FilmohubSeriesProvider
             $response = Http::connectTimeout(5)
                 ->timeout(20)
                 ->withoutRedirecting()
+                ->withOptions(['stream' => true])
                 ->withHeaders(['Accept' => 'text/html,application/xhtml+xml'])
                 ->get($url);
         } catch (Throwable) {
             throw new RuntimeException('Filmohub could not be reached. Try again later.');
         }
 
-        if (! $response->successful() || strlen($response->body()) > 5_000_000) {
+        if (! $response->successful()) {
             throw new RuntimeException('Filmohub returned an unavailable or invalid series page.');
         }
 
-        return $response->body();
+        $bodyStream = $response->toPsrResponse()->getBody();
+        if ($bodyStream->isSeekable()) {
+            $bodyStream->rewind();
+        }
+        $body = $bodyStream->read(5_000_001);
+        if (strlen($body) > 5_000_000) {
+            throw new RuntimeException('Filmohub returned an unavailable or invalid series page.');
+        }
+
+        return $body;
     }
 
     /** @return list<array{season_number: int, episode_number: int, title: string, filename: string, url: string}> */

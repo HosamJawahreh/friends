@@ -7,6 +7,7 @@ class MovieSourceRegistry
     public function __construct(
         private QFilmProvider $qfilm,
         private AkwamProvider $akwam,
+        private FilmohubMovieProvider $filmohub,
     ) {}
 
     /** @return list<MovieSourceProvider> */
@@ -18,6 +19,9 @@ class MovieSourceRegistry
         }
         if ((bool) config('movie_imports.providers.akwam_enabled', true)) {
             $providers[] = $this->akwam;
+        }
+        if ((bool) config('movie_imports.providers.filmohub_enabled', true)) {
+            $providers[] = $this->filmohub;
         }
 
         return $providers;

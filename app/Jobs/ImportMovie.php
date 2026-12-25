@@ -126,6 +126,9 @@ class ImportMovie
                     'selected_quality' => $downloadVariant['quality'] ?? '',
                     'selected_server' => $downloadVariant['server'] ?? parse_url($downloadVariant['url'], PHP_URL_HOST),
                     'selected_filename' => $downloadVariant['filename'] ?? '',
+                    'original_language' => is_string($candidate['original_language'] ?? null)
+                        ? strtolower($candidate['original_language'])
+                        : null,
                 ]);
                 $import->total_bytes = (int) ($downloadVariant['content_length'] ?? 0) ?: null;
                 $import->save();
@@ -174,14 +177,19 @@ class ImportMovie
             }
 
             $year = preg_match('/\b((?:19|20)\d{2})\b/', $import->title, $yearMatch) === 1 ? (int) $yearMatch[1] : null;
-            $subtitle = $subtitles->downloadBestMatch(
-                $import->title,
-                $year,
-                is_string($metadata['imdb_id'] ?? null) ? $metadata['imdb_id'] : null,
-                null,
-                null,
-                $directory.'/Movie.Import.'.$import->getKey(),
-            );
+            $originalLanguage = is_string($import->source_metadata['original_language'] ?? null)
+                ? strtolower($import->source_metadata['original_language'])
+                : null;
+            $subtitle = $import->source === 'Filmohub' && in_array($originalLanguage, ['ar', 'ara'], true)
+                ? ['path' => null, 'status' => 'skipped_arabic_source']
+                : $subtitles->downloadBestMatch(
+                    $import->title,
+                    $year,
+                    is_string($metadata['imdb_id'] ?? null) ? $metadata['imdb_id'] : null,
+                    null,
+                    null,
+                    $directory.'/Movie.Import.'.$import->getKey(),
+                );
             $import->source_metadata = array_merge($import->source_metadata ?? [], [
                 'subtitle_status' => $subtitle['status'],
             ]);
@@ -197,6 +205,7 @@ class ImportMovie
             $approvedPosterHosts = [
                 ...config('movie_imports.qfilm_site_hosts', []),
                 ...config('movie_imports.cinemeta_poster_hosts', []),
+                ...config('movie_imports.filmohub_site_hosts', ['www.filmohub.com']),
             ];
             $posterAllowed = collect($approvedPosterHosts)->contains(fn (string $host): bool => $posterHost === strtolower($host));
             if ($import->poster_url && $posterAllowed) {

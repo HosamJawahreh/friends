@@ -3150,6 +3150,7 @@ if (seriesImports) {
                         no_match: ' · No Arabic match',
                         not_configured: ' · SubDL key not configured',
                         unavailable: ' · SubDL unavailable',
+                        skipped_arabic_source: ' · Original Arabic; external subtitles skipped',
                     }[episode.subtitle_status] || '';
                     listItem.textContent = `S${String(episode.season_number).padStart(2, '0')} · E${String(episode.episode_number).padStart(2, '0')} — ${episode.title}: ${episode.phase || episode.status}${subtitleLabel}${episode.error ? ` — ${episode.error}` : ''}`;
                 }

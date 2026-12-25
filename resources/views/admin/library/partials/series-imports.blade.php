@@ -51,6 +51,8 @@
                                     · SubDL key not configured
                                 @elseif ($item->subtitle_status === 'unavailable')
                                     · SubDL unavailable
+                                @elseif ($item->subtitle_status === 'skipped_arabic_source')
+                                    · Original Arabic; external subtitles skipped
                                 @endif
                                 @if ($item->error) — {{ $item->error }} @endif
                             </li>

@@ -7,9 +7,11 @@ return [
     'providers' => [
         'qfilm_enabled' => (bool) env('MOVIE_SOURCE_QFILM_ENABLED', true),
         'akwam_enabled' => (bool) env('MOVIE_SOURCE_AKWAM_ENABLED', true),
+        'filmohub_enabled' => (bool) env('MOVIE_SOURCE_FILMOHUB_ENABLED', true),
     ],
     'qfilm_site_url' => 'https://qfilm.tv',
     'qfilm_site_hosts' => ['qfilm.tv'],
+    'filmohub_site_hosts' => ['www.filmohub.com'],
     'cinemeta_poster_hosts' => ['images.metahub.space'],
     'qfilm_download_hosts' => ['liiivideo.com'],
     'qfilm_media_hosts' => array_values(array_filter(array_map(
@@ -37,6 +39,7 @@ return [
         '~^aflm-[a-z0-9-]+\.cdnz\.quest$~D',
     ],
     'filmohub_media_hosts' => [
+        's1.dlofwar.top',
         's3.dlofwar.top',
         's10.dlofwar.top',
         's4.avadl.top',

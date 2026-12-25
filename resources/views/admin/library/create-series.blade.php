@@ -25,16 +25,16 @@
                     <div>
                         <div class="eyebrow">IMPORT A COMPLETE SERIES</div>
                         <h2>Filmohub series import</h2>
-                        <p class="admin-panel-copy">Inspect the series page, then queue all available non-dubbed 720p episodes. Existing episodes in your library are kept.</p>
+                        <p class="admin-panel-copy">Search Filmohub by title, review the matching series, then queue all available non-dubbed 720p episodes across every season. Existing episodes are kept.</p>
                     </div>
                 </div>
                 <form class="series-create-form" method="GET" action="{{ route('admin.library.series.import.search') }}">
                     <label class="movie-upload-field">
-                        Filmohub series page
-                        <input name="url" type="url" value="{{ old('url') }}" maxlength="2048" required autocomplete="url" placeholder="https://www.filmohub.com/foreign/tv/sherlock">
-                        @error('url') <span class="form-error">{{ $message }}</span> @enderror
+                        Search series
+                        <input name="query" type="search" value="{{ old('query') }}" maxlength="100" minlength="2" required autocomplete="off" placeholder="e.g. Sherlock">
+                        @error('query') <span class="form-error">{{ $message }}</span> @enderror
                     </label>
-                    <button class="button button-primary" type="submit">Inspect series <span aria-hidden="true">⌕</span></button>
+                    <button class="button button-primary" type="submit">Search Filmohub <span aria-hidden="true">⌕</span></button>
                 </form>
             </section>
 

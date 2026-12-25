@@ -208,16 +208,23 @@ class ImportFilmohubSeries
             throw new RuntimeException('The verified episode could not be saved to the library.');
         }
 
+        $originalLanguage = is_string($import->source_metadata['original_language'] ?? null)
+            ? strtolower($import->source_metadata['original_language'])
+            : null;
         $subtitle = ['path' => null, 'status' => 'unavailable'];
         try {
-            $subtitle = $subtitles->downloadBestMatch(
-                $import->title,
-                is_int($import->source_metadata['year'] ?? null) ? $import->source_metadata['year'] : null,
-                is_string($import->source_metadata['imdb_id'] ?? null) ? $import->source_metadata['imdb_id'] : null,
-                $item->season_number,
-                $item->episode_number,
-                $subtitleTarget,
-            );
+            if (in_array($originalLanguage, ['ar', 'ara'], true)) {
+                $subtitle = ['path' => null, 'status' => 'skipped_arabic_source'];
+            } else {
+                $subtitle = $subtitles->downloadBestMatch(
+                    $import->title,
+                    is_int($import->source_metadata['year'] ?? null) ? $import->source_metadata['year'] : null,
+                    is_string($import->source_metadata['imdb_id'] ?? null) ? $import->source_metadata['imdb_id'] : null,
+                    $item->season_number,
+                    $item->episode_number,
+                    $subtitleTarget,
+                );
+            }
             $this->ensureImportIsRunning();
             $episode = $import->series->episodes()->updateOrCreate(
                 ['season_number' => $item->season_number, 'episode_number' => $item->episode_number],

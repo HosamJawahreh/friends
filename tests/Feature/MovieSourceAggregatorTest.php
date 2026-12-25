@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Support\AkwamProvider;
+use App\Support\FilmohubMovieProvider;
 use App\Support\MovieImportIdentity;
 use App\Support\MovieSourceAggregator;
 use App\Support\MovieSourceRegistry;
@@ -20,8 +21,11 @@ class MovieSourceAggregatorTest extends TestCase
         $akwam = \Mockery::mock(AkwamProvider::class);
         $akwam->shouldReceive('providerId')->andReturn('Akwam');
         $akwam->shouldReceive('search')->once()->with('12 Angry Men')->andReturn([$this->akwamMatch()]);
+        $filmohub = \Mockery::mock(FilmohubMovieProvider::class);
+        $filmohub->shouldReceive('providerId')->andReturn('Filmohub');
+        $filmohub->shouldReceive('search')->once()->with('12 Angry Men')->andReturn([]);
         $aggregator = new MovieSourceAggregator(
-            new MovieSourceRegistry($qfilm, $akwam),
+            new MovieSourceRegistry($qfilm, $akwam, $filmohub),
             app(MovieImportIdentity::class),
         );
 
@@ -50,8 +54,11 @@ class MovieSourceAggregatorTest extends TestCase
         $akwam = \Mockery::mock(AkwamProvider::class);
         $akwam->shouldReceive('providerId')->andReturn('Akwam');
         $akwam->shouldReceive('search')->once()->andReturn([$this->akwamMatch()]);
+        $filmohub = \Mockery::mock(FilmohubMovieProvider::class);
+        $filmohub->shouldReceive('providerId')->andReturn('Filmohub');
+        $filmohub->shouldReceive('search')->once()->andReturn([]);
         $aggregator = new MovieSourceAggregator(
-            new MovieSourceRegistry($qfilm, $akwam),
+            new MovieSourceRegistry($qfilm, $akwam, $filmohub),
             app(MovieImportIdentity::class),
         );
 
@@ -67,11 +74,13 @@ class MovieSourceAggregatorTest extends TestCase
         config([
             'movie_imports.providers.qfilm_enabled' => false,
             'movie_imports.providers.akwam_enabled' => false,
+            'movie_imports.providers.filmohub_enabled' => false,
         ]);
         $qfilm = \Mockery::mock(QFilmProvider::class);
         $akwam = \Mockery::mock(AkwamProvider::class);
+        $filmohub = \Mockery::mock(FilmohubMovieProvider::class);
         $aggregator = new MovieSourceAggregator(
-            new MovieSourceRegistry($qfilm, $akwam),
+            new MovieSourceRegistry($qfilm, $akwam, $filmohub),
             app(MovieImportIdentity::class),
         );
 
@@ -79,6 +88,41 @@ class MovieSourceAggregatorTest extends TestCase
 
         $this->assertSame([], $result['matches']);
         $this->assertSame('Movie search could not be completed. Try again later.', $result['error']);
+    }
+
+    public function test_search_keeps_filmohub_language_on_its_download_candidate(): void
+    {
+        $qfilm = \Mockery::mock(QFilmProvider::class);
+        $qfilm->shouldReceive('providerId')->andReturn('QFilm');
+        $qfilm->shouldReceive('search')->once()->andReturn([]);
+        $akwam = \Mockery::mock(AkwamProvider::class);
+        $akwam->shouldReceive('providerId')->andReturn('Akwam');
+        $akwam->shouldReceive('search')->once()->andReturn([]);
+        $filmohub = \Mockery::mock(FilmohubMovieProvider::class);
+        $filmohub->shouldReceive('providerId')->andReturn('Filmohub');
+        $filmohub->shouldReceive('search')->once()->andReturn([[
+            'provider' => 'Filmohub',
+            'title' => 'The Blue Caftan',
+            'year' => 2022,
+            'original_language' => 'ar',
+            'source_url' => 'https://www.filmohub.com/foreign/movie/the-blue-caftan',
+            'quality_options' => [[
+                'quality' => '1080p',
+                'displayed_size' => '',
+                'download_page_url' => 'https://www.filmohub.com/foreign/movie/the-blue-caftan',
+            ]],
+        ]]);
+        $aggregator = new MovieSourceAggregator(
+            new MovieSourceRegistry($qfilm, $akwam, $filmohub),
+            app(MovieImportIdentity::class),
+        );
+
+        $result = $aggregator->search('The Blue Caftan');
+
+        $this->assertSame(
+            'ar',
+            $result['matches'][0]['quality_options'][0]['candidates'][0]['original_language'],
+        );
     }
 
     /** @return array<string, mixed> */

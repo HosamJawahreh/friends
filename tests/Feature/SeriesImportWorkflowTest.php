@@ -13,6 +13,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Storage;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class SeriesImportWorkflowTest extends TestCase
@@ -22,33 +23,43 @@ class SeriesImportWorkflowTest extends TestCase
     public function test_admins_can_queue_all_discovered_episodes_for_import(): void
     {
         Http::fake([
+            'www.filmohub.com/api/search/stream*' => Http::response($this->seriesSearchEvent(), 200, [
+                'Content-Type' => 'text/event-stream',
+            ]),
             'www.filmohub.com/foreign/tv/sherlock' => Http::response($this->seriesPage(), 200),
         ]);
         Http::preventStrayRequests();
         $launcher = \Mockery::mock(SeriesImportProcessLauncher::class);
         $launcher->shouldReceive('launch')
             ->once()
-            ->with(\Mockery::on(fn (SeriesImport $import): bool => $import->status === 'queued' && $import->total_episodes === 2))
+            ->with(\Mockery::on(fn (SeriesImport $import): bool => $import->status === 'queued' && $import->total_episodes === 3))
             ->andReturn(8172);
         $this->app->instance(SeriesImportProcessLauncher::class, $launcher);
         $admin = User::factory()->create(['is_admin' => true]);
 
-        $response = $this->actingAs($admin)->post(route('admin.library.series.imports.store'), [
-            'url' => 'https://www.filmohub.com/foreign/tv/sherlock',
-        ]);
+        $search = $this->actingAs($admin)->get(route('admin.library.series.import.search').'?query=Sherlock');
+        $search->assertOk()->assertViewIs('admin.library.series-import-search-results');
+        $candidate = $search->viewData('results')[0]['candidate_token'];
+
+        $preview = $this->post(route('admin.library.series.import.preview'), ['candidate' => $candidate]);
+        $preview->assertOk()->assertViewIs('admin.library.series-import-preview');
+        $this->assertCount(3, $preview->viewData('catalog')['episodes']);
+        $this->assertSame('en', $preview->viewData('catalog')['original_language']);
+
+        $response = $this->post(route('admin.library.series.imports.store'), ['candidate' => $candidate]);
 
         $response->assertRedirect(route('admin.library.series.create'))
             ->assertSessionHas('status', 'Series import queued. Progress will update below.');
         $series = Series::query()->where('slug', 'sherlock')->firstOrFail();
         $import = SeriesImport::query()->sole();
         $this->assertSame('Sherlock', $series->title);
-        $this->assertSame(1, $series->season_count);
-        $this->assertSame(2, $import->total_episodes);
-        $this->assertDatabaseCount('series_import_items', 2);
+        $this->assertSame(2, $series->season_count);
+        $this->assertSame(3, $import->total_episodes);
+        $this->assertDatabaseCount('series_import_items', 3);
         $this->assertDatabaseHas('series_import_items', [
             'series_import_id' => $import->id,
-            'season_number' => 1,
-            'episode_number' => 2,
+            'season_number' => 2,
+            'episode_number' => 1,
             'status' => 'queued',
         ]);
     }
@@ -60,15 +71,19 @@ class SeriesImportWorkflowTest extends TestCase
 
         $this->actingAs($member)
             ->post(route('admin.library.series.imports.store'), [
-                'url' => 'https://www.filmohub.com/foreign/tv/sherlock',
+                'candidate' => 'not-a-valid-token',
             ])
             ->assertForbidden();
 
         $this->assertDatabaseCount('series_imports', 0);
     }
 
-    public function test_import_converts_one_episode_to_mp4_without_embedded_subtitles_and_keeps_english_audio(): void
-    {
+    #[DataProvider('subtitleCases')]
+    public function test_import_respects_original_language_when_handling_subtitles(
+        string $originalLanguage,
+        string $expectedSubtitleStatus,
+        ?string $expectedSubtitlePath,
+    ): void {
         Storage::fake('local');
         Process::preventStrayProcesses();
         config([
@@ -78,7 +93,7 @@ class SeriesImportWorkflowTest extends TestCase
             'services.subdl.api_key' => 'test-subdl-key',
         ]);
         $mediaUrl = 'https://s3.dlofwar.top/series/Sherlock.S01E01.720p.BluRay.SoftSub.mkv?token=fresh';
-        Http::fake([
+        $responses = [
             'www.filmohub.com/foreign/tv/sherlock' => Http::response($this->oneEpisodePage($mediaUrl), 200),
             's3.dlofwar.top/series/*' => Http::response('', 206, [
                 'Content-Type' => 'video/x-matroska',
@@ -86,23 +101,29 @@ class SeriesImportWorkflowTest extends TestCase
                 'Content-Length' => '1',
                 'Accept-Ranges' => 'bytes',
             ]),
-            'api.subdl.com/api/v1/subtitles*' => Http::response(['subtitles' => [[
-                'language' => 'Arabic',
-                'season' => 1,
-                'episode' => 1,
-                'release_name' => 'Sherlock.S01E01.ar.srt',
-                'hi' => false,
-                'files' => [[
-                    'file_name' => 'Sherlock.S01E01.ar.srt',
-                    'url' => 'https://dl.subdl.com/subtitle/sherlock-s01e01',
-                ]],
-            ]]], 200),
-            'dl.subdl.com/subtitle/sherlock-s01e01' => Http::response(
-                "1\n00:00:01,000 --> 00:00:02,000\nمرحبا\n",
-                200,
-                ['Content-Type' => 'text/plain; charset=UTF-8'],
-            ),
-        ]);
+        ];
+        if ($originalLanguage !== 'ar') {
+            $responses = [
+                ...$responses,
+                'api.subdl.com/api/v1/subtitles*' => Http::response(['subtitles' => [[
+                    'language' => 'Arabic',
+                    'season' => 1,
+                    'episode' => 1,
+                    'release_name' => 'Sherlock.S01E01.ar.srt',
+                    'hi' => false,
+                    'files' => [[
+                        'file_name' => 'Sherlock.S01E01.ar.srt',
+                        'url' => 'https://dl.subdl.com/subtitle/sherlock-s01e01',
+                    ]],
+                ]]], 200),
+                'dl.subdl.com/subtitle/sherlock-s01e01' => Http::response(
+                    "1\n00:00:01,000 --> 00:00:02,000\nمرحبا\n",
+                    200,
+                    ['Content-Type' => 'text/plain; charset=UTF-8'],
+                ),
+            ];
+        }
+        Http::fake($responses);
         Http::preventStrayRequests();
 
         $series = Series::factory()->create([
@@ -119,7 +140,11 @@ class SeriesImportWorkflowTest extends TestCase
             'status' => 'starting',
             'process_id' => getmypid(),
             'total_episodes' => 1,
-            'source_metadata' => ['year' => 2010, 'imdb_id' => 'tt1475582'],
+            'source_metadata' => [
+                'year' => 2010,
+                'imdb_id' => 'tt1475582',
+                'original_language' => $originalLanguage,
+            ],
         ]);
         $item = $import->items()->create([
             'season_number' => 1,
@@ -170,14 +195,44 @@ class SeriesImportWorkflowTest extends TestCase
         $episode = Episode::query()->where('series_id', $series->id)->sole();
         $this->assertSame('complete', $import->fresh()->status);
         $this->assertSame('complete', $item->fresh()->status);
-        $this->assertSame('attached', $item->fresh()->subtitle_status);
+        $this->assertSame($expectedSubtitleStatus, $item->fresh()->subtitle_status);
         $this->assertSame('series/sherlock/Season 01/Sherlock.S01E01.720p.Filmohub.mp4', $episode->disk_path);
-        $this->assertSame('ar', $episode->subtitle_language);
+        $this->assertSame($expectedSubtitlePath === null ? null : 'ar', $episode->subtitle_language);
         $this->assertContains('-sn', $ffmpegCommand);
         $this->assertContains('0:2', $ffmpegCommand);
         Storage::disk('local')->assertExists($episode->disk_path);
-        Storage::disk('local')->assertExists($episode->subtitle_path);
-        Http::assertSentCount(4);
+        if ($expectedSubtitlePath === null) {
+            $this->assertNull($episode->subtitle_path);
+        } else {
+            Storage::disk('local')->assertExists($episode->subtitle_path);
+        }
+        Http::assertSentCount($expectedSubtitlePath === null ? 2 : 4);
+    }
+
+    public static function subtitleCases(): array
+    {
+        return [
+            'non-Arabic source downloads a matching Arabic subtitle' => ['en', 'attached', 'arabic-subtitle'],
+            'Arabic source skips external subtitle lookup' => ['ar', 'skipped_arabic_source', null],
+        ];
+    }
+
+    private function seriesSearchEvent(): string
+    {
+        return 'event: result'.PHP_EOL
+            .'data: '.json_encode([
+                'title' => [
+                    'title' => 'Sherlock',
+                    'mediaType' => 'tv',
+                    'releaseYear' => 2010,
+                    'originalLanguage' => 'en',
+                    'tmdbId' => 19885,
+                    'overview' => 'A consulting detective solves crimes.',
+                    'genres' => ['Crime', 'Drama'],
+                ],
+                'source' => 'catalog',
+            ], JSON_THROW_ON_ERROR).PHP_EOL
+            .PHP_EOL.'event: done'.PHP_EOL.PHP_EOL;
     }
 
     private function seriesPage(): string
@@ -185,6 +240,7 @@ class SeriesImportWorkflowTest extends TestCase
         return '<html><body><h1>Sherlock</h1>'
             .$this->downloadLink('https://s3.dlofwar.top/series/Sherlock.S01E01.720p.BluRay.SoftSub.mkv')
             .$this->downloadLink('https://s3.dlofwar.top/series/Sherlock.S01E02.720p.BluRay.SoftSub.mkv')
+            .$this->downloadLink('https://s3.dlofwar.top/series/Sherlock.S02E01.720p.BluRay.SoftSub.mkv')
             .'</body></html>';
     }
 
