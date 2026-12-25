@@ -15,17 +15,50 @@
                     <span>Comedy</span>
                 </div>
                 <p>{{ __('Follow the lives, love, and laughter of six friends in New York City.') }}</p>
-                <div class="home-hero-actions {{ $continueWatchingUrl !== null ? 'has-continue' : '' }}">
+                <div class="home-hero-actions">
                     <a class="button button-primary home-desktop-library-cta" href="{{ route('home') }}">
                         <span class="hero-button-icon" aria-hidden="true">▶</span><span class="home-button-label">{{ __('Pick something to watch') }}</span>
                     </a>
-                    @if ($continueWatchingUrl !== null)
-                        <a class="button button-secondary home-desktop-continue-cta" href="{{ $continueWatchingUrl }}"><span class="home-button-label">{{ __('Continue Watching') }}</span></a>
-                    @endif
                 </div>
             </div>
             <span class="hero-caption">{{ __('NEW YORK CITY · YOUR PRIVATE COLLECTION') }}</span>
         </section>
+
+        @if ($continueWatching !== null)
+            <section class="friends-home-continue" aria-labelledby="friends-continue-heading">
+                <a class="friends-home-continue-art" href="{{ $continueWatching['url'] }}" aria-label="{{ __('Continue') }} {{ $continueWatching['title'] }}">
+                    <img src="{{ $continueWatching['poster_url'] }}" alt="" loading="lazy">
+                    @if ($continueWatching['percent'] > 0)
+                        <span class="friends-home-continue-progress"><span style="width: {{ $continueWatching['percent'] }}%"></span></span>
+                    @endif
+                </a>
+                <div class="friends-home-continue-copy">
+                    <div class="eyebrow" id="friends-continue-heading">{{ __('Continue Watching') }}</div>
+                    <strong>{{ $continueWatching['title'] }}</strong>
+                    <span>{{ $continueWatching['subtitle'] }}</span>
+                </div>
+                <a class="friends-home-continue-action" href="{{ $continueWatching['url'] }}">{{ __('Continue') }} <span aria-hidden="true">→</span></a>
+            </section>
+        @endif
+
+        @if ($recentMedia->isNotEmpty())
+            <section class="content-section friends-recent-section" aria-labelledby="friends-recent-heading">
+                <div class="section-heading">
+                    <div>
+                        <div class="eyebrow">NEW TO YOUR LIBRARY</div>
+                        <h2 id="friends-recent-heading">Recently added</h2>
+                    </div>
+                </div>
+                <div class="friends-recent-grid">
+                    @foreach ($recentMedia as $media)
+                        <a class="friends-recent-card" href="{{ $media['url'] }}" aria-label="Open {{ $media['title'] }}">
+                            <span class="friends-recent-art"><img src="{{ $media['poster_url'] }}" alt="" loading="lazy"></span>
+                            <strong>{{ $media['title'] }}</strong>
+                        </a>
+                    @endforeach
+                </div>
+            </section>
+        @endif
 
         <section class="content-section" id="seasons">
             <div class="section-heading">
@@ -37,12 +70,5 @@
             @include('catalog.partials.season-grid')
         </section>
 
-        <section class="moments-strip" aria-label="Places and things from the show">
-            <div><span class="eyebrow">{{ __('A FEW FAMILIAR THINGS') }}</span><strong>{{ __('Every little detail feels like home.') }}</strong></div>
-            <img src="{{ asset('images/thumbnails/coffee.webp') }}" alt="A cup of coffee at Central Perk" loading="lazy">
-            <img src="{{ asset('images/thumbnails/guitar.webp') }}" alt="A guitar by the orange couch" loading="lazy">
-            <img src="{{ asset('images/thumbnails/duck.webp') }}" alt="A white duck in the apartment" loading="lazy">
-            <img src="{{ asset('images/thumbnails/purple-frame.webp') }}" alt="The yellow frame on the purple apartment door" loading="lazy">
-        </section>
     </div>
 @endsection

@@ -100,8 +100,7 @@ class CatalogTest extends TestCase
             ->get(route('friends-library.index'))
             ->assertOk()
             ->assertSee('Continue Watching')
-            ->assertSee('href="'.route('episodes.show', $episode).'"', false)
-            ->assertDontSee('href="'.route('movies.show', $movie).'"', false);
+            ->assertSee('href="'.route('episodes.show', $episode).'"', false);
     }
 
     public function test_friends_library_uses_library_naming_and_default_heading_copy(): void
@@ -196,9 +195,28 @@ class CatalogTest extends TestCase
             ->assertSee('Choose a season')
             ->assertDontSee('class="movie-library"', false)
             ->assertDontSee('id="library-search"', false)
+            ->assertSee('friends-recent-section', false)
             ->assertDontSee($episode->title)
-            ->assertDontSee($movie->title)
+            ->assertSee($movie->title)
             ->assertDontSee($unavailableMovie->title);
+    }
+
+    public function test_friends_home_shows_recently_added_movies_and_series(): void
+    {
+        $this->createMovie('A Newly Added Movie', 'A.New.Movie.mp4');
+        Series::factory()->create([
+            'title' => 'A Newly Added Series',
+            'slug' => 'a-newly-added-series',
+            'is_available' => true,
+        ]);
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('friends-library.index'))
+            ->assertOk()
+            ->assertSee('Recently added')
+            ->assertSee('A Newly Added Movie')
+            ->assertSee('A Newly Added Series')
+            ->assertDontSee('A FEW FAMILIAR THINGS');
     }
 
     public function test_home_does_not_render_movie_or_episode_search_results(): void
@@ -211,7 +229,7 @@ class CatalogTest extends TestCase
             ->assertOk()
             ->assertDontSee('Search the library')
             ->assertDontSee($episode->title)
-            ->assertDontSee($movie->title);
+            ->assertSee('friends-recent-section', false);
     }
 
     public function test_an_authenticated_user_can_browse_each_empty_season_without_fake_episodes(): void
