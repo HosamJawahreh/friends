@@ -69,8 +69,26 @@ class FilmohubMovieImportLanguageTest extends TestCase
         $this->app->instance(FilmohubMovieProvider::class, $filmohub);
 
         $filmohubSubtitles = \Mockery::mock(FilmohubSubtitleProvider::class);
-        if (in_array($originalLanguage, ['ar', 'ara'], true)) {
-            $filmohubSubtitles->shouldNotReceive('downloadBestMatch');
+        if ($expectedSubtitleStatus === 'attached') {
+            $filmohubSubtitles->shouldReceive('downloadBestMatch')
+                ->once()
+                ->andReturnUsing(function (
+                    string $title,
+                    ?int $year,
+                    ?string $imdbId,
+                    ?int $seasonNumber,
+                    ?int $episodeNumber,
+                    string $targetPath,
+                    ?string $releaseName = null,
+                ): array {
+                    $subtitlePath = $targetPath.'.ar.srt';
+                    Storage::disk('local')->put(
+                        $subtitlePath,
+                        "1\n00:00:01,000 --> 00:00:02,000\nمرحبا\n",
+                    );
+
+                    return ['path' => $subtitlePath, 'status' => 'attached'];
+                });
         } else {
             $filmohubSubtitles->shouldReceive('downloadBestMatch')
                 ->once()
@@ -142,8 +160,14 @@ class FilmohubMovieImportLanguageTest extends TestCase
         $movie = Movie::query()->sole();
         $this->assertSame('complete', $import->fresh()->status, (string) $import->fresh()->error);
         $this->assertSame($expectedSubtitleStatus, $movie->source_metadata['subtitle_status']);
-        $this->assertNull($movie->subtitle_path);
-        $this->assertNull($movie->subtitle_language);
+        if ($expectedSubtitleStatus === 'attached') {
+            $this->assertSame('ar', $movie->subtitle_language);
+            $this->assertSame('movies/Movie.Import.'.$import->id.'.ar.srt', $movie->subtitle_path);
+            Storage::disk('local')->assertExists($movie->subtitle_path);
+        } else {
+            $this->assertNull($movie->subtitle_path);
+            $this->assertNull($movie->subtitle_language);
+        }
         if ($expectedSubtitleStatus === 'no_match') {
             $this->assertArrayHasKey('subtitle_auto_retry_after', $movie->source_metadata);
         } else {
@@ -154,7 +178,7 @@ class FilmohubMovieImportLanguageTest extends TestCase
     public static function filmLanguageCases(): array
     {
         return [
-            'arabic source needs no external subtitle' => ['ar', 'skipped_arabic_source'],
+            'arabic Filmohub source still downloads an Arabic subtitle' => ['ar', 'attached'],
             'non-arabic source uses automatic subtitle lookup' => ['en', 'no_match'],
         ];
     }

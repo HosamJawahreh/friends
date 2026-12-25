@@ -191,7 +191,8 @@ class ImportMovie
             $originalLanguage = is_string($import->source_metadata['original_language'] ?? null)
                 ? strtolower($import->source_metadata['original_language'])
                 : null;
-            $subtitle = in_array($originalLanguage, ['ar', 'ara'], true)
+            $isFilmohubSource = $import->source === 'Filmohub';
+            $subtitle = ! $isFilmohubSource && in_array($originalLanguage, ['ar', 'ara'], true)
                 ? ['path' => null, 'status' => 'skipped_arabic_source']
                 : $filmohubSubtitles->downloadBestMatch(
                     is_string($subtitleMetadata['original_title'] ?? null) ? $subtitleMetadata['original_title'] : $import->title,
