@@ -79,7 +79,7 @@
                     @foreach ($localMovies as $movie)
                         <article class="source-result-card source-result-card--local">
                             <div class="source-result-art">
-                                <img src="{{ $movie->search_poster ?: route('movies.poster', $movie) }}" alt="Poster for {{ $movie->search_display_title }}" loading="lazy" referrerpolicy="no-referrer">
+                                <img src="{{ $movie->search_poster ?: route('movies.poster', ['movie' => $movie, 'library' => 1]) }}" alt="Poster for {{ $movie->search_display_title }}" loading="lazy" referrerpolicy="no-referrer">
                                 <span class="source-result-art-label">IN LIBRARY</span>
                             </div>
                             <div class="source-result-copy">

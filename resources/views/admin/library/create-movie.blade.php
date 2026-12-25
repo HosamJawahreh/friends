@@ -150,7 +150,7 @@
                                 <ul class="library-managed-list">
                                     @foreach ($movies as $movie)
                                         <li class="library-managed-row">
-                                            <span class="library-managed-art"><img src="{{ route('movies.poster', $movie) }}" alt="" loading="lazy"></span>
+                                            <span class="library-managed-art"><img src="{{ route('movies.poster', ['movie' => $movie, 'library' => 1]) }}" alt="" loading="lazy"></span>
                                             <span class="library-managed-copy">
                                                 <strong>{{ $movie->title }}</strong>
                                                 @if ($movie->description)

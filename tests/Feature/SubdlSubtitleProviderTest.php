@@ -52,8 +52,15 @@ class SubdlSubtitleProviderTest extends TestCase
         ], $result);
         Storage::disk('local')->assertExists($result['path']);
         $this->assertStringContainsString('مرحبا', Storage::disk('local')->get($result['path']));
-        Http::assertSent(fn (Request $request): bool => str_starts_with($request->url(), 'https://api.subdl.com/api/v1/subtitles')
-            && $request->hasHeader('X-API-Key', 'test-subdl-key'));
+        Http::assertSent(function (Request $request): bool {
+            parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $parameters);
+
+            return str_starts_with($request->url(), 'https://api.subdl.com/api/v1/subtitles')
+                && ($parameters['api_key'] ?? null) === 'test-subdl-key'
+                && ($parameters['season_number'] ?? null) === '1'
+                && ($parameters['episode_number'] ?? null) === '2'
+                && ! $request->hasHeader('X-API-Key');
+        });
     }
 
     public function test_wrong_episode_results_are_not_downloaded(): void

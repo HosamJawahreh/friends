@@ -221,8 +221,12 @@ class SeriesImportWorkflowTest extends TestCase
             Storage::disk('local')->assertExists($expectedSubtitlePath);
         }
         Http::assertSentCount(4);
-        Http::assertSent(fn (Request $request): bool => str_starts_with($request->url(), 'https://api.subdl.com/api/v1/subtitles')
-            && $request->hasHeader('X-API-Key', 'test-subdl-key'));
+        Http::assertSent(function (Request $request): bool {
+            parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $parameters);
+
+            return str_starts_with($request->url(), 'https://api.subdl.com/api/v1/subtitles')
+                && ($parameters['api_key'] ?? null) === 'test-subdl-key';
+        });
     }
 
     public function test_admins_can_queue_subtitle_retries_for_all_12_completed_episodes(): void

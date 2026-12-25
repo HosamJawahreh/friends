@@ -29,7 +29,7 @@
                         @php($movie = $item['movie'])
                         @continue($movie === null)
                         <a class="watch-history-row" href="{{ route('movies.show', $movie) }}">
-                            <img src="{{ route('movies.poster', $movie) }}" alt="" loading="lazy">
+                            <img src="{{ route('movies.poster', ['movie' => $movie, 'library' => 1]) }}" alt="" loading="lazy">
                             <div>
                                 <span>MOVIE</span>
                                 <strong>{{ $movie->title }}</strong>

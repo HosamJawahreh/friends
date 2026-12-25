@@ -9,7 +9,7 @@
 
 <a class="movie-card" href="{{ route('movies.show', $movie) }}" aria-label="{{ $canResume ? 'Resume' : 'Play' }} {{ $movie->title }}">
     <span class="movie-card-art">
-        <img src="{{ route('movies.poster', $movie) }}" alt="" loading="lazy">
+        <img src="{{ route('movies.poster', ['movie' => $movie, 'library' => 1]) }}" alt="" loading="lazy">
         <span class="movie-card-play" aria-hidden="true">▶ <small>{{ $canResume ? 'RESUME' : 'PLAY' }}</small></span>
     </span>
     <span class="movie-card-meta">

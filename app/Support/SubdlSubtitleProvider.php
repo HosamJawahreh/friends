@@ -30,11 +30,13 @@ class SubdlSubtitleProvider
         }
 
         try {
-            $response = Http::withHeaders(['X-API-Key' => trim($apiKey)])
-                ->connectTimeout(5)
+            $response = Http::connectTimeout(5)
                 ->timeout(20)
                 ->withoutRedirecting()
-                ->get(self::API_URL, $this->searchParameters($title, $year, $imdbId, $seasonNumber, $episodeNumber));
+                ->get(self::API_URL, [
+                    'api_key' => trim($apiKey),
+                    ...$this->searchParameters($title, $year, $imdbId, $seasonNumber, $episodeNumber),
+                ]);
         } catch (Throwable $exception) {
             Log::notice('SubDL subtitle search could not be completed.', [
                 'exception' => $exception::class,
