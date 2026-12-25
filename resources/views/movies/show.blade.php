@@ -15,7 +15,7 @@
                 @include('player.partials.shared-video-player', [
                     'title' => $movie->title,
                     'streamUrl' => route('movies.stream', $movie),
-                    'posterUrl' => asset('images/backgrounds/cinematic-movie-placeholder.webp'),
+                    'posterUrl' => asset('images/backgrounds/non-friends-player-background.webp'),
                     'brandLabel' => 'FRIENDS',
                     'mediaLabel' => 'MOVIE',
                     'subtitleUrl' => $movie->subtitle_path ? route('movies.subtitle', $movie) : null,

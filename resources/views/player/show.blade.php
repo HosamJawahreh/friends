@@ -10,7 +10,7 @@
             : route('series.seasons.show', ['series' => $series, 'season' => $episode->season_number]);
         $episodePosterUrl = $series->slug === 'friends'
             ? route('episodes.poster', $episode)
-            : asset('images/backgrounds/cinematic-movie-placeholder.webp');
+            : asset('images/backgrounds/non-friends-player-background.webp');
     @endphp
 
     <div class="player-page"

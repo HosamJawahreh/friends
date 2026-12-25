@@ -141,7 +141,7 @@ class PlaybackTest extends TestCase
             ->assertRedirect(asset('images/backgrounds/cinematic-movie-placeholder.webp'));
     }
 
-    public function test_non_friends_episode_player_uses_the_cinematic_placeholder(): void
+    public function test_non_friends_episode_player_uses_the_shared_background(): void
     {
         $series = Series::factory()->create([
             'title' => 'The Sample Show',
@@ -159,7 +159,7 @@ class PlaybackTest extends TestCase
         $this->actingAs(User::factory()->create())
             ->get(route('episodes.show', $episode))
             ->assertOk()
-            ->assertSee('poster="'.asset('images/backgrounds/cinematic-movie-placeholder.webp').'"', false)
+            ->assertSee('poster="'.asset('images/backgrounds/non-friends-player-background.webp').'"', false)
             ->assertDontSee(route('episodes.poster', $episode), false);
     }
 

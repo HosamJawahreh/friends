@@ -22,6 +22,7 @@
 /public/images/**
 !/public/images/backgrounds/
 !/public/images/backgrounds/cinematic-movie-placeholder.webp
+!/public/images/backgrounds/non-friends-player-background.webp
 !/public/images/branding/
 !/public/images/branding/favicon.svg
 !/public/images/branding/friends-library-favicon.png
