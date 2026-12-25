@@ -681,6 +681,106 @@ class SeriesImportWorkflowTest extends TestCase
         });
     }
 
+    public function test_retry_replaces_a_stale_episode_destination_before_finalizing(): void
+    {
+        Storage::fake('local');
+        Process::preventStrayProcesses();
+        config([
+            'services.ffmpeg_binary' => '/usr/bin/true',
+            'services.ffprobe_binary' => '/usr/bin/true',
+            'services.ffmpeg_ca_file' => '/etc/ssl/certs/ca-certificates.crt',
+        ]);
+        $mediaUrl = 'https://s3.dlofwar.top/series/Sherlock.S01E01.720p.BluRay.SoftSub.mkv';
+        Http::fake([
+            'www.filmohub.com/foreign/tv/sherlock' => Http::response($this->oneEpisodePage($mediaUrl), 200),
+            's3.dlofwar.top/series/*' => Http::response('', 206, [
+                'Content-Type' => 'video/x-matroska',
+                'Content-Range' => 'bytes 0-0/800000000',
+                'Content-Length' => '1',
+            ]),
+        ]);
+        Http::preventStrayRequests();
+
+        $series = Series::factory()->create([
+            'title' => 'Sherlock',
+            'slug' => 'sherlock',
+            'season_count' => 1,
+        ]);
+        $admin = User::factory()->create(['is_admin' => true]);
+        $import = SeriesImport::factory()->create([
+            'user_id' => $admin->id,
+            'series_id' => $series->id,
+            'title' => 'Sherlock',
+            'source_url' => 'https://www.filmohub.com/foreign/tv/sherlock',
+            'status' => 'starting',
+            'process_id' => getmypid(),
+            'total_episodes' => 1,
+            'source_metadata' => ['original_language' => 'ar'],
+        ]);
+        $item = $import->items()->create([
+            'season_number' => 1,
+            'episode_number' => 1,
+            'title' => 'Episode 1',
+            'status' => 'queued',
+        ]);
+        $destination = 'series/sherlock/Season 01/Sherlock.S01E01.720p.Filmohub.mp4';
+        Storage::disk('local')->put($destination, 'stale episode');
+        $series->episodes()->create([
+            'season_number' => 1,
+            'episode_number' => 1,
+            'title' => 'Episode 1',
+            'filename' => basename($destination),
+            'disk_path' => $destination,
+            'is_available' => false,
+        ]);
+        $this->mock(PrivatePosterManager::class)
+            ->shouldReceive('ensure')
+            ->once()
+            ->andReturn(['path' => null, 'source' => null, 'error' => null, 'warning' => null]);
+
+        Process::fake(function ($process) {
+            $command = $process->command;
+            $lastArgument = (string) $command[array_key_last($command)];
+            if (in_array('-progress', $command, true)) {
+                $handle = fopen($lastArgument, 'wb');
+                ftruncate($handle, 10_000_000);
+                fclose($handle);
+
+                return Process::result(output: "out_time_us=3600000000\ntotal_size=10000000\nprogress=end\n");
+            }
+
+            if (str_starts_with($lastArgument, 'https://')) {
+                return Process::result(output: json_encode([
+                    'format' => ['duration' => '3600'],
+                    'streams' => [
+                        ['index' => 0, 'codec_type' => 'video', 'codec_name' => 'h264'],
+                        ['index' => 1, 'codec_type' => 'audio', 'codec_name' => 'aac', 'tags' => ['language' => 'eng']],
+                    ],
+                ], JSON_THROW_ON_ERROR));
+            }
+
+            return Process::result(output: json_encode([
+                'format' => ['duration' => '3600'],
+                'streams' => [
+                    ['codec_type' => 'video', 'codec_name' => 'h264'],
+                    ['codec_type' => 'audio', 'codec_name' => 'aac'],
+                ],
+            ], JSON_THROW_ON_ERROR));
+        });
+
+        app()->call([new ImportFilmohubSeries($import->id), 'handle']);
+
+        $this->assertSame('complete', $import->fresh()->status);
+        $this->assertSame('complete', $item->fresh()->status);
+        Storage::disk('local')->assertExists($destination);
+        $this->assertNotSame('stale episode', Storage::disk('local')->get($destination));
+        $this->assertTrue($series->episodes()
+            ->where('season_number', 1)
+            ->where('episode_number', 1)
+            ->where('is_available', true)
+            ->exists());
+    }
+
     public function test_episode_download_failures_include_sanitized_ffmpeg_diagnostics(): void
     {
         Storage::fake('local');

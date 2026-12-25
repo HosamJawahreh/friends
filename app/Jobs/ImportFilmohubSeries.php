@@ -234,8 +234,11 @@ class ImportFilmohubSeries
         $subtitleTarget = $directory.'/'.pathinfo($filename, PATHINFO_FILENAME);
         $disk = Storage::disk('local');
         $disk->makeDirectory($directory);
-        if ($disk->exists($destination) || ! $disk->move($temporaryPath, $destination)) {
-            throw new RuntimeException('The verified episode could not be saved to the library.');
+        if ($disk->exists($destination) && ! $disk->delete($destination)) {
+            throw new RuntimeException('The stale episode file could not be replaced in the library.');
+        }
+        if (! $disk->move($temporaryPath, $destination)) {
+            throw new RuntimeException('The verified episode could not be saved to the library. Check private storage permissions and free disk space.');
         }
 
         $originalLanguage = is_string($import->source_metadata['original_language'] ?? null)
