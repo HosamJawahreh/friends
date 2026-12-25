@@ -396,7 +396,7 @@ class ImportFilmohubSeries
         $sourceProbe = Process::timeout(180)->run([
             $ffprobe, '-v', 'error', '-rw_timeout', '30000000',
             '-headers', $headers,
-            '-show_entries', 'format=duration:stream=index,codec_type,codec_name:stream_tags=language,title',
+            '-show_entries', 'format=duration:stream=index,codec_type,codec_name,profile,pix_fmt,width,height:stream_tags=language,title',
             '-of', 'json', ...$this->httpsTlsOptions($url), '-i', $url,
         ]);
         $this->ensureImportIsRunning();
@@ -422,10 +422,33 @@ class ImportFilmohubSeries
             '-map', '0:'.(int) $audio['index'],
             '-sn', '-dn',
         ];
-        if (($video['codec_name'] ?? null) === 'h264') {
+        $pixelFormat = mb_strtolower((string) ($video['pix_fmt'] ?? ''));
+        $width = (int) ($video['width'] ?? 0);
+        $height = (int) ($video['height'] ?? 0);
+        $compatibleH264 = ($video['codec_name'] ?? null) === 'h264'
+            && in_array($pixelFormat, ['yuv420p', 'yuvj420p'], true)
+            && ($width === 0 || $width % 2 === 0)
+            && ($height === 0 || $height % 2 === 0);
+        if ($compatibleH264) {
             array_push($command, '-c:v', 'copy');
         } else {
-            array_push($command, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '22');
+            array_push(
+                $command,
+                '-vf',
+                'scale=trunc(iw/2)*2:trunc(ih/2)*2:flags=lanczos,format=yuv420p,setsar=1',
+                '-c:v',
+                'libx264',
+                '-preset',
+                'veryfast',
+                '-crf',
+                '22',
+                '-pix_fmt',
+                'yuv420p',
+                '-threads',
+                '1',
+                '-max_muxing_queue_size',
+                '2048',
+            );
         }
         array_push($command, '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', '-fs', (string) self::MAX_BYTES, Storage::disk('local')->path($temporaryPath));
 

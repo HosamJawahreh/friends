@@ -781,6 +781,95 @@ class SeriesImportWorkflowTest extends TestCase
             ->exists());
     }
 
+    public function test_non_h264_source_is_normalized_before_libx264_encoding(): void
+    {
+        Storage::fake('local');
+        Process::preventStrayProcesses();
+        config([
+            'services.ffmpeg_binary' => '/usr/bin/true',
+            'services.ffprobe_binary' => '/usr/bin/true',
+            'services.ffmpeg_ca_file' => '/etc/ssl/certs/ca-certificates.crt',
+        ]);
+        $mediaUrl = 'https://s3.dlofwar.top/series/Sherlock.S03E01.720p.BluRay.SoftSub.mkv';
+        Http::fake([
+            'www.filmohub.com/foreign/tv/sherlock' => Http::response($this->oneEpisodePage($mediaUrl), 200),
+            's3.dlofwar.top/series/*' => Http::response('', 206, [
+                'Content-Type' => 'video/x-matroska',
+                'Content-Range' => 'bytes 0-0/800000000',
+                'Content-Length' => '1',
+            ]),
+        ]);
+        Http::preventStrayRequests();
+
+        $series = Series::factory()->create([
+            'title' => 'Sherlock',
+            'slug' => 'sherlock',
+            'season_count' => 3,
+        ]);
+        $admin = User::factory()->create(['is_admin' => true]);
+        $import = SeriesImport::factory()->create([
+            'user_id' => $admin->id,
+            'series_id' => $series->id,
+            'title' => 'Sherlock',
+            'source_url' => 'https://www.filmohub.com/foreign/tv/sherlock',
+            'status' => 'starting',
+            'process_id' => getmypid(),
+            'total_episodes' => 1,
+            'source_metadata' => ['original_language' => 'ar'],
+        ]);
+        $item = $import->items()->create([
+            'season_number' => 3,
+            'episode_number' => 1,
+            'title' => 'Episode 1',
+            'status' => 'queued',
+        ]);
+        $this->mock(PrivatePosterManager::class)
+            ->shouldReceive('ensure')
+            ->once()
+            ->andReturn(['path' => null, 'source' => null, 'error' => null, 'warning' => null]);
+
+        $ffmpegCommand = [];
+        Process::fake(function ($process) use (&$ffmpegCommand) {
+            $command = $process->command;
+            $lastArgument = (string) $command[array_key_last($command)];
+            if (in_array('-progress', $command, true)) {
+                $ffmpegCommand = $command;
+                $handle = fopen($lastArgument, 'wb');
+                ftruncate($handle, 10_000_000);
+                fclose($handle);
+
+                return Process::result(output: "out_time_us=3600000000\ntotal_size=10000000\nprogress=end\n");
+            }
+
+            if (str_starts_with($lastArgument, 'https://')) {
+                return Process::result(output: json_encode([
+                    'format' => ['duration' => '3600'],
+                    'streams' => [
+                        ['index' => 0, 'codec_type' => 'video', 'codec_name' => 'hevc', 'profile' => 'Main 10', 'pix_fmt' => 'yuv420p10le', 'width' => 1280, 'height' => 534],
+                        ['index' => 1, 'codec_type' => 'audio', 'codec_name' => 'aac', 'tags' => ['language' => 'eng']],
+                    ],
+                ], JSON_THROW_ON_ERROR));
+            }
+
+            return Process::result(output: json_encode([
+                'format' => ['duration' => '3600'],
+                'streams' => [
+                    ['codec_type' => 'video', 'codec_name' => 'h264'],
+                    ['codec_type' => 'audio', 'codec_name' => 'aac'],
+                ],
+            ], JSON_THROW_ON_ERROR));
+        });
+
+        app()->call([new ImportFilmohubSeries($import->id), 'handle']);
+
+        $this->assertSame('complete', $import->fresh()->status);
+        $this->assertSame('complete', $item->fresh()->status);
+        $this->assertContains('libx264', $ffmpegCommand);
+        $this->assertContains('scale=trunc(iw/2)*2:trunc(ih/2)*2:flags=lanczos,format=yuv420p,setsar=1', $ffmpegCommand);
+        $this->assertContains('yuv420p', $ffmpegCommand);
+        $this->assertContains('1', $ffmpegCommand);
+    }
+
     public function test_episode_download_failures_include_sanitized_ffmpeg_diagnostics(): void
     {
         Storage::fake('local');
