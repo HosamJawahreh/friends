@@ -2,7 +2,7 @@
     <video id="episode-player" aria-label="{{ $title }}" playsinline preload="metadata" poster="{{ $posterUrl }}">
         <source src="{{ $streamUrl }}" type="video/mp4">
         @if ($subtitleAvailable && $subtitleUrl)
-            <track kind="subtitles" src="{{ $subtitleUrl }}" srclang="en" label="Subtitles">
+            <track kind="subtitles" src="{{ $subtitleUrl }}" srclang="{{ $subtitleLanguage ?? 'en' }}" label="{{ $subtitleLabel ?? 'Subtitles' }}">
         @endif
         Your browser does not support HTML video.
     </video>

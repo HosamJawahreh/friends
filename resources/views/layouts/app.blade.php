@@ -129,7 +129,7 @@
                     <span>Made for the people who know every line.</span>
                     <span>FRIENDS TV · YOUR PRIVATE LIBRARY</span>
                 </div>
-                <div class="footer-app-downloads">
+                <div class="footer-app-downloads" hidden>
                     <a class="android-app-download" href="{{ asset('downloads/friends-tv.apk') }}" download="friends-tv.apk">
                         <span class="android-app-download-mark">
                             <img src="{{ asset('images/branding/friends-tv-app-icon-512.png?v=4') }}" alt="" aria-hidden="true">

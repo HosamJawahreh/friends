@@ -16,6 +16,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'filename',
     'disk_path',
     'subtitle_path',
+    'subtitle_language',
     'is_available',
 ])]
 class Episode extends Model

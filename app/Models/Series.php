@@ -34,6 +34,11 @@ class Series extends Model
         return $this->hasMany(Episode::class);
     }
 
+    public function imports(): HasMany
+    {
+        return $this->hasMany(SeriesImport::class);
+    }
+
     public function getRouteKeyName(): string
     {
         return 'slug';

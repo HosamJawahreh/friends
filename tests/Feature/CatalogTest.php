@@ -24,18 +24,16 @@ class CatalogTest extends TestCase
             ->assertDontSee('href="'.route('home').'#continue"', false);
     }
 
-    public function test_the_authenticated_site_footer_offers_phone_and_smart_screen_apk_downloads(): void
+    public function test_the_authenticated_site_footer_hides_app_downloads(): void
     {
         $this->actingAs(User::factory()->create())
             ->get(route('home'))
             ->assertOk()
-            ->assertSee('Download Android App')
+            ->assertSee('<div class="footer-app-downloads" hidden>', false)
             ->assertSee('href="'.asset('downloads/friends-tv.apk').'"', false)
             ->assertSee('download="friends-tv.apk"', false)
-            ->assertSee('Download TV App')
             ->assertSee('href="'.asset('downloads/friends-tv-smart-screen.apk').'"', false)
-            ->assertSee('download="friends-tv-smart-screen.apk"', false)
-            ->assertSee('images/branding/friends-tv-app-icon-512.png?v=4', false);
+            ->assertSee('download="friends-tv-smart-screen.apk"', false);
     }
 
     public function test_home_offers_a_friends_library_button_without_resume_progress(): void

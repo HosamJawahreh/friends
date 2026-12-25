@@ -7,6 +7,7 @@ use App\Models\Episode;
 use App\Models\Movie;
 use App\Models\MovieImport;
 use App\Models\Series;
+use App\Models\SeriesImport;
 use App\Support\MovieImportReadiness;
 use App\Support\MovieSourceRegistry;
 use Illuminate\Database\Eloquent\Builder;
@@ -79,6 +80,11 @@ class LibraryController extends Controller
                 ->get(),
             'selectedSeriesId' => $selectedSeriesId === false ? null : $selectedSeriesId,
             'search' => $search,
+            'seriesImports' => SeriesImport::query()
+                ->with(['series:id,title,slug', 'items' => fn ($query) => $query->orderBy('season_number')->orderBy('episode_number')])
+                ->latest('id')
+                ->limit(10)
+                ->get(),
         ]);
     }
 }

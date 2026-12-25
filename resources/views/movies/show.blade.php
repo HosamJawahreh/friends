@@ -18,8 +18,10 @@
                     'posterUrl' => route('movies.poster', $movie),
                     'brandLabel' => 'FRIENDS',
                     'mediaLabel' => 'MOVIE',
-                    'subtitleUrl' => null,
-                    'subtitleAvailable' => false,
+                    'subtitleUrl' => $movie->subtitle_path ? route('movies.subtitle', $movie) : null,
+                    'subtitleAvailable' => (bool) $movie->subtitle_path,
+                    'subtitleLanguage' => $movie->subtitle_language ?? 'en',
+                    'subtitleLabel' => $movie->subtitle_language === 'ar' ? 'Arabic' : 'Subtitles',
                 ])
 
                 <div class="player-title-block">

@@ -35,6 +35,10 @@ return [
         ],
     ],
 
+    'subdl' => [
+        'api_key' => env('SUBDL_API_KEY'),
+    ],
+
     'ffmpeg_binary' => env('FFMPEG_BINARY'),
     'ffprobe_binary' => env('FFPROBE_BINARY'),
     'ffmpeg_ca_file' => env('FFMPEG_CA_FILE'),

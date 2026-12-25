@@ -23,7 +23,7 @@
                     <video id="episode-player" aria-label="{{ $episode->title }}" playsinline preload="metadata" poster="{{ $episodePosterUrl }}">
                         <source src="{{ route('episodes.stream', $episode) }}" type="video/mp4">
                         @if ($episode->subtitle_path)
-                            <track kind="subtitles" src="{{ route('episodes.subtitle', $episode) }}" srclang="en" label="Subtitles">
+                            <track kind="subtitles" src="{{ route('episodes.subtitle', $episode) }}" srclang="{{ $episode->subtitle_language ?? 'en' }}" label="{{ $episode->subtitle_language === 'ar' ? 'Arabic' : 'Subtitles' }}">
                         @endif
                         Your browser does not support HTML video.
                     </video>

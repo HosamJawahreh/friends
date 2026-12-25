@@ -186,6 +186,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .site-footer-brand { display: flex; flex-direction: column; gap: 8px; }
 .site-footer-brand span:last-child { letter-spacing: .17em; }
 .footer-app-downloads { display: flex; flex-wrap: wrap; gap: 10px; }
+.footer-app-downloads[hidden] { display: none; }
 .android-app-download { display: inline-flex; min-height: 58px; align-items: center; gap: 12px; padding: 9px 14px; border: 1px solid rgba(232, 135, 81, .22); border-radius: 3px; background: linear-gradient(120deg, rgba(232, 135, 81, .09), rgba(255, 255, 255, .015)); color: #f2eee9; text-decoration: none; transition: border-color .2s ease, background .2s ease, transform .2s ease; }
 .android-app-download:hover { transform: translateY(-2px); border-color: rgba(232, 135, 81, .52); background: linear-gradient(120deg, rgba(232, 135, 81, .15), rgba(255, 255, 255, .025)); }
 .android-app-download:focus-visible { outline: 2px solid var(--orange-light); outline-offset: 3px; }

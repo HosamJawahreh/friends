@@ -8,7 +8,9 @@ use App\Support\PrivateMediaLibrary;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -147,5 +149,24 @@ class MovieController extends Controller
         }
 
         return $mediaLibrary->stream($movie->disk_path, $rangeHeader);
+    }
+
+    public function subtitle(Movie $movie, PrivateMediaLibrary $mediaLibrary): Response
+    {
+        abort_unless($movie->is_available && $movie->subtitle_path, 404);
+        $path = $mediaLibrary->path($movie->subtitle_path);
+        abort_unless($path !== null && is_file($path) && is_readable($path), 404);
+
+        $contents = File::get($path);
+        if (strtolower(pathinfo($path, PATHINFO_EXTENSION)) === 'srt') {
+            $contents = preg_replace('/^(\d{2}:\d{2}:\d{2}),(\d{3}) --> (\d{2}:\d{2}:\d{2}),(\d{3})/m', '$1.$2 --> $3.$4', $contents) ?? $contents;
+            $contents = "WEBVTT\n\n".ltrim($contents, "\xEF\xBB\xBF \t\n\r\0\x0B");
+        }
+
+        return response($contents, 200, [
+            'Cache-Control' => 'private, no-store',
+            'Content-Type' => 'text/vtt; charset=UTF-8',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
     }
 }

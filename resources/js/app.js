@@ -3079,3 +3079,101 @@ if (sourceImports) {
         refreshImports();
     }
 }
+
+const seriesImports = document.querySelector('[data-series-imports]');
+if (seriesImports) {
+    const rows = [...seriesImports.querySelectorAll('[data-series-import-id]')];
+    const pollError = seriesImports.parentElement.querySelector('[data-series-import-poll-error]');
+    const refreshButton = seriesImports.parentElement.querySelector('[data-series-import-refresh]');
+    let timer;
+    const refreshSeriesImports = async () => {
+        try {
+            const response = await fetch(seriesImports.dataset.statusUrl, {
+                headers: { Accept: 'application/json' },
+                credentials: 'same-origin',
+            });
+            if (!response.ok) {
+                if (pollError) {
+                    pollError.textContent = `Could not refresh series import status (HTTP ${response.status}). Reload this page and try again.`;
+                    pollError.hidden = false;
+                }
+
+                return;
+            }
+
+            const data = await response.json();
+            const imports = Array.isArray(data.imports) ? data.imports : [];
+            if (pollError) {
+                pollError.textContent = '';
+                pollError.hidden = true;
+            }
+
+            for (const item of imports) {
+                const row = rows.find((entry) => Number(entry.dataset.seriesImportId) === item.id);
+                if (!row) continue;
+
+                row.dataset.importStatus = item.status;
+                const phase = item.phase || item.status;
+                const progress = Math.min(100, Math.max(0, Number(item.progress_percent) || 0));
+                const active = ['queued', 'starting', 'running', 'finalizing'].includes(item.status);
+                const state = row.querySelector('[data-series-import-state]');
+                for (const status of ['queued', 'starting', 'running', 'complete', 'partial', 'failed', 'cancelled']) {
+                    state.classList.remove(`movie-import-state--${status}`);
+                }
+                state.classList.add(`movie-import-state--${item.status}`);
+                state.textContent = phase;
+                row.querySelector('[data-series-import-count]').textContent = `${item.completed_episodes} of ${item.total_episodes} episodes complete`;
+
+                const currentEpisode = item.current_season_number && item.current_episode_number
+                    ? `Season ${String(item.current_season_number).padStart(2, '0')} · Episode ${String(item.current_episode_number).padStart(2, '0')}`
+                    : phase;
+                row.querySelector('[data-series-import-current]').textContent = currentEpisode;
+                row.querySelector('[data-series-import-percent]').textContent = `${progress}%`;
+                const track = row.querySelector('[data-series-import-track]');
+                track.classList.toggle('is-indeterminate', active && progress < 1);
+                track.setAttribute('aria-valuenow', String(progress));
+                row.querySelector('[data-series-import-bar]').style.width = `${progress}%`;
+                row.querySelector('[data-series-import-error]').textContent = item.error || '';
+
+                const retry = row.querySelector('[data-series-import-retry]');
+                if (retry) retry.hidden = !item.can_retry;
+                const cancel = row.querySelector('[data-series-import-cancel]');
+                if (cancel) cancel.hidden = !active;
+
+                for (const episode of item.items || []) {
+                    const key = `s${String(episode.season_number).padStart(2, '0')}e${String(episode.episode_number).padStart(2, '0')}`;
+                    const listItem = row.querySelector(`[data-series-import-item="${key}"]`);
+                    if (!listItem) continue;
+
+                    const subtitleLabel = {
+                        attached: ' · Arabic subtitles added',
+                        no_match: ' · No Arabic match',
+                        not_configured: ' · SubDL key not configured',
+                        unavailable: ' · SubDL unavailable',
+                    }[episode.subtitle_status] || '';
+                    listItem.textContent = `S${String(episode.season_number).padStart(2, '0')} · E${String(episode.episode_number).padStart(2, '0')} — ${episode.title}: ${episode.phase || episode.status}${subtitleLabel}${episode.error ? ` — ${episode.error}` : ''}`;
+                }
+            }
+
+            const activeImports = imports.some((item) => ['queued', 'starting', 'running', 'finalizing'].includes(item.status));
+            if (!activeImports && timer) {
+                clearInterval(timer);
+                timer = undefined;
+            } else if (activeImports && !timer) {
+                timer = setInterval(refreshSeriesImports, 3000);
+            }
+        } catch (error) {
+            if (pollError) {
+                pollError.textContent = 'Could not refresh series import status. Check your connection and reload this page.';
+                pollError.hidden = false;
+            }
+            console.error('Series import status refresh failed', error);
+        }
+    };
+
+    refreshButton?.addEventListener('click', refreshSeriesImports);
+    if (rows.some((row) => ['queued', 'starting', 'running', 'finalizing'].includes(row.dataset.importStatus))) {
+        timer = setInterval(refreshSeriesImports, 3000);
+        refreshSeriesImports();
+    }
+}

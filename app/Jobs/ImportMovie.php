@@ -9,6 +9,7 @@ use App\Support\MovieImportIdentity;
 use App\Support\MovieLibraryWriter;
 use App\Support\MovieSourceRegistry;
 use App\Support\PosterArtworkGenerator;
+use App\Support\SubdlSubtitleProvider;
 use Illuminate\Contracts\Process\InvokedProcess;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Support\Facades\Http;
@@ -26,7 +27,7 @@ class ImportMovie
 
     public function __construct(public int $importId) {}
 
-    public function handle(MovieImportIdentity $identity, MovieLibraryWriter $writer, PosterArtworkGenerator $posters, MediaResponseUrlValidator $mediaValidator, MovieSourceRegistry $sources, ?ExecutableFinder $executableFinder = null): void
+    public function handle(MovieImportIdentity $identity, MovieLibraryWriter $writer, PosterArtworkGenerator $posters, MediaResponseUrlValidator $mediaValidator, MovieSourceRegistry $sources, SubdlSubtitleProvider $subtitles, ?ExecutableFinder $executableFinder = null): void
     {
         $executableFinder ??= new ExecutableFinder;
         $diagnosticId = (string) Str::uuid();
@@ -172,6 +173,20 @@ class ImportMovie
                 throw new RuntimeException(mb_substr($lastError, 0, 500));
             }
 
+            $year = preg_match('/\b((?:19|20)\d{2})\b/', $import->title, $yearMatch) === 1 ? (int) $yearMatch[1] : null;
+            $subtitle = $subtitles->downloadBestMatch(
+                $import->title,
+                $year,
+                is_string($metadata['imdb_id'] ?? null) ? $metadata['imdb_id'] : null,
+                null,
+                null,
+                $directory.'/Movie.Import.'.$import->getKey(),
+            );
+            $import->source_metadata = array_merge($import->source_metadata ?? [], [
+                'subtitle_status' => $subtitle['status'],
+            ]);
+            $import->save();
+
             $import->update(['phase' => 'Saving movie', 'progress_percent' => 97]);
 
             $name = 'Movie.Import.'.$import->getKey().'.mp4';
@@ -209,10 +224,28 @@ class ImportMovie
                 throw new RuntimeException('Unable to store the verified movie.');
             }
 
+            $subtitleDestination = null;
+            if ($subtitle['path'] !== null) {
+                $subtitleDestination = 'movies/Movie.Import.'.$import->getKey().'.ar.'.pathinfo($subtitle['path'], PATHINFO_EXTENSION);
+                if (! $disk->move($subtitle['path'], $subtitleDestination)) {
+                    $disk->delete($subtitle['path']);
+                    $subtitleDestination = null;
+                    $subtitle['status'] = 'unavailable';
+                    $import->source_metadata = array_merge($import->source_metadata ?? [], [
+                        'subtitle_status' => 'unavailable',
+                    ]);
+                    $import->save();
+                }
+            }
+
             try {
                 $movie = $writer->store($destination, $name, $disk->size($destination), $import->title, $import->description ?? '', $posterPath)['movie'];
                 if (is_array($import->source_metadata)) {
-                    $movie->update(['source_metadata' => $import->source_metadata]);
+                    $movie->update([
+                        'source_metadata' => $import->source_metadata,
+                        'subtitle_path' => $subtitleDestination,
+                        'subtitle_language' => $subtitleDestination === null ? null : 'ar',
+                    ]);
                 }
                 $import->update(['status' => 'complete', 'phase' => 'Complete', 'progress_percent' => 100, 'movie_id' => $movie->getKey()]);
                 Log::info('Movie import completed.', [
@@ -223,7 +256,7 @@ class ImportMovie
                     'downloaded_bytes' => $disk->size($destination),
                 ]);
             } catch (Throwable $exception) {
-                $disk->delete([$destination, $posterPath]);
+                $disk->delete(array_filter([$destination, $posterPath, $subtitleDestination]));
                 throw $exception;
             }
         } catch (MovieImportCancelledException) {

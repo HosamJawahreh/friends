@@ -118,6 +118,48 @@ class MovieTest extends TestCase
             ->assertSee(route('movies.stream', $movie));
     }
 
+    public function test_movie_player_exposes_arabic_subtitles_when_imported(): void
+    {
+        Storage::fake('local');
+        $subtitlePath = 'movies/Sample.Movie.ar.srt';
+        Storage::disk('local')->put($subtitlePath, "1\n00:00:01,000 --> 00:00:02,000\nمرحبا\n");
+        $movie = $this->createMovie('Sample Movie', 'Sample.Movie.mp4');
+        $movie->update(['subtitle_path' => $subtitlePath, 'subtitle_language' => 'ar']);
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('movies.show', $movie))
+            ->assertOk()
+            ->assertSee(route('movies.subtitle', $movie))
+            ->assertSee('srclang="ar" label="Arabic"', false);
+    }
+
+    public function test_movie_subtitle_endpoint_serves_srt_as_private_webvtt(): void
+    {
+        Storage::fake('local');
+        $subtitlePath = 'movies/Sample.Movie.ar.srt';
+        Storage::disk('local')->put($subtitlePath, "1\n00:00:01,000 --> 00:00:02,000\nمرحبا\n");
+        $movie = $this->createMovie('Sample Movie', 'Sample.Movie.mp4');
+        $movie->update(['subtitle_path' => $subtitlePath, 'subtitle_language' => 'ar']);
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('movies.subtitle', $movie))
+            ->assertOk()
+            ->assertHeader('Content-Type', 'text/vtt; charset=UTF-8')
+            ->assertHeader('Cache-Control', 'no-store, private')
+            ->assertSee('WEBVTT')
+            ->assertSee('00:00:01.000 --> 00:00:02.000', false)
+            ->assertSee('مرحبا');
+    }
+
+    public function test_unavailable_movies_do_not_serve_subtitles(): void
+    {
+        $movie = $this->createMovie('Unavailable Movie', 'Unavailable.Movie.mp4', false);
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('movies.subtitle', $movie))
+            ->assertNotFound();
+    }
+
     public function test_movie_progress_is_saved_separately_for_each_user_and_capped_to_duration(): void
     {
         $movie = $this->createMovie('Movie Night', 'Movie.Night.mp4');

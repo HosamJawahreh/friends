@@ -9,6 +9,7 @@ use App\Http\Controllers\Admin\MoviePreparationController;
 use App\Http\Controllers\Admin\MovieUploadController;
 use App\Http\Controllers\Admin\MovieUploadSessionController;
 use App\Http\Controllers\Admin\SeriesEpisodeUploadSessionController;
+use App\Http\Controllers\Admin\SeriesImportController;
 use App\Http\Controllers\Admin\SeriesUploadController;
 use App\Http\Controllers\Admin\UserManagementController;
 use App\Http\Controllers\Auth\PasswordResetController;
@@ -52,6 +53,7 @@ Route::middleware(['auth', EnsureUserDeviceSession::class, EnsurePasswordChanged
     Route::get('/movies/{movie}', [MovieController::class, 'show'])->name('movies.show');
     Route::get('/movies/{movie}/poster', [MovieController::class, 'poster'])->name('movies.poster');
     Route::get('/movies/{movie}/stream', [MovieController::class, 'stream'])->name('movies.stream');
+    Route::get('/movies/{movie}/subtitles', [MovieController::class, 'subtitle'])->name('movies.subtitle');
     Route::post('/movies/{movie}/progress', [MovieProgressController::class, 'store'])->name('movies.progress');
     Route::get('/series/{series}', [SeriesController::class, 'show'])->name('series.show');
     Route::get('/series/{series}/poster', [SeriesController::class, 'poster'])->name('series.poster');
@@ -78,6 +80,21 @@ Route::middleware(['auth', EnsureUserDeviceSession::class, EnsurePasswordChanged
     Route::middleware('can:manage-users')->prefix('manage/library')->name('admin.library.')->group(function (): void {
         Route::get('/', [LibraryController::class, 'index'])->name('index');
         Route::get('/series/create', [LibraryController::class, 'createSeries'])->name('series.create');
+        Route::get('/series/import/search', [SeriesImportController::class, 'search'])
+            ->middleware('throttle:movie-source-search')
+            ->name('series.import.search');
+        Route::post('/series/imports', [SeriesImportController::class, 'store'])
+            ->middleware('throttle:movie-import-store')
+            ->name('series.imports.store');
+        Route::get('/series/imports/status', [SeriesImportController::class, 'index'])
+            ->middleware('throttle:movie-import-status')
+            ->name('series.imports.status');
+        Route::post('/series/imports/{seriesImport}/retry', [SeriesImportController::class, 'retry'])
+            ->middleware('throttle:movie-import-start')
+            ->name('series.imports.retry');
+        Route::delete('/series/imports/{seriesImport}', [SeriesImportController::class, 'destroy'])
+            ->middleware('throttle:movie-import-destroy')
+            ->name('series.imports.destroy');
         Route::post('/movies', [MovieUploadController::class, 'store'])
             ->middleware('throttle:10,1')
             ->name('movies.store');

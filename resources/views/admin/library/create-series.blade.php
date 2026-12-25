@@ -15,8 +15,31 @@
         @if (session('status'))
             <div class="library-studio-status" role="status">{{ session('status') }}</div>
         @endif
+        @if (session('error'))
+            <div class="library-studio-status" role="alert">{{ session('error') }}</div>
+        @endif
 
         <div class="library-studio-column library-studio-single-column">
+            <section class="admin-panel series-create-panel">
+                <div class="upload-panel-heading">
+                    <div>
+                        <div class="eyebrow">IMPORT A COMPLETE SERIES</div>
+                        <h2>Filmohub series import</h2>
+                        <p class="admin-panel-copy">Inspect the series page, then queue all available non-dubbed 720p episodes. Existing episodes in your library are kept.</p>
+                    </div>
+                </div>
+                <form class="series-create-form" method="GET" action="{{ route('admin.library.series.import.search') }}">
+                    <label class="movie-upload-field">
+                        Filmohub series page
+                        <input name="url" type="url" value="{{ old('url') }}" maxlength="2048" required autocomplete="url" placeholder="https://www.filmohub.com/foreign/tv/sherlock">
+                        @error('url') <span class="form-error">{{ $message }}</span> @enderror
+                    </label>
+                    <button class="button button-primary" type="submit">Inspect series <span aria-hidden="true">⌕</span></button>
+                </form>
+            </section>
+
+            @include('admin.library.partials.series-imports', ['seriesImports' => $seriesImports])
+
             <section class="admin-panel series-create-panel">
                 <div class="upload-panel-heading">
                     <div>

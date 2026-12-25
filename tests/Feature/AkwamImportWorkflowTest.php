@@ -71,7 +71,7 @@ class AkwamImportWorkflowTest extends TestCase
         );
     }
 
-    public function test_import_falls_back_from_qfilm_to_akwam_and_records_the_successful_provider(): void
+    public function test_import_falls_back_to_akwam_and_attaches_the_best_matching_arabic_subtitle(): void
     {
         Storage::fake('local');
         Process::preventStrayProcesses();
@@ -83,6 +83,7 @@ class AkwamImportWorkflowTest extends TestCase
             'services.ffmpeg_binary' => '/usr/bin/true',
             'services.ffprobe_binary' => '/usr/bin/true',
             'services.ffmpeg_ca_file' => $caFile,
+            'services.subdl.api_key' => 'test-subdl-key',
         ]);
         Http::fake([
             'qfilm.tv/download/movie/2e4b1526d' => Http::response('<a href="https://liiivideo.com/dl/fail480_h">480p direct</a>', 200),
@@ -94,6 +95,20 @@ class AkwamImportWorkflowTest extends TestCase
                 'Content-Length' => '1',
                 'Accept-Ranges' => 'bytes',
             ]),
+            'api.subdl.com/api/v1/subtitles*' => Http::response(['subtitles' => [[
+                'language' => 'Arabic',
+                'release_name' => '12.Angry.Men.1957.ar.srt',
+                'hi' => false,
+                'files' => [[
+                    'file_name' => '12.Angry.Men.1957.ar.srt',
+                    'url' => 'https://dl.subdl.com/subtitle/12/angry-men',
+                ]],
+            ]]], 200),
+            'dl.subdl.com/subtitle/12/angry-men' => Http::response(
+                "1\n00:00:01,000 --> 00:00:02,000\nمرحبا\n",
+                200,
+                ['Content-Type' => 'text/plain; charset=UTF-8'],
+            ),
         ]);
         Http::preventStrayRequests();
         Process::fake(function ($process) {
@@ -137,6 +152,7 @@ class AkwamImportWorkflowTest extends TestCase
             'source_metadata' => [
                 'provider' => 'QFilm',
                 'selected_quality' => '720p',
+                'imdb_id' => 'tt0050083',
                 'selected_download_page_url' => 'https://qfilm.tv/download/movie/2e4b1526d',
                 'download_candidates' => [
                     [
@@ -162,6 +178,10 @@ class AkwamImportWorkflowTest extends TestCase
         $this->assertSame('Akwam', $import->fresh()->source_metadata['selected_provider']);
         $this->assertSame('480p', $import->fresh()->source_metadata['selected_quality']);
         $this->assertSame(self::MEDIA_HOST, $import->fresh()->source_metadata['selected_server']);
+        $movie = Movie::query()->sole();
+        $this->assertSame('ar', $movie->subtitle_language);
+        $this->assertSame('attached', $movie->source_metadata['subtitle_status']);
+        Storage::disk('local')->assertExists($movie->subtitle_path);
     }
 
     public function test_failed_akwam_import_can_be_retried_by_the_provider_neutral_status_controller(): void

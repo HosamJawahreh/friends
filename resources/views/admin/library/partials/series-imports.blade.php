@@ -1,0 +1,74 @@
+<section class="admin-panel library-managed-panel movie-imports-panel" aria-labelledby="series-imports-title">
+    <div class="library-managed-toolbar movie-imports-toolbar">
+        <div>
+            <div class="eyebrow">SERIES TRANSFERS</div>
+            <h2 id="series-imports-title">Series downloads</h2>
+        </div>
+        <button class="text-button" type="button" data-series-import-refresh>Refresh status <span aria-hidden="true">↻</span></button>
+    </div>
+    <p class="movie-import-poll-error" data-series-import-poll-error role="status" hidden></p>
+    <p class="movie-import-empty" data-series-import-empty @if ($seriesImports->isNotEmpty()) hidden @endif>No series downloads yet.</p>
+    <ul class="movie-import-list" data-series-imports data-status-url="{{ route('admin.library.series.imports.status') }}">
+        @foreach ($seriesImports as $import)
+            @php
+                $isActive = in_array($import->status, ['queued', 'starting', 'running', 'finalizing'], true);
+                $progress = (int) $import->progress_percent;
+            @endphp
+            <li class="movie-import-row" data-series-import-id="{{ $import->id }}" data-import-status="{{ $import->status }}">
+                <div class="movie-import-main">
+                    <div class="movie-import-heading">
+                        <div class="movie-import-title-group">
+                            <strong>{{ $import->title }}</strong>
+                            <small data-series-import-count>{{ $import->completed_episodes }} of {{ $import->total_episodes }} episodes complete</small>
+                        </div>
+                        <span class="movie-import-state movie-import-state--{{ $import->status }}" data-series-import-state>{{ $import->phase ?? ucfirst($import->status) }}</span>
+                    </div>
+                    <div class="movie-import-progress">
+                        <div class="movie-import-progress-heading">
+                            <span data-series-import-current>
+                                @if ($import->current_season_number && $import->current_episode_number)
+                                    Season {{ str_pad((string) $import->current_season_number, 2, '0', STR_PAD_LEFT) }} · Episode {{ str_pad((string) $import->current_episode_number, 2, '0', STR_PAD_LEFT) }}
+                                @else
+                                    {{ $import->phase ?? ucfirst($import->status) }}
+                                @endif
+                            </span>
+                            <strong data-series-import-percent>{{ $progress }}%</strong>
+                        </div>
+                        <div class="movie-import-progress-track upload-progress-track {{ $isActive && $progress < 1 ? 'is-indeterminate' : '' }}" role="progressbar" aria-label="Series import progress for {{ $import->title }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ $progress }}" data-series-import-track>
+                            <span style="width:{{ $progress }}%" data-series-import-bar></span>
+                        </div>
+                        <small class="movie-import-progress-detail" data-series-import-error>{{ $import->error }}</small>
+                    </div>
+                    <ul class="series-import-episodes" data-series-import-items>
+                        @foreach ($import->items as $item)
+                            <li data-series-import-item="{{ sprintf('s%02de%02d', $item->season_number, $item->episode_number) }}">
+                                S{{ str_pad((string) $item->season_number, 2, '0', STR_PAD_LEFT) }} · E{{ str_pad((string) $item->episode_number, 2, '0', STR_PAD_LEFT) }} — {{ $item->title }}: {{ $item->phase ?? ucfirst($item->status) }}
+                                @if ($item->subtitle_status === 'attached')
+                                    · Arabic subtitles added
+                                @elseif ($item->subtitle_status === 'no_match')
+                                    · No Arabic match
+                                @elseif ($item->subtitle_status === 'not_configured')
+                                    · SubDL key not configured
+                                @elseif ($item->subtitle_status === 'unavailable')
+                                    · SubDL unavailable
+                                @endif
+                                @if ($item->error) — {{ $item->error }} @endif
+                            </li>
+                        @endforeach
+                    </ul>
+                </div>
+                <div class="movie-import-actions">
+                    <form method="POST" action="{{ route('admin.library.series.imports.retry', $import) }}" data-series-import-retry @if (! in_array($import->status, ['partial', 'failed'], true) || ! $import->items->contains(fn ($item) => $item->status === 'failed')) hidden @endif>
+                        @csrf
+                        <button class="text-button" type="submit">Retry failed episodes <span aria-hidden="true">↻</span></button>
+                    </form>
+                    <form method="POST" action="{{ route('admin.library.series.imports.destroy', $import) }}" data-series-import-cancel @if (! $isActive) hidden @endif onsubmit="return confirm('Cancel this series import?')">
+                        @csrf
+                        @method('DELETE')
+                        <button class="text-button movie-import-cancel" type="submit">Cancel import</button>
+                    </form>
+                </div>
+            </li>
+        @endforeach
+    </ul>
+</section>

@@ -12,6 +12,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'filename',
     'disk_path',
     'poster_path',
+    'subtitle_path',
+    'subtitle_language',
     'file_size_bytes',
     'is_available',
     'upload_id',
