@@ -138,6 +138,7 @@ class MovieTest extends TestCase
             ->assertSee('id="movie-search"', false)
             ->assertSee('data-home-search-shortcut', false)
             ->assertSee(route('home').'#movie-search', false)
+            ->assertSee('data-home-library-search-loading', false)
             ->assertSee('Download this movie')
             ->assertSee(route('admin.library.movies.source-search', ['title' => 'Unknown Title']), false)
             ->assertSee('Download this series')

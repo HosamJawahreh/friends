@@ -51,7 +51,11 @@
                     </button>
                 </form>
             </div>
-            <p id="library-search-feedback" class="library-search-feedback sr-only" data-search-feedback role="status" aria-live="polite"></p>
+            <div class="home-library-search-loading" data-home-library-search-loading aria-hidden="true" hidden>
+                <span class="home-library-search-spinner"></span>
+                <span>Searching Friends Library…</span>
+            </div>
+            <p id="library-search-feedback" class="library-search-feedback home-library-search-feedback sr-only" data-search-feedback role="status" aria-live="polite"></p>
 
             <nav class="library-filter-tabs" aria-label="Filter library">
                 @foreach (['all' => __('All'), 'movies' => __('Movies'), 'series' => __('Series')] as $filter => $label)
