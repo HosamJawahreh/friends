@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\Storage;
 use Throwable;
 use ZipArchive;
 
-class SubsourceSubtitleProvider implements SubtitleProvider
+class SubsourceSubtitleProvider implements SubtitleProvider, SubtitleSearchProvider
 {
     public const CACHE_HOURS = 6;
 
@@ -29,7 +29,114 @@ class SubsourceSubtitleProvider implements SubtitleProvider
 
     private const MAX_API_ATTEMPTS = 3;
 
-    public function __construct(private SubtitleReleaseMatcher $releaseMatcher) {}
+    public function __construct(
+        private SubtitleReleaseMatcher $releaseMatcher,
+        private SubtitleProviderRateLimiter $rateLimiter,
+    ) {}
+
+    public function code(): string
+    {
+        return 'subsource';
+    }
+
+    public function name(): string
+    {
+        return 'SubSource';
+    }
+
+    public function prepareSearch(SubtitleSearchQuery $query): array
+    {
+        if (! config('services.subtitle_search.providers.subsource.enabled', true)) {
+            return ['status' => 'disabled'];
+        }
+
+        $apiKey = config('services.subsource.api_key');
+        $baseUrl = $this->apiBaseUrl();
+        if (! is_string($apiKey) || trim($apiKey) === '') {
+            return ['status' => 'not_configured'];
+        }
+        if ($baseUrl === null) {
+            return ['status' => 'unavailable'];
+        }
+
+        $timeoutSeconds = $query->remainingTimeoutSeconds(
+            (int) config('services.subtitle_search.timeout_seconds', 5),
+        );
+        if ($timeoutSeconds === 0 || ! $this->rateLimiter->wait($this->code(), $query->deadlineAt)) {
+            return ['status' => 'unavailable'];
+        }
+
+        $searchQuery = $this->searchQuery($query->title, $query->imdbId);
+
+        return [
+            'url' => $baseUrl.'/movies/search',
+            'query' => $searchQuery,
+            'headers' => ['X-API-Key' => trim($apiKey)],
+            'timeout' => $timeoutSeconds,
+        ];
+    }
+
+    public function candidatesFromResponse(
+        SubtitleSearchQuery $query,
+        Response|Throwable $response,
+    ): array {
+        if ($response instanceof Throwable) {
+            Log::notice('SubSource subtitle search request failed.', [
+                'exception' => $response::class,
+                'season' => $query->seasonNumber,
+                'episode' => $query->episodeNumber,
+            ]);
+
+            return ['status' => 'unavailable', 'results' => []];
+        }
+
+        if (! $response->successful()) {
+            Log::notice('SubSource subtitle search returned a non-success response.', [
+                'http_status' => $response->status(),
+                'season' => $query->seasonNumber,
+                'episode' => $query->episodeNumber,
+            ]);
+
+            return ['status' => 'unavailable', 'results' => []];
+        }
+
+        $payload = $response->json();
+        if (! is_array($payload) || ($payload['success'] ?? null) !== true
+            || ! is_array($payload['data'] ?? null)) {
+            Log::notice('SubSource subtitle search returned an invalid response payload.', [
+                'season' => $query->seasonNumber,
+                'episode' => $query->episodeNumber,
+            ]);
+
+            return ['status' => 'unavailable', 'results' => []];
+        }
+
+        $baseUrl = $this->apiBaseUrl();
+        if ($baseUrl !== null) {
+            $cacheKey = 'subsource:response:'.hash(
+                'sha256',
+                $baseUrl.'/movies/search?'.http_build_query($this->searchQuery($query->title, $query->imdbId)),
+            );
+            try {
+                Cache::put($cacheKey, $payload, now()->addHours(self::CACHE_HOURS));
+            } catch (Throwable $exception) {
+                Log::notice('SubSource subtitle search response could not be cached.', [
+                    'exception' => $exception::class,
+                ]);
+            }
+        }
+
+        return $this->searchCandidates(
+            $query->title,
+            $query->year,
+            $query->imdbId,
+            $query->seasonNumber,
+            $query->episodeNumber,
+            $query->languageCode,
+            $query->releaseName,
+            $query->deadlineAt,
+        );
+    }
 
     /**
      * @return array{
@@ -44,8 +151,9 @@ class SubsourceSubtitleProvider implements SubtitleProvider
         ?string $imdbId,
         ?int $seasonNumber,
         ?int $episodeNumber,
-        string $languageCode,
+        ?string $languageCode,
         ?string $videoReleaseName = null,
+        ?float $deadlineAt = null,
     ): array {
         $title = trim($title);
         if ($title === '' || (($seasonNumber === null) !== ($episodeNumber === null))
@@ -58,13 +166,21 @@ class SubsourceSubtitleProvider implements SubtitleProvider
             return ['status' => 'not_configured', 'results' => []];
         }
 
-        $languageName = $this->languageName($languageCode);
+        $languageName = $languageCode === null ? null : $this->languageName($languageCode);
         $baseUrl = $this->apiBaseUrl();
-        if ($languageName === null || $baseUrl === null) {
+        if (($languageCode !== null && $languageName === null) || $baseUrl === null) {
             return ['status' => 'unavailable', 'results' => []];
         }
 
-        $searchPayload = $this->searchPayload($baseUrl, $title, $imdbId, false);
+        $timeoutSeconds = $this->remainingTimeoutSeconds(
+            $deadlineAt,
+            max(1, (int) config('services.subtitle_search.timeout_seconds', 5)),
+        );
+        if ($timeoutSeconds === null) {
+            return ['status' => 'unavailable', 'results' => []];
+        }
+
+        $searchPayload = $this->searchPayload($baseUrl, $title, $imdbId, false, $timeoutSeconds, 1, $deadlineAt);
         if ($searchPayload === null) {
             return ['status' => 'unavailable', 'results' => []];
         }
@@ -82,6 +198,9 @@ class SubsourceSubtitleProvider implements SubtitleProvider
                 '/movies/search',
                 ['searchType' => 'text', 'q' => $this->searchTitle($title)],
                 false,
+                $timeoutSeconds,
+                1,
+                $deadlineAt,
             );
             if ($textSearchPayload === null) {
                 return ['status' => 'unavailable', 'results' => []];
@@ -96,6 +215,7 @@ class SubsourceSubtitleProvider implements SubtitleProvider
             );
         }
 
+        $mediaResults = array_slice($mediaResults, 0, 3);
         $results = [];
         $partial = false;
         foreach ($mediaResults as $mediaResult) {
@@ -109,11 +229,14 @@ class SubsourceSubtitleProvider implements SubtitleProvider
                 '/subtitles',
                 [
                     'movieId' => $movieId,
-                    'language' => $languageName,
+                    ...($languageName === null ? [] : ['language' => $languageName]),
                     'hearingImpaired' => false,
                     'page' => 1,
                 ],
                 false,
+                $timeoutSeconds,
+                1,
+                $deadlineAt,
             );
             if ($payload === null) {
                 $partial = true;
@@ -129,16 +252,29 @@ class SubsourceSubtitleProvider implements SubtitleProvider
             );
 
             for ($page = 2; $page <= $pageCount; $page++) {
+                $pageTimeout = $this->remainingTimeoutSeconds(
+                    $deadlineAt,
+                    max(1, (int) config('services.subtitle_search.timeout_seconds', 5)),
+                );
+                if ($pageTimeout === null) {
+                    $partial = true;
+
+                    break;
+                }
+
                 $pagePayload = $this->cachedPayload(
                     $baseUrl,
                     '/subtitles',
                     [
                         'movieId' => $movieId,
-                        'language' => $languageName,
+                        ...($languageName === null ? [] : ['language' => $languageName]),
                         'hearingImpaired' => false,
                         'page' => $page,
                     ],
                     false,
+                    $pageTimeout,
+                    1,
+                    $deadlineAt,
                 );
                 if ($pagePayload === null) {
                     $partial = true;
@@ -153,6 +289,11 @@ class SubsourceSubtitleProvider implements SubtitleProvider
                 $payload['data'],
                 fn (mixed $candidate): bool => is_array($candidate)
                     && $this->isLanguageCandidate($candidate, $movieId, $languageCode)
+                    && ($seasonNumber === null || $this->candidateMatchesEpisode(
+                        $this->releaseNames($candidate),
+                        $seasonNumber,
+                        $episodeNumber,
+                    ))
                     && (! $this->releaseMatcher->hasFeatures($videoReleaseName)
                         || $this->matchesSelectedRelease($videoReleaseName, $this->releaseNames($candidate))),
             ));
@@ -170,6 +311,10 @@ class SubsourceSubtitleProvider implements SubtitleProvider
 
                 $releaseNames = $this->releaseNames($candidate);
                 $releaseName = $releaseNames[0] ?? '';
+                $candidateLanguage = $this->languageCodeForName($candidate['language'] ?? null);
+                if ($candidateLanguage === null) {
+                    continue;
+                }
                 $filename = $candidate['fileName'] ?? $candidate['filename'] ?? null;
 
                 $results[] = [
@@ -177,12 +322,20 @@ class SubsourceSubtitleProvider implements SubtitleProvider
                     'subtitle_id' => $subtitleId,
                     'movie_id' => $movieId,
                     'base_url' => $baseUrl,
-                    'language' => strtolower($languageCode),
-                    'language_label' => ucfirst($languageName),
+                    'language' => $candidateLanguage,
+                    'language_label' => ucfirst((string) $this->languageName($candidateLanguage)),
                     'release_name' => mb_substr($releaseName, 0, 180),
                     'filename' => is_string($filename) && trim($filename) !== ''
                         ? basename(trim($filename))
                         : ($releaseName !== '' ? mb_substr($releaseName, 0, 180) : 'Subtitle file'),
+                    'identity_match' => $this->validImdbId($imdbId),
+                    'episode_match' => true,
+                    'release_compatible' => $this->releaseMatcher->hasFeatures($videoReleaseName)
+                        ? $this->matchesSelectedRelease($videoReleaseName, $releaseNames)
+                        : null,
+                    'format_valid' => is_string($filename)
+                        && in_array(strtolower(pathinfo($filename, PATHINFO_EXTENSION)), ['srt', 'vtt'], true),
+                    'translation_type' => $this->translationType($candidate),
                 ];
             }
 
@@ -227,11 +380,13 @@ class SubsourceSubtitleProvider implements SubtitleProvider
             $episodeNumber,
             is_string($candidate['release_name'] ?? null) ? $candidate['release_name'] : null,
             is_string($candidate['language'] ?? null) ? $candidate['language'] : null,
-            false,
+            strtolower((string) ($candidate['language'] ?? '')) === 'ar',
         );
 
         if (! is_array($subtitle) || ! is_string($subtitle['contents'] ?? null)
             || ! is_string($subtitle['extension'] ?? null)) {
+            $this->invalidateDownloadCache($subtitleId);
+
             return null;
         }
 
@@ -406,11 +561,14 @@ class SubsourceSubtitleProvider implements SubtitleProvider
                         $releaseName,
                     );
                     if ($subtitle === null) {
+                        $this->invalidateDownloadCache($subtitleId);
                         $hadDownloadFailure = true;
 
                         continue;
                     }
                     if ($subtitle === []) {
+                        $this->invalidateDownloadCache($subtitleId);
+
                         continue;
                     }
 
@@ -477,23 +635,32 @@ class SubsourceSubtitleProvider implements SubtitleProvider
     /**
      * @return array{success: true, data: array<mixed>}|null
      */
-    private function searchPayload(string $baseUrl, string $title, ?string $imdbId, bool $refreshCache): ?array
-    {
-        if ($this->validImdbId($imdbId)) {
-            return $this->cachedPayload(
-                $baseUrl,
-                '/movies/search',
-                ['searchType' => 'imdb', 'imdb' => $imdbId],
-                $refreshCache,
-            );
-        }
-
+    private function searchPayload(
+        string $baseUrl,
+        string $title,
+        ?string $imdbId,
+        bool $refreshCache,
+        int $timeoutSeconds = 20,
+        int $maxAttempts = self::MAX_API_ATTEMPTS,
+        ?float $deadlineAt = null,
+    ): ?array {
         return $this->cachedPayload(
             $baseUrl,
             '/movies/search',
-            ['searchType' => 'text', 'q' => $this->searchTitle($title)],
+            $this->searchQuery($title, $imdbId),
             $refreshCache,
+            $timeoutSeconds,
+            $maxAttempts,
+            $deadlineAt,
         );
+    }
+
+    /** @return array{searchType: 'imdb', imdb: string}|array{searchType: 'text', q: string} */
+    private function searchQuery(string $title, ?string $imdbId): array
+    {
+        return $this->validImdbId($imdbId)
+            ? ['searchType' => 'imdb', 'imdb' => $imdbId]
+            : ['searchType' => 'text', 'q' => $this->searchTitle($title)];
     }
 
     /**
@@ -561,8 +728,15 @@ class SubsourceSubtitleProvider implements SubtitleProvider
      * @param  array<string, int|string|bool>  $query
      * @return array{success: true, data: array<mixed>}|null
      */
-    private function cachedPayload(string $baseUrl, string $path, array $query, bool $refreshCache): ?array
-    {
+    private function cachedPayload(
+        string $baseUrl,
+        string $path,
+        array $query,
+        bool $refreshCache,
+        int $timeoutSeconds = 20,
+        int $maxAttempts = self::MAX_API_ATTEMPTS,
+        ?float $deadlineAt = null,
+    ): ?array {
         $url = $baseUrl.$path;
         $cacheKey = 'subsource:response:'.hash('sha256', $url.'?'.http_build_query($query));
 
@@ -580,7 +754,12 @@ class SubsourceSubtitleProvider implements SubtitleProvider
         }
 
         try {
-            $response = $this->throttledGet($url, $query);
+            $requestTimeout = $this->remainingTimeoutSeconds($deadlineAt, $timeoutSeconds);
+            if ($requestTimeout === null) {
+                return null;
+            }
+
+            $response = $this->throttledGet($url, $query, $requestTimeout, $maxAttempts, $deadlineAt);
         } catch (Throwable $exception) {
             Log::notice('SubSource subtitle API request could not be completed.', [
                 'exception' => $exception::class,
@@ -621,8 +800,13 @@ class SubsourceSubtitleProvider implements SubtitleProvider
         return $payload;
     }
 
-    private function throttledGet(string $url, array $query): Response
-    {
+    private function throttledGet(
+        string $url,
+        array $query,
+        int $timeoutSeconds = 20,
+        int $maxAttempts = self::MAX_API_ATTEMPTS,
+        ?float $deadlineAt = null,
+    ): Response {
         $apiKey = trim((string) config('services.subsource.api_key'));
         $attempt = 0;
 
@@ -630,25 +814,38 @@ class SubsourceSubtitleProvider implements SubtitleProvider
             $attempt++;
 
             try {
-                $response = Cache::lock('subsource:request-interval', 30)->block(30, function () use ($url, $query, $apiKey): Response {
-                    $lastRequestAt = Cache::get('subsource:last-request-at');
-                    if (is_numeric($lastRequestAt)) {
-                        $delay = 1 - (microtime(true) - (float) $lastRequestAt);
-                        if ($delay > 0) {
-                            usleep((int) ceil($delay * 1_000_000));
-                        }
+                if ($deadlineAt === null) {
+                    $response = Cache::lock('subsource:request-interval', 30)
+                        ->block(30, function () use ($url, $query, $apiKey, $timeoutSeconds): Response {
+                            $lastRequestAt = Cache::get('subsource:last-request-at');
+                            if (is_numeric($lastRequestAt)) {
+                                $delay = 1 - (microtime(true) - (float) $lastRequestAt);
+                                if ($delay > 0) {
+                                    usleep((int) ceil($delay * 1_000_000));
+                                }
+                            }
+
+                            Cache::put('subsource:last-request-at', microtime(true), now()->addMinutes(2));
+
+                            return Http::withHeaders(['X-API-Key' => $apiKey])
+                                ->connectTimeout(5)
+                                ->timeout($timeoutSeconds)
+                                ->withoutRedirecting()
+                                ->get($url, $query);
+                        });
+                } else {
+                    if (! $this->rateLimiter->wait($this->code(), $deadlineAt)) {
+                        throw new ConnectionException('Subtitle search deadline exceeded.');
                     }
 
-                    Cache::put('subsource:last-request-at', microtime(true), now()->addMinutes(2));
-
-                    return Http::withHeaders(['X-API-Key' => $apiKey])
+                    $response = Http::withHeaders(['X-API-Key' => $apiKey])
                         ->connectTimeout(5)
-                        ->timeout(20)
+                        ->timeout($timeoutSeconds)
                         ->withoutRedirecting()
                         ->get($url, $query);
-                });
+                }
             } catch (ConnectionException $exception) {
-                if ($attempt >= self::MAX_API_ATTEMPTS) {
+                if ($attempt >= $maxAttempts) {
                     throw $exception;
                 }
 
@@ -656,7 +853,7 @@ class SubsourceSubtitleProvider implements SubtitleProvider
             }
 
             if (
-                $attempt >= self::MAX_API_ATTEMPTS
+                $attempt >= $maxAttempts
                 || (! $response->serverError() && $response->status() !== 429)
             ) {
                 return $response;
@@ -722,6 +919,29 @@ class SubsourceSubtitleProvider implements SubtitleProvider
         return $download;
     }
 
+    private function invalidateDownloadCache(int $subtitleId): void
+    {
+        try {
+            Cache::forget('subsource:download:'.$subtitleId);
+        } catch (Throwable $exception) {
+            Log::notice('Invalid SubSource subtitle cache entry could not be removed.', [
+                'exception' => $exception::class,
+                'subtitle_id' => $subtitleId,
+            ]);
+        }
+    }
+
+    private function remainingTimeoutSeconds(?float $deadlineAt, int $maximum): ?int
+    {
+        if ($deadlineAt === null) {
+            return max(1, $maximum);
+        }
+
+        $remaining = (int) ceil($deadlineAt - microtime(true));
+
+        return $remaining > 0 ? min(max(1, $maximum), $remaining) : null;
+    }
+
     private function filenameFromHeader(Response $response): string
     {
         $disposition = (string) $response->header('Content-Disposition');
@@ -748,57 +968,144 @@ class SubsourceSubtitleProvider implements SubtitleProvider
     }
 
     /** @param array<string, mixed> $candidate */
-    private function isLanguageCandidate(array $candidate, int $movieId, string $languageCode): bool
+    private function isLanguageCandidate(array $candidate, int $movieId, ?string $languageCode): bool
     {
-        $language = mb_strtolower(trim((string) ($candidate['language'] ?? '')));
-        $languageName = $this->languageName($languageCode);
+        $candidateLanguage = $this->languageCodeForName($candidate['language'] ?? null);
 
         return (string) ($candidate['movieId'] ?? '') === (string) $movieId
-            && $languageName !== null
-            && in_array($language, [$languageName, strtolower($languageCode)], true)
+            && $candidateLanguage !== null
+            && ($languageCode === null || $candidateLanguage === strtolower($languageCode))
             && ! $this->isTrue($candidate['hearingImpaired'] ?? false)
             && filter_var($candidate['subtitleId'] ?? null, FILTER_VALIDATE_INT) !== false;
     }
 
+    private function languageCodeForName(mixed $language): ?string
+    {
+        if (! is_string($language)) {
+            return null;
+        }
+
+        $language = mb_strtolower(trim($language));
+        $aliases = [
+            'ara' => 'ar',
+            'eng' => 'en',
+            'rus' => 'ru',
+            'tur' => 'tr',
+            'fre' => 'fr',
+            'fra' => 'fr',
+            'ger' => 'de',
+            'deu' => 'de',
+            'spa' => 'es',
+            'ita' => 'it',
+            'por' => 'pt',
+            'hin' => 'hi',
+            'jpn' => 'ja',
+            'kor' => 'ko',
+            'chi' => 'zh',
+            'zho' => 'zh',
+        ];
+        $language = $aliases[$language] ?? $language;
+        if (array_key_exists($language, self::LANGUAGE_NAMES)) {
+            return $language;
+        }
+
+        $code = array_search($language, self::LANGUAGE_NAMES, true);
+
+        return is_string($code) ? $code : null;
+    }
+
     private function languageName(string $languageCode): ?string
     {
-        return match (strtolower($languageCode)) {
-            'ar' => 'arabic',
-            'en' => 'english',
-            'fr' => 'french',
-            'de' => 'german',
-            'es' => 'spanish',
-            'it' => 'italian',
-            'pt' => 'portuguese',
-            'ru' => 'russian',
-            'tr' => 'turkish',
-            'hi' => 'hindi',
-            'ja' => 'japanese',
-            'ko' => 'korean',
-            'zh' => 'chinese',
-            'nl' => 'dutch',
-            'sv' => 'swedish',
-            'pl' => 'polish',
-            'he' => 'hebrew',
-            'el' => 'greek',
-            'id' => 'indonesian',
-            'th' => 'thai',
-            'uk' => 'ukrainian',
-            'fa' => 'persian',
-            'ro' => 'romanian',
-            'cs' => 'czech',
-            'hu' => 'hungarian',
-            'da' => 'danish',
-            'fi' => 'finnish',
-            'no' => 'norwegian',
-            'sr' => 'serbian',
-            'hr' => 'croatian',
-            'bn' => 'bengali',
-            'ur' => 'urdu',
-            'vi' => 'vietnamese',
-            'ms' => 'malay',
-            default => null,
-        };
+        return self::LANGUAGE_NAMES[strtolower($languageCode)] ?? null;
+    }
+
+    private const LANGUAGE_NAMES = [
+        'ar' => 'arabic',
+        'en' => 'english',
+        'fr' => 'french',
+        'de' => 'german',
+        'es' => 'spanish',
+        'it' => 'italian',
+        'pt' => 'portuguese',
+        'ru' => 'russian',
+        'tr' => 'turkish',
+        'hi' => 'hindi',
+        'ja' => 'japanese',
+        'ko' => 'korean',
+        'zh' => 'chinese',
+        'nl' => 'dutch',
+        'sv' => 'swedish',
+        'pl' => 'polish',
+        'he' => 'hebrew',
+        'el' => 'greek',
+        'id' => 'indonesian',
+        'th' => 'thai',
+        'uk' => 'ukrainian',
+        'fa' => 'persian',
+        'ro' => 'romanian',
+        'cs' => 'czech',
+        'hu' => 'hungarian',
+        'da' => 'danish',
+        'fi' => 'finnish',
+        'no' => 'norwegian',
+        'sr' => 'serbian',
+        'hr' => 'croatian',
+        'bn' => 'bengali',
+        'ur' => 'urdu',
+        'vi' => 'vietnamese',
+        'ms' => 'malay',
+    ];
+
+    /**
+     * @param  list<string>  $candidateReleases
+     */
+    private function candidateMatchesEpisode(array $candidateReleases, int $seasonNumber, ?int $episodeNumber): bool
+    {
+        if ($episodeNumber === null || $candidateReleases === []) {
+            return false;
+        }
+
+        $patterns = [
+            '/(?<![A-Z0-9])S0*(\d{1,2})[ ._-]*E0*(\d{1,3})(?!\d)/i',
+            '/(?<!\d)0*(\d{1,2})\s*[xX]\s*0*(\d{1,3})(?!\d)/',
+            '/season\D{0,4}0*(\d{1,2})\D+episode\D{0,4}0*(\d{1,3})(?!\d)/i',
+        ];
+
+        foreach ($candidateReleases as $release) {
+            foreach ($patterns as $pattern) {
+                if (preg_match_all($pattern, $release, $matches, PREG_SET_ORDER) === false) {
+                    continue;
+                }
+
+                foreach ($matches as $match) {
+                    if ((int) $match[1] === $seasonNumber && (int) $match[2] === $episodeNumber) {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /** @param array<string, mixed> $candidate */
+    private function translationType(array $candidate): ?string
+    {
+        if ($this->isTrue($candidate['machineTranslated'] ?? false)
+            || $this->isTrue($candidate['machine_translated'] ?? false)) {
+            return 'machine_translated';
+        }
+
+        $description = mb_strtolower(implode(' ', array_filter([
+            $candidate['translationType'] ?? null,
+            $candidate['translation_type'] ?? null,
+            $candidate['translatedFrom'] ?? null,
+            $candidate['translated_from'] ?? null,
+        ], 'is_string')));
+
+        return str_contains($description, 'machine') || str_contains($description, 'translated from')
+            ? 'machine_translated'
+            : null;
     }
 
     private function isTrue(mixed $value): bool

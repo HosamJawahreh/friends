@@ -5,18 +5,104 @@ namespace App\Support;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\RequestException;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Throwable;
 
-class SubdlSubtitleProvider implements SubtitleProvider
+class SubdlSubtitleProvider implements SubtitleProvider, SubtitleSearchProvider
 {
     private const API_URL = 'https://api.subdl.com/api/v1/subtitles';
 
     private const MAX_SUBTITLE_BYTES = 25_000_000;
 
-    public function __construct(private SubtitleReleaseMatcher $releaseMatcher) {}
+    public function __construct(
+        private SubtitleReleaseMatcher $releaseMatcher,
+        private SubtitleProviderRateLimiter $rateLimiter,
+    ) {}
+
+    public function code(): string
+    {
+        return 'subdl';
+    }
+
+    public function name(): string
+    {
+        return 'SubDL';
+    }
+
+    public function prepareSearch(SubtitleSearchQuery $query): array
+    {
+        if (! config('services.subtitle_search.providers.subdl.enabled', true)) {
+            return ['status' => 'disabled'];
+        }
+
+        $apiKey = config('services.subdl.api_key');
+        if (! is_string($apiKey) || trim($apiKey) === '') {
+            return ['status' => 'not_configured'];
+        }
+
+        $timeoutSeconds = $query->remainingTimeoutSeconds(
+            (int) config('services.subtitle_search.timeout_seconds', 5),
+        );
+        if ($timeoutSeconds === 0 || ! $this->rateLimiter->wait($this->code(), $query->deadlineAt)) {
+            return ['status' => 'unavailable'];
+        }
+
+        return [
+            'url' => self::API_URL,
+            'query' => [
+                'api_key' => trim($apiKey),
+                ...$this->searchParameters(
+                    $query->title,
+                    $query->year,
+                    $query->imdbId,
+                    $query->seasonNumber,
+                    $query->episodeNumber,
+                    $query->languageCode,
+                ),
+            ],
+            'timeout' => $timeoutSeconds,
+        ];
+    }
+
+    public function candidatesFromResponse(
+        SubtitleSearchQuery $query,
+        Response|Throwable $response,
+    ): array {
+        if ($response instanceof Throwable) {
+            Log::notice('SubDL subtitle search request failed.', [
+                'exception' => $response::class,
+                'season' => $query->seasonNumber,
+                'episode' => $query->episodeNumber,
+            ]);
+
+            return ['status' => 'unavailable', 'results' => []];
+        }
+
+        if (! $response->successful()) {
+            Log::notice('SubDL subtitle search returned a non-success response.', [
+                'http_status' => $response->status(),
+                'season' => $query->seasonNumber,
+                'episode' => $query->episodeNumber,
+            ]);
+
+            return ['status' => 'unavailable', 'results' => []];
+        }
+
+        $payload = $response->json();
+        if (! is_array($payload) || ! is_array($payload['subtitles'] ?? null)) {
+            Log::notice('SubDL subtitle search returned an invalid payload.', [
+                'season' => $query->seasonNumber,
+                'episode' => $query->episodeNumber,
+            ]);
+
+            return ['status' => 'unavailable', 'results' => []];
+        }
+
+        return $this->parseCandidates($payload['subtitles'], $query);
+    }
 
     /**
      * @return array{
@@ -33,17 +119,25 @@ class SubdlSubtitleProvider implements SubtitleProvider
         ?string $languageCode,
         ?string $videoReleaseName = null,
     ): array {
-        $apiKey = config('services.subdl.api_key');
-        if (! is_string($apiKey) || trim($apiKey) === '') {
-            return ['status' => 'not_configured', 'results' => []];
+        $query = new SubtitleSearchQuery(
+            $title,
+            $year,
+            $imdbId,
+            null,
+            $seasonNumber,
+            $episodeNumber,
+            $languageCode,
+            $videoReleaseName,
+        );
+        $request = $this->prepareSearch($query);
+        if (isset($request['status'])) {
+            return ['status' => $request['status'], 'results' => []];
         }
 
+        $timeoutSeconds = max(1, (int) ($request['timeout'] ?? 5));
         try {
-            $response = $this->pendingRequest(20)
-                ->get(self::API_URL, [
-                    'api_key' => trim($apiKey),
-                    ...$this->searchParameters($title, $year, $imdbId, $seasonNumber, $episodeNumber, $languageCode),
-                ]);
+            $response = $this->pendingRequest($timeoutSeconds)
+                ->get($request['url'], $request['query'] ?? []);
         } catch (Throwable $exception) {
             Log::notice('Subtitle candidate search could not be completed.', [
                 'exception' => $exception::class,
@@ -54,80 +148,7 @@ class SubdlSubtitleProvider implements SubtitleProvider
             return ['status' => 'unavailable', 'results' => []];
         }
 
-        if (! $response->successful()) {
-            Log::notice('Subtitle candidate search returned a non-success response.', [
-                'http_status' => $response->status(),
-                'season' => $seasonNumber,
-                'episode' => $episodeNumber,
-            ]);
-
-            return ['status' => 'unavailable', 'results' => []];
-        }
-
-        $payload = $response->json();
-        if (! is_array($payload) || ! is_array($payload['subtitles'] ?? null)) {
-            Log::notice('Subtitle candidate search returned an invalid payload.', [
-                'season' => $seasonNumber,
-                'episode' => $episodeNumber,
-            ]);
-
-            return ['status' => 'unavailable', 'results' => []];
-        }
-
-        $candidates = array_values(array_filter(
-            $payload['subtitles'],
-            fn (mixed $candidate): bool => is_array($candidate)
-                && $this->matchesEpisode($candidate, $seasonNumber, $episodeNumber)
-                && (! $this->releaseMatcher->hasFeatures($videoReleaseName)
-                    || $this->matchesSelectedRelease($candidate, $videoReleaseName))
-                && $this->languageDetails($candidate['language'] ?? null) !== null
-                && ($languageCode === null
-                    || $this->languageDetails($candidate['language'] ?? null)['code'] === strtolower($languageCode)),
-        ));
-        usort($candidates, fn (array $left, array $right): int => $this->candidateScore($right) <=> $this->candidateScore($left));
-
-        $results = [];
-        foreach (array_slice($candidates, 0, 20) as $candidate) {
-            $language = $this->languageDetails($candidate['language'] ?? null);
-            if ($language === null) {
-                continue;
-            }
-
-            $releaseName = trim((string) ($candidate['release_name'] ?? ''));
-            $uploader = null;
-            foreach (['uploader', 'author'] as $key) {
-                if (is_string($candidate[$key] ?? null) && trim($candidate[$key]) !== '') {
-                    $uploader = mb_substr(trim($candidate[$key]), 0, 100);
-
-                    break;
-                }
-            }
-
-            foreach ($this->candidateFiles($candidate, $seasonNumber, $episodeNumber) as $file) {
-                if (! in_array(strtolower(pathinfo($file['filename'], PATHINFO_EXTENSION)), ['srt', 'vtt'], true)) {
-                    continue;
-                }
-
-                $results[] = [
-                    'provider' => 'SubDL',
-                    'language' => $language['code'],
-                    'language_label' => $language['label'],
-                    'release_name' => mb_substr($releaseName, 0, 180),
-                    'uploader' => $uploader,
-                    'filename' => $file['filename'],
-                    'url' => $file['url'],
-                ];
-
-                if (count($results) >= 40) {
-                    break 2;
-                }
-            }
-        }
-
-        return [
-            'status' => $results === [] ? 'no_match' : 'available',
-            'results' => $results,
-        ];
+        return $this->candidatesFromResponse($query, $response);
     }
 
     /**
@@ -161,7 +182,9 @@ class SubdlSubtitleProvider implements SubtitleProvider
         }
 
         $contents = SubtitleText::toUtf8($contents, (string) ($candidate['language'] ?? ''));
-        if ($contents === null || ! $this->containsSubtitleCues($contents, $extension)) {
+        if ($contents === null || ! $this->containsSubtitleCues($contents, $extension)
+            || (strtolower((string) ($candidate['language'] ?? '')) === 'ar'
+                && ! SubtitleText::containsArabic($contents))) {
             return null;
         }
 
@@ -309,6 +332,141 @@ class SubdlSubtitleProvider implements SubtitleProvider
         }
 
         return ['path' => null, 'status' => $candidates === [] ? 'no_match' : 'unavailable'];
+    }
+
+    /**
+     * @param  list<mixed>  $subtitles
+     * @return array{status: 'available'|'no_match', results: list<array<string, mixed>>}
+     */
+    private function parseCandidates(array $subtitles, SubtitleSearchQuery $query): array
+    {
+        $candidates = array_values(array_filter(
+            $subtitles,
+            fn (mixed $candidate): bool => is_array($candidate)
+                && $this->identityMatch($candidate, $query) !== false
+                && $this->candidateYearMatches($candidate, $query->year, $query->seasonNumber)
+                && $this->matchesEpisode($candidate, $query->seasonNumber, $query->episodeNumber)
+                && (! $this->releaseMatcher->hasFeatures($query->releaseName)
+                    || $this->matchesSelectedRelease($candidate, $query->releaseName))
+                && $this->languageDetails($candidate['language'] ?? null) !== null
+                && ($query->languageCode === null
+                    || $this->languageDetails($candidate['language'] ?? null)['code'] === strtolower($query->languageCode)),
+        ));
+        usort($candidates, fn (array $left, array $right): int => $this->candidateScore($right) <=> $this->candidateScore($left));
+
+        $results = [];
+        foreach (array_slice($candidates, 0, 20) as $candidate) {
+            $language = $this->languageDetails($candidate['language'] ?? null);
+            if ($language === null) {
+                continue;
+            }
+
+            $releaseName = trim((string) ($candidate['release_name'] ?? ''));
+            $uploader = null;
+            foreach (['uploader', 'author'] as $key) {
+                if (is_string($candidate[$key] ?? null) && trim($candidate[$key]) !== '') {
+                    $uploader = mb_substr(trim($candidate[$key]), 0, 100);
+
+                    break;
+                }
+            }
+
+            foreach ($this->candidateFiles($candidate, $query->seasonNumber, $query->episodeNumber) as $file) {
+                $extension = strtolower(pathinfo($file['filename'], PATHINFO_EXTENSION));
+                if (! in_array($extension, ['srt', 'vtt'], true)) {
+                    continue;
+                }
+
+                $results[] = [
+                    'provider' => 'SubDL',
+                    'language' => $language['code'],
+                    'language_label' => $language['label'],
+                    'release_name' => mb_substr($releaseName, 0, 180),
+                    'uploader' => $uploader,
+                    'filename' => $file['filename'],
+                    'url' => $file['url'],
+                    'identity_match' => $this->identityMatch($candidate, $query),
+                    'episode_match' => $query->seasonNumber === null
+                        || $this->matchesEpisode($candidate, $query->seasonNumber, $query->episodeNumber),
+                    'release_compatible' => $this->releaseMatcher->hasFeatures($query->releaseName)
+                        ? $this->matchesSelectedRelease($candidate, $query->releaseName)
+                        : null,
+                    'format_valid' => in_array($extension, ['srt', 'vtt'], true),
+                    'translation_type' => $this->translationType($candidate),
+                ];
+
+                if (count($results) >= 40) {
+                    break 2;
+                }
+            }
+        }
+
+        return [
+            'status' => $results === [] ? 'no_match' : 'available',
+            'results' => $results,
+        ];
+    }
+
+    /** @param array<string, mixed> $candidate */
+    private function candidateYearMatches(array $candidate, ?int $year, ?int $seasonNumber): bool
+    {
+        if ($year === null || $seasonNumber !== null) {
+            return true;
+        }
+
+        foreach (['year', 'release_year'] as $key) {
+            if (is_numeric($candidate[$key] ?? null)) {
+                return (int) $candidate[$key] === $year;
+            }
+        }
+
+        if (preg_match('/\b(?:19|20)\d{2}\b/', (string) ($candidate['release_name'] ?? ''), $matches) !== 1) {
+            return true;
+        }
+
+        return (int) $matches[0] === $year;
+    }
+
+    /** @param array<string, mixed> $candidate */
+    private function identityMatch(array $candidate, SubtitleSearchQuery $query): ?bool
+    {
+        foreach (['imdb_id', 'imdb'] as $key) {
+            if (is_string($candidate[$key] ?? null) && is_string($query->imdbId)) {
+                return strtolower(trim($candidate[$key])) === strtolower(trim($query->imdbId));
+            }
+        }
+
+        foreach (['tmdb_id', 'tmdb'] as $key) {
+            if (is_numeric($candidate[$key] ?? null) && $query->tmdbId !== null) {
+                return (int) $candidate[$key] === $query->tmdbId;
+            }
+        }
+
+        return is_string($query->imdbId) && preg_match('/^tt\d+$/', $query->imdbId) === 1
+            ? true
+            : null;
+    }
+
+    /** @param array<string, mixed> $candidate */
+    private function translationType(array $candidate): ?string
+    {
+        foreach (['machine_translated', 'machineTranslated'] as $key) {
+            if (($candidate[$key] ?? false) === true || ($candidate[$key] ?? null) === 1
+                || ($candidate[$key] ?? null) === '1') {
+                return 'machine_translated';
+            }
+        }
+
+        $description = mb_strtolower(implode(' ', array_filter([
+            $candidate['translation_type'] ?? null,
+            $candidate['translationType'] ?? null,
+            $candidate['translated_from'] ?? null,
+            $candidate['translatedFrom'] ?? null,
+        ], 'is_string')));
+
+        return str_contains($description, 'machine') || str_contains($description, 'translated from')
+            ? 'machine_translated'
+            : null;
     }
 
     /** @return array<string, int|string> */

@@ -81,7 +81,7 @@ class SubtitleSearchController extends Controller
      *     status: 'available'|'no_match'|'not_configured'|'unavailable',
      *     search_id: string|null,
      *     partial: bool,
-     *     results: list<array{index: int, language: string, language_code: string, label: string, filename: string, provider: string, release_name: string, uploader: ?string}>
+     *     results: list<array{index: int, language: string, language_code: string, label: string, filename: string, provider: string, release_name: string, uploader: ?string, translation_type: ?string}>
      * } $result
      */
     private function searchResponse(array $result): JsonResponse
@@ -113,6 +113,7 @@ class SubtitleSearchController extends Controller
                 'language' => $languageCode,
                 'language_name' => $languageName,
                 'label' => $track->label,
+                'translation_type' => $track->translation_type,
                 'release_name' => $track->release_name,
                 'uploader' => $track->uploader,
                 'format' => strtoupper($track->subtitle_format ?: pathinfo($track->disk_path, PATHINFO_EXTENSION)),

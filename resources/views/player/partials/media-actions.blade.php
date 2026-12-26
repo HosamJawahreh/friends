@@ -49,6 +49,7 @@
                         $languageName = $subtitleTrack->language_name
                             ?: ($subtitleLanguages[$languageCode] ?? strtoupper($languageCode));
                         $subtitleChoice = 'track-'.$subtitleTrack->id;
+                        $machineTranslated = $subtitleTrack->translation_type === 'machine_translated';
                     @endphp
                     <option value="{{ $subtitleChoice }}"
                             data-subtitle-choice="{{ $subtitleChoice }}"
@@ -57,8 +58,9 @@
                             data-subtitle-preference-language="{{ $languageCode }}"
                             data-subtitle-name="{{ $languageName }}"
                             data-subtitle-label="{{ $subtitleTrack->label }}"
+                            data-subtitle-translation-type="{{ $subtitleTrack->translation_type }}"
                             @selected($selectedSubtitleChoice === $subtitleChoice)>
-                        {{ $languageName }} ({{ strtoupper($languageCode) }})
+                        {{ $languageName }} ({{ strtoupper($languageCode) }}){{ $machineTranslated ? ' · '.__('MACHINE TRANSLATED') : '' }}
                     </option>
                 @endforeach
             </select>

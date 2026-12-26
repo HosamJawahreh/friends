@@ -588,6 +588,124 @@ class SubtitleSearchTest extends TestCase
             ]);
     }
 
+    public function test_unified_search_returns_four_languages_and_prefers_the_subsource_arabic_match(): void
+    {
+        config([
+            'services.subsource.api_key' => 'test-subsource-key',
+            'services.subdl.api_key' => 'test-subdl-key',
+            'services.subtitle_search.providers.subtitlecat.enabled' => false,
+            'services.subtitle_search.providers.subsource.minimum_interval_ms' => 0,
+            'services.subtitle_search.providers.subdl.minimum_interval_ms' => 0,
+        ]);
+        Http::fake([
+            'api.subsource.net/api/v1/movies/search*' => Http::response([
+                'success' => true,
+                'data' => [[
+                    'movieId' => 4001,
+                    'title' => 'Shared Movie',
+                    'type' => 'movie',
+                    'season' => null,
+                    'subtitleCount' => 1,
+                ]],
+            ]),
+            'api.subsource.net/api/v1/subtitles*' => Http::response([
+                'success' => true,
+                'data' => [[
+                    'subtitleId' => 401,
+                    'movieId' => 4001,
+                    'language' => 'arabic',
+                    'releaseInfo' => ['Shared.Movie.1080p'],
+                    'fileName' => 'Shared.Movie.ar.srt',
+                    'hearingImpaired' => false,
+                ]],
+                'pagination' => ['page' => 1, 'pages' => 1],
+            ]),
+            'api.subdl.com/api/v1/subtitles*' => Http::response([
+                'subtitles' => [
+                    ['language' => 'Arabic', 'release_name' => 'Shared.Movie.1080p', 'files' => [[
+                        'file_name' => 'Shared.Movie.ar.srt',
+                        'url' => 'https://dl.subdl.com/subtitle/shared-ar',
+                    ]]],
+                    ['language' => 'English', 'release_name' => 'Shared.Movie.1080p', 'files' => [[
+                        'file_name' => 'Shared.Movie.en.srt',
+                        'url' => 'https://dl.subdl.com/subtitle/shared-en',
+                    ]]],
+                    ['language' => 'Russian', 'release_name' => 'Shared.Movie.1080p', 'files' => [[
+                        'file_name' => 'Shared.Movie.ru.srt',
+                        'url' => 'https://dl.subdl.com/subtitle/shared-ru',
+                    ]]],
+                    ['language' => 'Turkish', 'release_name' => 'Shared.Movie.1080p', 'files' => [[
+                        'file_name' => 'Shared.Movie.tr.srt',
+                        'url' => 'https://dl.subdl.com/subtitle/shared-tr',
+                    ]]],
+                ],
+            ]),
+        ]);
+        Http::preventStrayRequests();
+
+        $movie = $this->createMovie('Shared Movie');
+        $results = $this->actingAs(User::factory()->create())
+            ->getJson(route('movies.subtitle-search', $movie).'?language=all')
+            ->assertOk()
+            ->assertJsonPath('status', 'available')
+            ->json('results');
+
+        $this->assertSame(['ar', 'en', 'ru', 'tr'], array_column($results, 'language_code'));
+        $this->assertSame('SubSource', $results[0]['provider']);
+        Http::assertSentCount(3);
+    }
+
+    public function test_subtitlecat_machine_translation_is_labeled_in_search_and_saved_track(): void
+    {
+        config([
+            'services.subsource.api_key' => null,
+            'services.subdl.api_key' => null,
+            'services.subtitle_search.providers.subsource.enabled' => false,
+            'services.subtitle_search.providers.subdl.enabled' => false,
+            'services.subtitle_search.providers.subtitlecat.enabled' => true,
+            'services.subtitle_search.providers.subtitlecat.minimum_interval_ms' => 0,
+        ]);
+        Storage::fake('local');
+        Http::fake([
+            'www.subtitlecat.com/index.php*' => Http::response(
+                '<div class="result"><a href="/subs/blue-elephant-2014.html">The Blue Elephant (2014)</a></div>',
+            ),
+            'www.subtitlecat.com/subs/blue-elephant-2014.html' => Http::response(
+                '<p>Arabic subtitle translated from English</p><a id="download_ar" href="/subs/blue-elephant-2014.ar.srt">Arabic</a>',
+            ),
+            'www.subtitlecat.com/subs/blue-elephant-2014.ar.srt' => Http::response(
+                "1\n00:00:01,000 --> 00:00:02,000\nمرحبا\n",
+            ),
+        ]);
+        Http::preventStrayRequests();
+
+        $user = User::factory()->create();
+        $movie = $this->createMovie('The Blue Elephant');
+        $movie->update(['source_metadata' => ['year' => 2014]]);
+        $search = $this->actingAs($user)
+            ->getJson(route('movies.subtitle-search', $movie).'?language=ar')
+            ->assertOk()
+            ->assertJsonPath('results.0.provider', 'SubtitleCat')
+            ->assertJsonPath('results.0.translation_type', 'machine_translated');
+
+        $selected = $this->postJson(route('movies.subtitle-select', $movie), [
+            'search_id' => $search->json('search_id'),
+            'candidate_index' => 0,
+        ])->assertOk()
+            ->assertJsonPath('track.translation_type', 'machine_translated');
+
+        $this->assertDatabaseHas('subtitle_tracks', [
+            'id' => $selected->json('track.id'),
+            'provider' => 'SubtitleCat',
+            'translation_type' => 'machine_translated',
+            'validation_status' => 'validated',
+        ]);
+        $this->get(route('movies.show', $movie))
+            ->assertOk()
+            ->assertSee('MACHINE TRANSLATED');
+        Http::assertSentCount(3);
+    }
+
     private function createMovie(string $title): Movie
     {
         return Movie::query()->create([

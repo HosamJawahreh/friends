@@ -622,7 +622,11 @@ if (playerPage && video) {
         option.dataset.subtitlePreferenceLanguage = option.dataset.subtitleLanguage;
         option.dataset.subtitleName = track.language_name || track.language;
         option.dataset.subtitleLabel = track.label || track.language_name || track.language;
-        option.textContent = `${option.dataset.subtitleName} (${option.dataset.subtitleLanguage.toUpperCase()})`;
+        option.dataset.subtitleTranslationType = track.translation_type || '';
+        const translationLabel = option.dataset.subtitleTranslationType === 'machine_translated'
+            ? ' · MACHINE TRANSLATED'
+            : '';
+        option.textContent = `${option.dataset.subtitleName} (${option.dataset.subtitleLanguage.toUpperCase()})${translationLabel}`;
 
         return option;
     };
@@ -718,7 +722,10 @@ if (playerPage && video) {
                 const name = document.createElement('strong');
                 name.textContent = `${candidate.language || 'Subtitle'} · ${candidate.provider || 'Provider'}`;
                 const details = document.createElement('small');
-                details.textContent = candidate.release_name || candidate.filename || 'Search result';
+                const translationLabel = candidate.translation_type === 'machine_translated'
+                    ? 'MACHINE TRANSLATED · '
+                    : '';
+                details.textContent = `${translationLabel}${candidate.release_name || candidate.filename || 'Search result'}`;
                 copy.append(name, details);
                 button.append(badge, copy);
                 results.append(button);

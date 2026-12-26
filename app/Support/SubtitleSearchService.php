@@ -6,8 +6,10 @@ use App\Models\Episode;
 use App\Models\Movie;
 use App\Models\SubtitleTrack;
 use App\Models\User;
+use Illuminate\Http\Client\Pool;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -54,8 +56,9 @@ class SubtitleSearchService
     ];
 
     public function __construct(
-        private SubdlSubtitleProvider $primaryProvider,
-        private SubsourceSubtitleProvider $secondaryProvider,
+        private SubsourceSubtitleProvider $subsourceProvider,
+        private SubdlSubtitleProvider $subdlProvider,
+        private SubtitlecatSubtitleProvider $subtitlecatProvider,
     ) {}
 
     /** @return array<string, string> */
@@ -69,7 +72,7 @@ class SubtitleSearchService
      *     status: 'available'|'no_match'|'not_configured'|'unavailable',
      *     search_id: string|null,
      *     partial: bool,
-     *     results: list<array{index: int, language: string, language_code: string, label: string, filename: string, provider: string, release_name: string, uploader: ?string}>
+     *     results: list<array{index: int, language: string, language_code: string, label: string, filename: string, provider: string, release_name: string, uploader: ?string, translation_type: ?string}>
      * }
      */
     public function searchMovie(User $user, Movie $movie, ?string $language): array
@@ -77,6 +80,9 @@ class SubtitleSearchService
         $metadata = $movie->source_metadata ?? [];
         $year = is_numeric($metadata['year'] ?? null) ? (int) $metadata['year'] : null;
         $imdbId = $metadata['imdb_id'] ?? $metadata['imdb'] ?? null;
+        $tmdbId = is_numeric($metadata['tmdb_id'] ?? null) && (int) $metadata['tmdb_id'] > 0
+            ? (int) $metadata['tmdb_id']
+            : null;
         $releaseName = trim($movie->filename);
 
         return $this->search(
@@ -86,6 +92,7 @@ class SubtitleSearchService
             $movie->title,
             $year,
             is_string($imdbId) ? $imdbId : null,
+            $tmdbId,
             null,
             null,
             $language,
@@ -98,7 +105,7 @@ class SubtitleSearchService
      *     status: 'available'|'no_match'|'not_configured'|'unavailable',
      *     search_id: string|null,
      *     partial: bool,
-     *     results: list<array{index: int, language: string, language_code: string, label: string, filename: string, provider: string, release_name: string, uploader: ?string}>
+     *     results: list<array{index: int, language: string, language_code: string, label: string, filename: string, provider: string, release_name: string, uploader: ?string, translation_type: ?string}>
      * }
      */
     public function searchEpisode(User $user, Episode $episode, ?string $language): array
@@ -109,6 +116,9 @@ class SubtitleSearchService
         $metadata = $series->imports()->latest('id')->first(['source_metadata'])?->source_metadata ?? [];
         $year = is_numeric($metadata['year'] ?? null) ? (int) $metadata['year'] : null;
         $imdbId = $metadata['imdb_id'] ?? $metadata['imdb'] ?? null;
+        $tmdbId = is_numeric($metadata['tmdb_id'] ?? null) && (int) $metadata['tmdb_id'] > 0
+            ? (int) $metadata['tmdb_id']
+            : null;
         $releaseName = trim($episode->filename);
 
         return $this->search(
@@ -118,6 +128,7 @@ class SubtitleSearchService
             $series->title,
             $year,
             is_string($imdbId) ? $imdbId : null,
+            $tmdbId,
             $episode->season_number,
             $episode->episode_number,
             $language,
@@ -148,7 +159,7 @@ class SubtitleSearchService
      *     status: 'available'|'no_match'|'not_configured'|'unavailable',
      *     search_id: string|null,
      *     partial: bool,
-     *     results: list<array{index: int, language: string, language_code: string, label: string, filename: string, provider: string, release_name: string, uploader: ?string}>
+     *     results: list<array{index: int, language: string, language_code: string, label: string, filename: string, provider: string, release_name: string, uploader: ?string, translation_type: ?string}>
      * }
      */
     private function search(
@@ -158,46 +169,38 @@ class SubtitleSearchService
         string $title,
         ?int $year,
         ?string $imdbId,
+        ?int $tmdbId,
         ?int $seasonNumber,
         ?int $episodeNumber,
         ?string $language,
         ?string $releaseName,
     ): array {
         $languageCode = $language === null || $language === 'all' ? null : strtolower($language);
-        $primaryResult = $this->primaryProvider->searchCandidates(
+        $timeoutSeconds = max(1, (int) config('services.subtitle_search.global_timeout_seconds', 10));
+        $query = new SubtitleSearchQuery(
             $title,
             $year,
             $imdbId,
+            $tmdbId,
             $seasonNumber,
             $episodeNumber,
             $languageCode,
             $releaseName,
+            microtime(true) + $timeoutSeconds,
         );
-        $providerResults = [$primaryResult];
-        if ($languageCode !== null) {
-            $providerResults[] = $this->secondaryProvider->searchCandidates(
-                $title,
-                $year,
-                $imdbId,
-                $seasonNumber,
-                $episodeNumber,
-                $languageCode,
-                $releaseName,
-            );
-        }
+        $providers = $this->searchProviders();
+        $providerResults = $this->searchProvidersConcurrently($query, $providers);
 
         $candidates = [];
         foreach ($providerResults as $providerResult) {
             array_push($candidates, ...$providerResult['results']);
         }
-        $candidates = array_values(array_filter($candidates, function (array $candidate) use ($languageCode): bool {
-            $candidateLanguage = is_string($candidate['language'] ?? null)
-                ? strtolower(trim($candidate['language']))
-                : '';
-
-            return array_key_exists($candidateLanguage, self::LANGUAGES)
-                && ($languageCode === null || $candidateLanguage === $languageCode);
-        }));
+        $candidates = $this->deduplicateCandidates($candidates, $languageCode);
+        usort(
+            $candidates,
+            fn (array $left, array $right): int => $this->candidateScore($right, $languageCode)
+                <=> $this->candidateScore($left, $languageCode),
+        );
         $candidates = array_slice($candidates, 0, 40);
 
         if ($candidates === []) {
@@ -235,6 +238,7 @@ class SubtitleSearchService
                     : $languageName.' · '.$releaseName,
                 'filename' => $candidate['filename'],
                 'provider' => (string) ($candidate['provider'] ?? 'Subtitle provider'),
+                'translation_type' => $candidate['translation_type'] ?? null,
                 'release_name' => $releaseName,
                 'uploader' => is_string($candidate['uploader'] ?? null)
                     ? $candidate['uploader']
@@ -257,6 +261,252 @@ class SubtitleSearchService
             'partial' => $partialSearch,
             'results' => $results,
         ];
+    }
+
+    /** @return list<SubtitleSearchProvider> */
+    private function searchProviders(): array
+    {
+        return [
+            $this->subsourceProvider,
+            $this->subdlProvider,
+            $this->subtitlecatProvider,
+        ];
+    }
+
+    /**
+     * @param  list<SubtitleSearchProvider>  $providers
+     * @return list<array{status: string, results: list<array<string, mixed>>, partial?: bool}>
+     */
+    private function searchProvidersConcurrently(SubtitleSearchQuery $query, array $providers): array
+    {
+        $results = [];
+        $pendingProviders = [];
+        foreach ($providers as $provider) {
+            $code = $provider->code();
+            if (! config("services.subtitle_search.providers.{$code}.enabled", true)) {
+                continue;
+            }
+
+            $cacheKey = 'subtitle-search:provider:v1:'.$code.':'.$query->cacheKey();
+            try {
+                $cached = Cache::get($cacheKey);
+                if (is_array($cached) && is_string($cached['status'] ?? null)
+                    && is_array($cached['results'] ?? null)) {
+                    $results[$code] = $cached;
+
+                    continue;
+                }
+            } catch (Throwable $exception) {
+                Log::notice('Subtitle provider result cache could not be read.', [
+                    'provider' => $code,
+                    'exception' => $exception::class,
+                ]);
+            }
+
+            try {
+                $request = $provider->prepareSearch($query);
+            } catch (Throwable $exception) {
+                Log::notice('Subtitle provider request could not be prepared.', [
+                    'provider' => $code,
+                    'exception' => $exception::class,
+                ]);
+                $results[$code] = ['status' => 'unavailable', 'results' => []];
+
+                continue;
+            }
+
+            if (isset($request['status'])) {
+                if ($request['status'] !== 'disabled') {
+                    $results[$code] = ['status' => $request['status'], 'results' => []];
+                }
+
+                continue;
+            }
+
+            if (! is_string($request['url'] ?? null) || ! str_starts_with($request['url'], 'https://')) {
+                Log::notice('Subtitle provider returned an invalid search request.', ['provider' => $code]);
+                $results[$code] = ['status' => 'unavailable', 'results' => []];
+
+                continue;
+            }
+
+            $pendingProviders[$code] = ['provider' => $provider, 'request' => $request];
+        }
+
+        if ($pendingProviders !== []) {
+            $timeoutSeconds = $query->remainingTimeoutSeconds(
+                max(1, (int) config('services.subtitle_search.timeout_seconds', 5)),
+            );
+            if ($timeoutSeconds === 0) {
+                foreach ($pendingProviders as $code => $_) {
+                    $results[$code] = ['status' => 'unavailable', 'results' => []];
+                }
+            } else {
+                try {
+                    $responses = Http::pool(function (Pool $pool) use ($pendingProviders, $timeoutSeconds): array {
+                        $requests = [];
+                        foreach ($pendingProviders as $code => $entry) {
+                            $specification = $entry['request'];
+                            $providerTimeout = min(
+                                $timeoutSeconds,
+                                max(1, (int) ($specification['timeout'] ?? $timeoutSeconds)),
+                            );
+                            $pending = $pool->as($code)
+                                ->connectTimeout(min(3, $providerTimeout))
+                                ->timeout($providerTimeout)
+                                ->withoutRedirecting();
+                            if (is_array($specification['headers'] ?? null)) {
+                                $pending = $pending->withHeaders($specification['headers']);
+                            }
+
+                            $requests[] = $pending->get(
+                                $specification['url'],
+                                is_array($specification['query'] ?? null) ? $specification['query'] : [],
+                            );
+                        }
+
+                        return $requests;
+                    }, concurrency: max(1, min(
+                        count($pendingProviders),
+                        (int) config('services.subtitle_search.max_concurrency', 3),
+                    )));
+                } catch (Throwable $exception) {
+                    Log::notice('Concurrent subtitle provider searches failed.', [
+                        'exception' => $exception::class,
+                        'provider_count' => count($pendingProviders),
+                    ]);
+                    $responses = [];
+                }
+
+                foreach ($pendingProviders as $code => $entry) {
+                    $response = $responses[$code] ?? new \RuntimeException('The provider search returned no response.');
+                    try {
+                        $providerResult = $entry['provider']->candidatesFromResponse($query, $response);
+                    } catch (Throwable $exception) {
+                        Log::notice('Subtitle provider response could not be processed.', [
+                            'provider' => $code,
+                            'exception' => $exception::class,
+                        ]);
+                        $providerResult = ['status' => 'unavailable', 'results' => []];
+                    }
+
+                    if (! is_string($providerResult['status'] ?? null)
+                        || ! is_array($providerResult['results'] ?? null)) {
+                        Log::notice('Subtitle provider returned an invalid candidate result.', ['provider' => $code]);
+                        $providerResult = ['status' => 'unavailable', 'results' => []];
+                    }
+
+                    $results[$code] = $providerResult;
+                    if (in_array($providerResult['status'], ['available', 'no_match'], true)) {
+                        try {
+                            Cache::put(
+                                'subtitle-search:provider:v1:'.$code.':'.$query->cacheKey(),
+                                $providerResult,
+                                now()->addMinutes(max(
+                                    1,
+                                    (int) config('services.subtitle_search.result_cache_minutes', 10),
+                                )),
+                            );
+                        } catch (Throwable $exception) {
+                            Log::notice('Subtitle provider result could not be cached.', [
+                                'provider' => $code,
+                                'exception' => $exception::class,
+                            ]);
+                        }
+                    }
+                }
+            }
+        }
+
+        return array_values($results);
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $candidates
+     * @return list<array<string, mixed>>
+     */
+    private function deduplicateCandidates(array $candidates, ?string $languageCode): array
+    {
+        $unique = [];
+        foreach ($candidates as $candidate) {
+            $language = is_string($candidate['language'] ?? null)
+                ? strtolower(trim($candidate['language']))
+                : '';
+            if (! array_key_exists($language, self::LANGUAGES)
+                || ($languageCode !== null && $language !== $languageCode)) {
+                continue;
+            }
+
+            $contentHash = $candidate['sha256'] ?? $candidate['content_hash'] ?? null;
+            $release = $this->normalizeCandidateText($candidate['release_name'] ?? null);
+            $filename = $this->normalizeCandidateText($candidate['filename'] ?? null);
+            $url = is_string($candidate['url'] ?? null) ? $candidate['url'] : '';
+            $fallback = $release === '' && $filename === ''
+                ? basename((string) parse_url($url, PHP_URL_PATH))
+                : '';
+            $identity = is_string($contentHash) && $contentHash !== ''
+                ? 'hash:'.strtolower($contentHash)
+                : 'metadata:'.hash('sha256', json_encode(
+                    [$language, $release, $filename !== '' ? $filename : $fallback],
+                    JSON_THROW_ON_ERROR,
+                ));
+
+            if (! isset($unique[$identity])) {
+                $unique[$identity] = $candidate;
+
+                continue;
+            }
+
+            $existing = $unique[$identity];
+            $translationTypes = [
+                $existing['translation_type'] ?? null,
+                $candidate['translation_type'] ?? null,
+            ];
+            $winner = $this->candidateScore($candidate, $languageCode)
+                > $this->candidateScore($existing, $languageCode)
+                    ? $candidate
+                    : $existing;
+            if (in_array('machine_translated', $translationTypes, true)) {
+                $winner['translation_type'] = 'machine_translated';
+            }
+            $unique[$identity] = $winner;
+        }
+
+        return array_values($unique);
+    }
+
+    /** @param array<string, mixed> $candidate
+     * @return array{int, int, int, int, int, int, int}
+     */
+    private function candidateScore(array $candidate, ?string $languageCode): array
+    {
+        $translationType = $candidate['translation_type'] ?? null;
+        $translationScore = in_array($translationType, ['human', 'native'], true)
+            ? 2
+            : ($translationType === 'machine_translated' ? 0 : 1);
+        $providerScore = match ($candidate['provider'] ?? null) {
+            'SubSource' => 3,
+            'SubDL' => 2,
+            'SubtitleCat' => 1,
+            default => 0,
+        };
+
+        return [
+            ($candidate['identity_match'] ?? false) === true ? 1 : 0,
+            ($candidate['episode_match'] ?? false) === true ? 1 : 0,
+            ($candidate['release_compatible'] ?? false) === true ? 1 : 0,
+            $languageCode !== null && ($candidate['language'] ?? null) === $languageCode ? 1 : 0,
+            ($candidate['format_valid'] ?? false) === true ? 1 : 0,
+            $translationScore,
+            $providerScore,
+        ];
+    }
+
+    private function normalizeCandidateText(mixed $value): string
+    {
+        return is_string($value)
+            ? Str::of(Str::ascii(mb_strtolower(trim($value))))->replaceMatches('/[^a-z0-9]+/', ' ')->trim()->toString()
+            : '';
     }
 
     private function select(
@@ -297,6 +547,7 @@ class SubtitleSearchService
         $sourceIdentifier = match ($providerName) {
             'SubDL' => $candidate['url'] ?? '',
             'SubSource' => $candidate['subtitle_id'] ?? '',
+            'SubtitleCat' => $candidate['url'] ?? '',
             default => '',
         };
         abort_unless($sourceIdentifier !== '', 404);
@@ -310,8 +561,9 @@ class SubtitleSearchService
         }
 
         $provider = match ($providerName) {
-            'SubDL' => $this->primaryProvider,
-            'SubSource' => $this->secondaryProvider,
+            'SubDL' => $this->subdlProvider,
+            'SubSource' => $this->subsourceProvider,
+            'SubtitleCat' => $this->subtitlecatProvider,
             default => abort(404),
         };
         $subtitle = $provider->downloadCandidate($candidate, $seasonNumber, $episodeNumber);
@@ -353,6 +605,7 @@ class SubtitleSearchService
                 $sourceKey,
                 $subtitle,
                 $uploader,
+                $candidate,
             ): SubtitleTrack {
                 return $media->subtitleTracks()->firstOrCreate(
                     [
@@ -373,6 +626,9 @@ class SubtitleSearchService
                         'uploader' => $uploader === '' ? null : mb_substr($uploader, 0, 100),
                         'subtitle_format' => $subtitle['extension'],
                         'validation_status' => 'validated',
+                        'translation_type' => is_string($candidate['translation_type'] ?? null)
+                            ? $candidate['translation_type']
+                            : null,
                     ],
                 );
             });

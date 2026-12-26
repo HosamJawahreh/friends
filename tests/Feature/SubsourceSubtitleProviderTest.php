@@ -389,6 +389,98 @@ class SubsourceSubtitleProviderTest extends TestCase
         Storage::disk('local')->assertMissing('series/sherlock/Season 01/Sherlock.S01E02.ar.srt');
     }
 
+    public function test_invalid_cached_archive_is_removed_before_retrying_the_same_candidate(): void
+    {
+        $provider = $this->configuredProvider();
+        config(['services.subtitle_search.providers.subsource.minimum_interval_ms' => 0]);
+        $validArchive = $this->subtitleArchive([
+            'John Q 2002.srt' => "1\n00:00:01,000 --> 00:00:02,000\nمرحبا بالعالم\n",
+        ]);
+        Http::fake([
+            'api.subsource.net/api/v1/movies/search*' => Http::response($this->movieSearchResponse()),
+            'api.subsource.net/api/v1/subtitles?*' => Http::response($this->movieSubtitleResponse()),
+            'api.subsource.net/api/v1/subtitles/2941376/download' => Http::sequence()
+                ->push($this->subtitleArchive(['README.txt' => 'No subtitle file']))
+                ->push($validArchive),
+        ]);
+        Http::preventStrayRequests();
+
+        $first = $provider->downloadBestMatch(
+            'John Q',
+            2002,
+            'tt0251160',
+            null,
+            null,
+            'movies/john-q',
+            'John.Q.2002.1080p.BluRay.x265-RARBG.mp4',
+        );
+        $second = $provider->downloadBestMatch(
+            'John Q',
+            2002,
+            'tt0251160',
+            null,
+            null,
+            'movies/john-q-retry',
+            'John.Q.2002.1080p.BluRay.x265-RARBG.mp4',
+        );
+
+        $this->assertSame('no_match', $first['status']);
+        $this->assertSame('attached', $second['status']);
+        Http::assertSentCount(4);
+    }
+
+    public function test_interactive_search_excludes_subsource_results_for_a_different_episode(): void
+    {
+        $provider = $this->configuredProvider();
+        config(['services.subtitle_search.providers.subsource.minimum_interval_ms' => 0]);
+        Http::fake([
+            'api.subsource.net/api/v1/movies/search*' => Http::response([
+                'success' => true,
+                'data' => [[
+                    'movieId' => 80279,
+                    'title' => 'Sherlock',
+                    'type' => 'tvseries',
+                    'releaseYear' => 2010,
+                    'imdbId' => 'tt1475582',
+                    'season' => 1,
+                ]],
+            ]),
+            'api.subsource.net/api/v1/subtitles?*' => Http::response([
+                'success' => true,
+                'data' => [
+                    [
+                        'subtitleId' => 101,
+                        'movieId' => 80279,
+                        'language' => 'english',
+                        'releaseInfo' => ['Sherlock.S01E01.1080p.BluRay'],
+                        'hearingImpaired' => false,
+                    ],
+                    [
+                        'subtitleId' => 102,
+                        'movieId' => 80279,
+                        'language' => 'english',
+                        'releaseInfo' => ['Sherlock.S01E02.1080p.BluRay'],
+                        'hearingImpaired' => false,
+                    ],
+                ],
+                'pagination' => ['page' => 1, 'pages' => 1],
+            ]),
+        ]);
+        Http::preventStrayRequests();
+
+        $result = $provider->searchCandidates(
+            'Sherlock',
+            2010,
+            'tt1475582',
+            1,
+            2,
+            'en',
+        );
+
+        $this->assertSame('available', $result['status']);
+        $this->assertSame([102], array_column($result['results'], 'subtitle_id'));
+    }
+
     public function test_converts_windows_1256_arabic_subtitles_to_utf8(): void
     {
         $provider = $this->configuredProvider();
