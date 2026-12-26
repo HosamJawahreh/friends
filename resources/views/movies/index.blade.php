@@ -113,21 +113,28 @@
                             @endif
                         @endcan
                         @if ($search !== '')
-                            <div class="home-library-import-actions home-library-import-actions--empty">
+                            <div class="home-library-import-actions home-library-import-actions--empty" data-home-library-import-actions>
                                 @can('add-movies')
                                     @if ($type !== 'series' && mb_strlen($search) >= 3)
-                                        <a class="button button-primary" href="{{ route('admin.library.movies.source-search', ['title' => $search]) }}">Download this movie <span aria-hidden="true">↓</span></a>
+                                        <a class="button button-primary" data-home-download-link data-media-type="movie" href="{{ route('admin.library.movies.source-search', ['title' => $search]) }}">Download this movie <span aria-hidden="true">↓</span></a>
                                     @elseif ($type !== 'series')
                                         <span class="home-library-import-hint">Movie searches need at least 3 characters.</span>
                                     @endif
                                 @endcan
                                 @can('add-series')
                                     @if ($type !== 'movies' && mb_strlen($search) >= 2)
-                                        <a class="button button-secondary" href="{{ route('admin.library.series.import.search', ['query' => $search]) }}">Download this series <span aria-hidden="true">↓</span></a>
+                                        <a class="button button-secondary" data-home-download-link data-media-type="series" href="{{ route('admin.library.series.import.search', ['query' => $search]) }}">Download this series <span aria-hidden="true">↓</span></a>
                                     @elseif ($type !== 'movies')
                                         <span class="home-library-import-hint">Series searches need at least 2 characters.</span>
                                     @endif
                                 @endcan
+                            </div>
+                            <div class="movie-search-loading home-download-loading" data-home-library-import-loading role="status" aria-live="polite" aria-atomic="true" hidden>
+                                <span class="video-loading-dots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>
+                                <span class="movie-search-loading-copy">
+                                    <strong data-home-library-import-title>Searching movie sources</strong>
+                                    <small data-home-library-import-detail>Checking available sources and verifying matching movies.</small>
+                                </span>
                             </div>
                         @endif
                     </div>

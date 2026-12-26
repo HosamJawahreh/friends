@@ -842,6 +842,33 @@ if (playerPage && video) {
 }
 
 const mobileMenuToggle = document.querySelector('[data-mobile-menu-toggle]');
+const mobileAppNav = document.querySelector('.mobile-app-nav');
+if (mobileAppNav instanceof HTMLElement) {
+    const editableControlSelector = 'input:not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="checkbox"]):not([type="radio"]):not([type="hidden"]), textarea, select, [contenteditable="true"]';
+
+    const updateMobileAppNavForFocus = () => {
+        const activeElement = document.activeElement;
+        const shouldHideNav = window.matchMedia('(max-width: 700px)').matches
+            && activeElement instanceof Element
+            && activeElement.matches(editableControlSelector);
+
+        mobileAppNav.classList.toggle('is-input-focused', shouldHideNav);
+        document.body.classList.toggle('mobile-input-focused', shouldHideNav);
+
+        if (shouldHideNav) {
+            mobileAppNav.setAttribute('aria-hidden', 'true');
+            mobileAppNav.setAttribute('inert', '');
+        } else {
+            mobileAppNav.removeAttribute('aria-hidden');
+            mobileAppNav.removeAttribute('inert');
+        }
+    };
+
+    document.addEventListener('focusin', updateMobileAppNavForFocus);
+    document.addEventListener('focusout', () => window.requestAnimationFrame(updateMobileAppNavForFocus));
+    window.addEventListener('resize', updateMobileAppNavForFocus);
+    updateMobileAppNavForFocus();
+}
 if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(console.error));
 }
@@ -2675,6 +2702,70 @@ if (
         submitChangedSearch();
     });
 }
+const homeLibraryImportActions = document.querySelector('[data-home-library-import-actions]');
+const homeLibraryImportLoading = document.querySelector('[data-home-library-import-loading]');
+if (
+    homeLibraryImportActions instanceof HTMLElement
+    && homeLibraryImportLoading instanceof HTMLElement
+) {
+    homeLibraryImportActions.addEventListener('click', (event) => {
+        if (!(event.target instanceof Element)) {
+            return;
+        }
+
+        const downloadLink = event.target.closest('a[data-home-download-link]');
+        if (!(downloadLink instanceof HTMLAnchorElement)) {
+            return;
+        }
+        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+            return;
+        }
+        if (homeLibraryImportActions.dataset.loading === 'true') {
+            event.preventDefault();
+
+            return;
+        }
+
+        const mediaType = downloadLink.dataset.mediaType;
+        if (mediaType !== 'movie' && mediaType !== 'series') {
+            return;
+        }
+
+        event.preventDefault();
+        homeLibraryImportActions.dataset.loading = 'true';
+        homeLibraryImportActions.classList.add('is-loading');
+        homeLibraryImportActions.querySelectorAll('a').forEach((link) => {
+            link.setAttribute('aria-disabled', 'true');
+            link.tabIndex = -1;
+        });
+
+        const loadingTitle = homeLibraryImportLoading.querySelector('[data-home-library-import-title]');
+        const loadingDetail = homeLibraryImportLoading.querySelector('[data-home-library-import-detail]');
+        if (mediaType === 'series') {
+            if (loadingTitle) {
+                loadingTitle.textContent = 'Searching series';
+            }
+            if (loadingDetail) {
+                loadingDetail.textContent = 'Checking available seasons and episodes.';
+            }
+        } else {
+            if (loadingTitle) {
+                loadingTitle.textContent = 'Searching movie sources';
+            }
+            if (loadingDetail) {
+                loadingDetail.textContent = 'Checking available sources and verifying matching movies.';
+            }
+        }
+
+        homeLibraryImportActions.closest('.empty-state')?.setAttribute('aria-busy', 'true');
+        homeLibraryImportLoading.hidden = false;
+        const destination = downloadLink.href;
+        window.requestAnimationFrame(() => {
+            window.requestAnimationFrame(() => window.location.assign(destination));
+        });
+    });
+}
+
 const userSearchForm = document.querySelector('[data-user-live-search]');
 const userSearchInput = userSearchForm?.querySelector('input[name="q"]');
 let userResults = document.querySelector('[data-user-results]');
