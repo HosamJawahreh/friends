@@ -616,15 +616,18 @@ class MovieTest extends TestCase
     {
         Storage::fake('local');
         $path = 'movies/a-family-favorite.mp4';
-        Storage::disk('local')->put($path, 'original movie bytes');
+        $movieContents = str_repeat('x', 8 * 1024 * 1024 + 1);
+        Storage::disk('local')->put($path, $movieContents);
         $movie = $this->createMovie('A Family Favorite', basename($path), true, $path);
 
         $download = $this->actingAs(User::factory()->create())
             ->get(route('movies.download', $movie))
             ->assertOk()
             ->assertHeader('Content-Type', 'video/mp4')
-            ->assertHeader('X-Sendfile', Storage::disk('local')->path($path));
-        $this->assertNull($download->headers->get('X-LiteSpeed-Location'));
+            ->assertHeaderMissing('Content-Length')
+            ->assertHeaderMissing('X-LiteSpeed-Location')
+            ->assertHeaderMissing('X-Sendfile')
+            ->assertStreamedContent($movieContents);
 
         $this->assertStringContainsString(
             'attachment; filename=a-family-favorite.mp4',

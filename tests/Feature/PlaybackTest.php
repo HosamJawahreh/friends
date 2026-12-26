@@ -79,8 +79,10 @@ class PlaybackTest extends TestCase
             ->get(route('episodes.download', $episode))
             ->assertOk()
             ->assertHeader('Content-Type', 'video/mp4')
-            ->assertHeader('X-Sendfile', Storage::disk('local')->path($episode->disk_path));
-        $this->assertNull($download->headers->get('X-LiteSpeed-Location'));
+            ->assertHeaderMissing('Content-Length')
+            ->assertHeaderMissing('X-LiteSpeed-Location')
+            ->assertHeaderMissing('X-Sendfile')
+            ->assertStreamedContent('original episode bytes');
 
         $this->assertStringContainsString(
             'attachment; filename=episode-1.mp4',

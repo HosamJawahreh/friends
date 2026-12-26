@@ -239,7 +239,7 @@ class MovieController extends Controller
         return $mediaLibrary->stream($movie->disk_path, $rangeHeader);
     }
 
-    public function download(Movie $movie, PrivateMediaLibrary $mediaLibrary): BinaryFileResponse
+    public function download(Movie $movie, PrivateMediaLibrary $mediaLibrary): StreamedResponse
     {
         abort_unless($movie->is_available, 404);
         $filename = Str::slug($movie->title);
@@ -248,7 +248,7 @@ class MovieController extends Controller
         return $mediaLibrary->download($movie->disk_path, $filename, 'video/mp4');
     }
 
-    public function downloadSubtitle(Movie $movie, PrivateMediaLibrary $mediaLibrary): BinaryFileResponse
+    public function downloadSubtitle(Movie $movie, PrivateMediaLibrary $mediaLibrary): StreamedResponse
     {
         abort_unless($movie->is_available && $movie->subtitle_path, 404);
         $extension = strtolower(pathinfo($movie->subtitle_path, PATHINFO_EXTENSION));

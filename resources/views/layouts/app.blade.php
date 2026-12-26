@@ -127,9 +127,31 @@
     @auth
         <footer class="site-footer">
             <div class="site-footer-inner">
-                <div class="site-footer-brand">
-                    <span>{{ __('Made for the people who know every line.') }}</span>
-                    <span>{{ __('FRIENDS TV · YOUR PRIVATE LIBRARY') }}</span>
+                <div class="site-footer-moments" aria-hidden="true">
+                    @foreach (['city-night', 'coffee', 'duck', 'foosball', 'guitar', 'pizza', 'purple-frame'] as $moment)
+                        <span class="site-footer-moment">
+                            <img src="{{ asset('images/thumbnails/'.$moment.'.webp') }}"
+                                 alt=""
+                                 width="360"
+                                 height="200"
+                                 loading="lazy"
+                                 decoding="async">
+                        </span>
+                    @endforeach
+                </div>
+                <div class="site-footer-content">
+                    <a class="site-footer-logo" href="{{ route('home') }}" aria-label="{{ __('Friends TV home') }}">
+                        <img src="{{ asset('images/branding/friends-tv-logo-compact.webp') }}?v=3"
+                             alt="Friends TV"
+                             width="600"
+                             height="200"
+                             loading="lazy"
+                             decoding="async">
+                    </a>
+                    <div class="site-footer-brand">
+                        <span>{{ __('Made for the people who know every line.') }}</span>
+                        <span>{{ __('FRIENDS TV · YOUR PRIVATE LIBRARY') }}</span>
+                    </div>
                 </div>
                 <div class="footer-app-downloads" hidden>
                     <a class="android-app-download" href="{{ asset('downloads/friends-tv.apk') }}" download="friends-tv.apk">

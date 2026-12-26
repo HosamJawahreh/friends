@@ -51,20 +51,21 @@ class PrivateMediaLibrary
         return $response;
     }
 
-    public function download(string $relativePath, string $filename, string $contentType): BinaryFileResponse
+    public function download(string $relativePath, string $filename, string $contentType): StreamedResponse
     {
         $path = $this->path($relativePath);
         abort_unless($path !== null && is_file($path) && is_readable($path), 404);
+        $handle = fopen($path, 'rb');
+        abort_if($handle === false, 404);
 
-        $response = response()->download($path, $filename, [
+        return response()->streamDownload(function () use ($handle): void {
+            $this->streamFile($handle, 0, null);
+        }, $filename, [
             'Cache-Control' => 'private, no-store, max-age=0',
             'Content-Type' => $contentType,
+            'X-Accel-Buffering' => 'no',
             'X-Content-Type-Options' => 'nosniff',
-            'X-Sendfile' => $path,
         ]);
-        $response->setPrivate();
-
-        return $response;
     }
 
     public function stream(string $relativePath, ?string $rangeHeader, bool $allowRanges = true): StreamedResponse
@@ -137,41 +138,52 @@ class PrivateMediaLibrary
         }
 
         return response()->stream(function () use ($handle, $start, $length): void {
-            try {
-                if ($start > 0) {
-                    fseek($handle, $start);
-                }
-
-                $remaining = $length;
-
-                while ($remaining > 0 && ! feof($handle)) {
-                    $chunk = fread($handle, min(1024 * 1024, $remaining));
-
-                    if ($chunk === false) {
-                        throw new \RuntimeException('Unable to read the requested video range.');
-                    }
-
-                    if ($chunk === '') {
-                        break;
-                    }
-
-                    echo $chunk;
-                    $remaining -= strlen($chunk);
-
-                    if (ob_get_level() > 0) {
-                        ob_flush();
-                    }
-
-                    flush();
-
-                    if (connection_aborted()) {
-                        break;
-                    }
-                }
-            } finally {
-                fclose($handle);
-            }
+            $this->streamFile($handle, $start, $length);
         }, $status, $headers);
+    }
+
+    /**
+     * @param  resource  $handle
+     */
+    private function streamFile(mixed $handle, int $start, ?int $length): void
+    {
+        try {
+            if ($start > 0 && fseek($handle, $start) !== 0) {
+                throw new \RuntimeException('Unable to seek to the requested private media range.');
+            }
+
+            $remaining = $length;
+
+            while (($remaining === null || $remaining > 0) && ! feof($handle)) {
+                $chunk = fread($handle, $remaining === null ? 1024 * 1024 : min(1024 * 1024, $remaining));
+
+                if ($chunk === false) {
+                    throw new \RuntimeException('Unable to read the requested private media file.');
+                }
+
+                if ($chunk === '') {
+                    break;
+                }
+
+                echo $chunk;
+
+                if ($remaining !== null) {
+                    $remaining -= strlen($chunk);
+                }
+
+                if (ob_get_level() > 0) {
+                    ob_flush();
+                }
+
+                flush();
+
+                if (connection_aborted()) {
+                    break;
+                }
+            }
+        } finally {
+            fclose($handle);
+        }
     }
 
     private function rangeNotSatisfiable(int $size): StreamedResponse

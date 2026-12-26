@@ -9,7 +9,7 @@ use App\Support\PrivateMediaLibrary;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
-use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class SubtitleTrackController extends Controller
 {
@@ -21,7 +21,7 @@ class SubtitleTrackController extends Controller
         return $this->playbackResponse($track, $mediaLibrary);
     }
 
-    public function downloadMovie(Movie $movie, SubtitleTrack $subtitleTrack, PrivateMediaLibrary $mediaLibrary): BinaryFileResponse
+    public function downloadMovie(Movie $movie, SubtitleTrack $subtitleTrack, PrivateMediaLibrary $mediaLibrary): StreamedResponse
     {
         abort_unless($movie->is_available, 404);
         $track = $movie->subtitleTracks()->whereKey($subtitleTrack->getKey())->firstOrFail();
@@ -38,7 +38,7 @@ class SubtitleTrackController extends Controller
         return $this->playbackResponse($track, $mediaLibrary);
     }
 
-    public function downloadEpisode(Episode $episode, SubtitleTrack $subtitleTrack, PrivateMediaLibrary $mediaLibrary): BinaryFileResponse
+    public function downloadEpisode(Episode $episode, SubtitleTrack $subtitleTrack, PrivateMediaLibrary $mediaLibrary): StreamedResponse
     {
         $episode->loadMissing('series');
         abort_unless($episode->is_available && $episode->series?->is_available, 404);
@@ -71,7 +71,7 @@ class SubtitleTrackController extends Controller
         ]);
     }
 
-    private function downloadResponse(SubtitleTrack $track, string $mediaTitle, PrivateMediaLibrary $mediaLibrary): BinaryFileResponse
+    private function downloadResponse(SubtitleTrack $track, string $mediaTitle, PrivateMediaLibrary $mediaLibrary): StreamedResponse
     {
         $extension = strtolower(pathinfo($track->disk_path, PATHINFO_EXTENSION));
         abort_unless(in_array($extension, ['srt', 'vtt'], true), 404);

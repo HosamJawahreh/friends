@@ -121,7 +121,7 @@ class PlayerController extends Controller
         return $mediaLibrary->stream($episode->disk_path, $rangeHeader);
     }
 
-    public function download(Episode $episode, PrivateMediaLibrary $mediaLibrary): BinaryFileResponse
+    public function download(Episode $episode, PrivateMediaLibrary $mediaLibrary): StreamedResponse
     {
         $episode->loadMissing('series');
         abort_unless($episode->is_available && $episode->series?->is_available, 404);
@@ -131,7 +131,7 @@ class PlayerController extends Controller
         return $mediaLibrary->download($episode->disk_path, $filename, 'video/mp4');
     }
 
-    public function downloadSubtitle(Episode $episode, PrivateMediaLibrary $mediaLibrary): BinaryFileResponse
+    public function downloadSubtitle(Episode $episode, PrivateMediaLibrary $mediaLibrary): StreamedResponse
     {
         $episode->loadMissing('series');
         abort_unless($episode->is_available && $episode->series?->is_available && $episode->subtitle_path, 404);

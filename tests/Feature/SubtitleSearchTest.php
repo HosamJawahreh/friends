@@ -69,8 +69,10 @@ class SubtitleSearchTest extends TestCase
 
         $download = $this->get(route('movies.subtitle-tracks.download', [$movie, $track]))
             ->assertOk()
-            ->assertHeader('X-Sendfile', Storage::disk('local')->path($track->disk_path));
-        $this->assertNull($download->headers->get('X-LiteSpeed-Location'));
+            ->assertHeaderMissing('Content-Length')
+            ->assertHeaderMissing('X-LiteSpeed-Location')
+            ->assertHeaderMissing('X-Sendfile')
+            ->assertStreamedContent("1\n00:00:01,000 --> 00:00:02,000\nHello world\n");
         $this->assertStringContainsString('attachment;', (string) $download->headers->get('Content-Disposition'));
         $this->assertStringContainsString('.srt', (string) $download->headers->get('Content-Disposition'));
 
