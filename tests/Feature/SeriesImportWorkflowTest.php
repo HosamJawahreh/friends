@@ -667,6 +667,7 @@ class SeriesImportWorkflowTest extends TestCase
             'services.ffmpeg_ca_file' => '/etc/ssl/certs/ca-certificates.crt',
             'services.subsource.api_key' => 'test-subsource-key',
             'services.subsource.base_url' => 'https://api.subsource.net/api/v1',
+            'services.subdl.api_key' => null,
         ]);
         $mediaUrl = 'https://s3.dlofwar.top/series/Sherlock.S01E01.720p.BluRay.SoftSub.mkv?token=fresh';
         $responses = [

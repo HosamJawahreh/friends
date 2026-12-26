@@ -112,7 +112,7 @@ class MovieTest extends TestCase
             ->get(route('home'))
             ->assertOk()
             ->assertDontSee('class="home-continue-strip"', false)
-            ->assertDontSee('Continue Watching');
+            ->assertDontSee('class="home-continue-action"', false);
     }
 
     public function test_authenticated_users_can_search_only_available_movies(): void
@@ -138,7 +138,7 @@ class MovieTest extends TestCase
             ->assertDontSee($unavailableMovie->title);
     }
 
-    public function test_home_search_shows_download_links_for_external_searches_when_no_library_match_exists(): void
+    public function test_home_search_shows_manual_source_search_actions_when_no_library_match_exists(): void
     {
         $user = User::factory()->create();
 
@@ -152,8 +152,7 @@ class MovieTest extends TestCase
             ->assertSee("Don't worry. You can download it to Friends Library and enjoy it together.")
             ->assertSee('WE COULDN\'T FIND IT')
             ->assertSee('id="movie-search"', false)
-            ->assertSee('data-home-search-shortcut', false)
-            ->assertSee(route('home').'#movie-search', false)
+            ->assertDontSee('data-home-search-shortcut', false)
             ->assertDontSee('data-home-library-search-loading', false)
             ->assertSee('Download this movie')
             ->assertSee('data-home-source-search="movie"', false)
@@ -256,7 +255,8 @@ class MovieTest extends TestCase
         $this->actingAs($member)
             ->get(route('admin.library.movies.source-search', ['title' => 'Unavailable Movie']))
             ->assertOk()
-            ->assertSee('No matches for this title')
+            ->assertSee('No downloadable sources found')
+            ->assertSee('Try adding the release year or searching with an alternate title.')
             ->assertDontSee('<h3>Unavailable Movie</h3>', false)
             ->assertDontSee('source-result-card', false)
             ->assertDontSee('No downloadable qualities are available');

@@ -2,9 +2,7 @@
     $favoriteStoreUrl = route($favoriteRoutePrefix.'.favorites.store', $favoriteModel);
     $favoriteDestroyUrl = route($favoriteRoutePrefix.'.favorites.destroy', $favoriteModel);
     $selectedSubtitleChoice = $selectedSubtitleChoice ?? 'off';
-    $legacySubtitleLanguageCode = in_array(strtolower($legacySubtitleLanguage ?? 'ar'), ['ar', 'ara'], true)
-        ? 'ar'
-        : strtolower($legacySubtitleLanguage ?? 'ar');
+    $legacySubtitleLanguageCode = \App\Support\SubtitleLanguage::normalize($legacySubtitleLanguage ?? 'ar') ?? 'ar';
 @endphp
 
 <section class="media-actions"
@@ -29,7 +27,7 @@
                         data-subtitle-choice="off"
                         data-subtitle-preference-language="off"
                         @selected($selectedSubtitleChoice === 'off')>
-                    {{ __('No Subtitles') }}
+                {{ $legacySubtitleUrl ? __('No Subtitles') : __('Original (No Subtitle)') }}
                 </option>
                 @if ($legacySubtitleUrl)
                     <option value="legacy"
@@ -45,7 +43,8 @@
                 @endif
                 @foreach ($subtitleTracks as $subtitleTrack)
                     @php
-                        $languageCode = strtolower($subtitleTrack->language);
+                        $languageCode = \App\Support\SubtitleLanguage::normalize($subtitleTrack->language)
+                            ?? strtolower($subtitleTrack->language);
                         $languageName = $subtitleTrack->language_name
                             ?: ($subtitleLanguages[$languageCode] ?? strtoupper($languageCode));
                         $subtitleChoice = 'track-'.$subtitleTrack->id;

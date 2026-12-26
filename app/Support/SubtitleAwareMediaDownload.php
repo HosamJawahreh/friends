@@ -16,43 +16,6 @@ use Symfony\Component\Process\Process;
 
 class SubtitleAwareMediaDownload
 {
-    private const LANGUAGE_TAGS = [
-        'ar' => 'ara',
-        'en' => 'eng',
-        'fr' => 'fra',
-        'de' => 'deu',
-        'es' => 'spa',
-        'it' => 'ita',
-        'pt' => 'por',
-        'ru' => 'rus',
-        'tr' => 'tur',
-        'hi' => 'hin',
-        'ja' => 'jpn',
-        'ko' => 'kor',
-        'zh' => 'zho',
-        'nl' => 'nld',
-        'sv' => 'swe',
-        'pl' => 'pol',
-        'he' => 'heb',
-        'el' => 'ell',
-        'id' => 'ind',
-        'th' => 'tha',
-        'uk' => 'ukr',
-        'fa' => 'fas',
-        'ro' => 'ron',
-        'cs' => 'ces',
-        'hu' => 'hun',
-        'da' => 'dan',
-        'fi' => 'fin',
-        'no' => 'nor',
-        'sr' => 'srp',
-        'hr' => 'hrv',
-        'bn' => 'ben',
-        'ur' => 'urd',
-        'vi' => 'vie',
-        'ms' => 'msa',
-    ];
-
     public function __construct(
         private ExecutableFinder $executableFinder,
         private PrivateMediaLibrary $mediaLibrary,
@@ -126,7 +89,7 @@ class SubtitleAwareMediaDownload
                 '-c:s',
                 'mov_text',
                 '-metadata:s:s:0',
-                'language='.self::LANGUAGE_TAGS[$subtitle['language']],
+                'language='.$subtitle['language_tag'],
                 '-metadata:s:s:0',
                 'title='.$subtitle['name'],
             ];
@@ -282,7 +245,7 @@ class SubtitleAwareMediaDownload
     }
 
     /**
-     * @return array{path: string, language: string, name: string}|null
+     * @return array{path: string, language: string, language_tag: string, name: string}|null
      */
     private function selectedSubtitle(Movie|Episode $media, string $selection): ?array
     {
@@ -291,31 +254,33 @@ class SubtitleAwareMediaDownload
         }
 
         if ($selection === 'legacy') {
+            $language = SubtitleLanguage::normalize($media->subtitle_language);
             abort_unless(
-                in_array(strtolower((string) $media->subtitle_language), ['ar', 'ara'], true)
+                $language !== null
                     && is_string($media->subtitle_path)
                     && $media->subtitle_path !== '',
                 404,
             );
 
             $path = $media->subtitle_path;
-            $language = 'ar';
-            $name = 'Arabic';
+            $name = SubtitleLanguage::LANGUAGE_NAMES[$language];
         } elseif (preg_match('/\Atrack-([1-9][0-9]*)\z/', $selection, $matches) === 1) {
             $track = $media->subtitleTracks()
                 ->where('validation_status', 'validated')
                 ->findOrFail((int) $matches[1]);
             $path = $track->disk_path;
-            $language = strtolower($track->language);
-            $name = $track->language_name ?: strtoupper($language);
+            $language = SubtitleLanguage::normalize($track->language);
+            abort_unless($language !== null, 404);
+            $name = $track->language_name ?: SubtitleLanguage::LANGUAGE_NAMES[$language];
         } else {
             throw ValidationException::withMessages([
                 'subtitle' => 'Select a validated subtitle option.',
             ]);
         }
 
+        $languageTag = SubtitleLanguage::iso639Tag($language);
         abort_unless(
-            isset(self::LANGUAGE_TAGS[$language])
+            $languageTag !== null
                 && in_array(strtolower(pathinfo($path, PATHINFO_EXTENSION)), ['srt', 'vtt'], true),
             404,
         );
@@ -326,6 +291,7 @@ class SubtitleAwareMediaDownload
         return [
             'path' => $absolutePath,
             'language' => $language,
+            'language_tag' => $languageTag,
             'name' => $name,
         ];
     }

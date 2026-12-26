@@ -228,8 +228,9 @@ class PlaybackTest extends TestCase
             ->assertOk()
             ->assertSee('data-subtitle-style="filmohub"', false)
             ->assertSee('<option value="legacy"', false)
-            ->assertSee('<option value="off"', false)
-            ->assertDontSee('<track kind="subtitles"', false);
+            ->assertSee('Original (AR)')
+            ->assertSee('No Subtitles')
+            ->assertSee('<track kind="subtitles" src="'.route('episodes.subtitle', $episode).'" srclang="ar" label="Arabic" default>', false);
     }
 
     public function test_unavailable_episode_posters_return_not_found(): void
@@ -392,7 +393,7 @@ class PlaybackTest extends TestCase
             ->assertDontSee('season-episode-heading', false);
     }
 
-    public function test_the_player_lists_an_existing_subtitle_track_below_the_video(): void
+    public function test_the_player_selects_and_lists_an_existing_original_subtitle(): void
     {
         $episode = $this->episodeWithFile('0123456789', 'friends/Season 01/Friends.S01E01.sample.srt');
 
@@ -400,9 +401,10 @@ class PlaybackTest extends TestCase
             ->get(route('episodes.show', $episode))
             ->assertOk()
             ->assertSee('<option value="legacy"', false)
+            ->assertSee('Original (AR)')
             ->assertSee('data-subtitle-url="'.route('episodes.subtitle', $episode).'"', false)
-            ->assertSee('<option value="off"', false)
-            ->assertDontSee('<track kind="subtitles"', false);
+            ->assertSee('No Subtitles')
+            ->assertSee('<track kind="subtitles" src="'.route('episodes.subtitle', $episode).'" srclang="ar" label="Arabic" default>', false);
     }
 
     public function test_the_player_does_not_auto_select_an_additional_subtitle_track(): void

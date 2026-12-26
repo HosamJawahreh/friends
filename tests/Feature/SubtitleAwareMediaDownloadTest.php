@@ -118,6 +118,85 @@ class SubtitleAwareMediaDownloadTest extends TestCase
         $this->assertDatabaseCount('movies', 1);
     }
 
+    public function test_english_original_subtitles_are_embedded_with_the_correct_language_tag(): void
+    {
+        Storage::fake('local');
+        [$ffmpeg, $ffprobe] = $this->mediaBinaries();
+        config([
+            'services.ffmpeg_binary' => $ffmpeg,
+            'services.ffprobe_binary' => $ffprobe,
+        ]);
+
+        $sourcePath = 'movies/test-movie.mp4';
+        $absoluteSourcePath = Storage::disk('local')->path($sourcePath);
+        Storage::disk('local')->makeDirectory('movies');
+        $this->createSampleVideo($ffmpeg, $absoluteSourcePath);
+        $sourceHash = hash_file('sha256', $absoluteSourcePath);
+        $originalStreams = $this->probe($ffprobe, $absoluteSourcePath)['streams'];
+        $subtitlePath = 'movies/test-movie.en.srt';
+        Storage::disk('local')->put($subtitlePath, "1\n00:00:00,200 --> 00:00:00,800\nHello\n");
+        $movie = Movie::query()->create([
+            'title' => 'Test Movie',
+            'filename' => 'test-movie.mp4',
+            'disk_path' => $sourcePath,
+            'file_size_bytes' => filesize($absoluteSourcePath),
+            'subtitle_path' => $subtitlePath,
+            'subtitle_language' => 'eng',
+            'is_available' => true,
+        ]);
+
+        $response = $this->actingAs(User::factory()->create())
+            ->get(route('movies.download', $movie).'?subtitle=legacy')
+            ->assertOk()
+            ->assertHeader('Content-Type', 'video/mp4')
+            ->assertStreamed();
+        $downloadedBytes = $response->streamedContent();
+        $downloadPath = tempnam(sys_get_temp_dir(), 'friends-test-download-');
+        $this->assertNotFalse($downloadPath);
+        file_put_contents($downloadPath, $downloadedBytes);
+
+        try {
+            $downloadStreams = $this->probe($ffprobe, $downloadPath)['streams'];
+        } finally {
+            unlink($downloadPath);
+        }
+
+        $originalAudioVideoStreams = array_values(array_map(
+            static fn (array $stream): array => [
+                'codec_type' => $stream['codec_type'],
+                'codec_name' => $stream['codec_name'],
+            ],
+            array_filter(
+                $originalStreams,
+                static fn (array $stream): bool => in_array($stream['codec_type'], ['video', 'audio'], true),
+            ),
+        ));
+        $downloadAudioVideoStreams = array_values(array_map(
+            static fn (array $stream): array => [
+                'codec_type' => $stream['codec_type'],
+                'codec_name' => $stream['codec_name'],
+            ],
+            array_filter(
+                $downloadStreams,
+                static fn (array $stream): bool => in_array($stream['codec_type'], ['video', 'audio'], true),
+            ),
+        ));
+        $subtitleStreams = array_values(array_filter(
+            $downloadStreams,
+            static fn (array $stream): bool => $stream['codec_type'] === 'subtitle',
+        ));
+
+        $this->assertSame($originalAudioVideoStreams, $downloadAudioVideoStreams);
+        $this->assertCount(1, $subtitleStreams);
+        $this->assertSame('eng', $subtitleStreams[0]['tags']['language'] ?? null);
+        $this->assertSame($sourceHash, hash_file('sha256', $absoluteSourcePath));
+        $expectedFiles = [$sourcePath, $subtitlePath];
+        $actualFiles = Storage::disk('local')->allFiles();
+        sort($expectedFiles);
+        sort($actualFiles);
+        $this->assertSame($expectedFiles, $actualFiles);
+    }
+
     public function test_downloading_without_subtitles_returns_the_unchanged_master_media(): void
     {
         Storage::fake('local');

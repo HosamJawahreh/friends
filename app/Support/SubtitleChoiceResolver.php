@@ -13,15 +13,16 @@ class SubtitleChoiceResolver
     public function resolve(
         ?string $preferredLanguage,
         Collection $subtitleTracks,
-        bool $legacyArabicAvailable,
-        bool $defaultToArabic,
+        ?string $originalLanguage,
         ?string $requestedChoice,
     ): string {
+        $originalLanguage = SubtitleLanguage::normalize($originalLanguage);
+
         if ($requestedChoice === 'off') {
             return 'off';
         }
 
-        if ($requestedChoice === 'legacy' && $legacyArabicAvailable) {
+        if ($requestedChoice === 'legacy' && $originalLanguage !== null) {
             return 'legacy';
         }
 
@@ -33,19 +34,19 @@ class SubtitleChoiceResolver
             return $requestedChoice;
         }
 
-        $preferredLanguage = strtolower((string) $preferredLanguage);
-
+        $preferredLanguage = strtolower(trim((string) $preferredLanguage));
         if ($preferredLanguage === 'off') {
             return 'off';
         }
 
-        if ($preferredLanguage !== '') {
-            if ($preferredLanguage === 'ar' && $legacyArabicAvailable) {
+        $preferredLanguage = SubtitleLanguage::normalize($preferredLanguage);
+        if ($preferredLanguage !== null) {
+            if ($preferredLanguage === $originalLanguage) {
                 return 'legacy';
             }
 
             $preferredTrack = $subtitleTracks->first(
-                fn (SubtitleTrack $track): bool => strtolower($track->language) === $preferredLanguage,
+                fn (SubtitleTrack $track): bool => SubtitleLanguage::normalize($track->language) === $preferredLanguage,
             );
 
             if ($preferredTrack instanceof SubtitleTrack) {
@@ -53,6 +54,6 @@ class SubtitleChoiceResolver
             }
         }
 
-        return $defaultToArabic && $legacyArabicAvailable ? 'legacy' : 'off';
+        return $originalLanguage !== null ? 'legacy' : 'off';
     }
 }

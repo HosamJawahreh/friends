@@ -322,46 +322,135 @@ class SubtitleSearchTest extends TestCase
         $filmohubHtml = $this->get(route('movies.show', $filmohubMovie))
             ->assertOk()
             ->getContent();
-        $this->assertSame(1, preg_match('/<option value="off"[^>]*selected/', $filmohubHtml));
-        $this->assertStringNotContainsString('<track kind="subtitles"', $filmohubHtml);
+        $this->assertSame(1, preg_match('/<option value="legacy"[^>]*selected/', $filmohubHtml));
+        $this->assertStringContainsString('Original (AR)', $filmohubHtml);
+        $this->assertStringContainsString('<track kind="subtitles" src="'.route('movies.subtitle', $filmohubMovie).'" srclang="ar"', $filmohubHtml);
     }
 
-    public function test_filmohub_and_audio_metadata_do_not_auto_select_an_arabic_subtitle(): void
+    public function test_original_subtitles_default_for_each_source_but_audio_metadata_does_not(): void
     {
         Storage::fake('local');
         $user = User::factory()->create();
-        $filmohubMovie = $this->createMovie('Filmohub Arabic Movie');
-        $subtitlePath = 'movies/filmohub-original.srt';
-        Storage::disk('local')->put($subtitlePath, "1\n00:00:01,000 --> 00:00:02,000\nمرحبا\n");
-        $filmohubMovie->update([
-            'subtitle_path' => $subtitlePath,
-            'subtitle_language' => 'ar',
-            'source_metadata' => [
-                'selected_provider' => 'Filmohub',
-                'original_language' => 'ar',
-            ],
-        ]);
+        foreach (['QFilm', 'Akwam', 'Filmohub'] as $provider) {
+            $movie = $this->createMovie($provider.' English Subtitle Movie');
+            $subtitlePath = 'movies/'.strtolower($provider).'-original.en.srt';
+            Storage::disk('local')->put($subtitlePath, "1\n00:00:01,000 --> 00:00:02,000\nHello\n");
+            $movie->update([
+                'subtitle_path' => $subtitlePath,
+                'subtitle_language' => 'en',
+                'source_metadata' => ['selected_provider' => $provider, 'original_language' => 'ar'],
+            ]);
+            if ($provider === 'QFilm') {
+                $duplicateSubtitlePath = 'user-subtitles/movie/'.$movie->id.'/duplicate-english.srt';
+                Storage::disk('local')->put(
+                    $duplicateSubtitlePath,
+                    "1\n00:00:01,000 --> 00:00:02,000\nDuplicate English\n",
+                );
+                $movie->subtitleTracks()->create([
+                    'language' => 'eng',
+                    'language_name' => 'English',
+                    'label' => 'Duplicate English subtitle',
+                    'disk_path' => $duplicateSubtitlePath,
+                    'subtitle_format' => 'srt',
+                    'validation_status' => 'validated',
+                    'content_hash' => hash('sha256', "1\n00:00:01,000 --> 00:00:02,000\nDuplicate English\n"),
+                ]);
+            }
 
-        $filmohubHtml = $this->actingAs($user)
-            ->get(route('movies.show', $filmohubMovie))
-            ->assertOk()
-            ->getContent();
-        $this->assertSame(1, preg_match('/<option value="off"[^>]*selected/', $filmohubHtml));
-        $this->assertSame(1, preg_match('/<option value="legacy"(?:(?!selected)[^>])*>/', $filmohubHtml));
-        $this->assertStringNotContainsString('<track kind="subtitles"', $filmohubHtml);
+            $html = $this->actingAs($user)
+                ->get(route('movies.show', $movie))
+                ->assertOk()
+                ->getContent();
 
-        $qfilmMovie = $this->createMovie('Arabic Audio Without Subtitle');
-        $qfilmMovie->update([
+            $this->assertSame(1, preg_match('/<option value="legacy"[^>]*selected/', $html));
+            $this->assertStringContainsString('Original (EN)', $html);
+            $this->assertStringContainsString('No Subtitles', $html);
+            $this->assertStringContainsString(
+                '<track kind="subtitles" src="'.route('movies.subtitle', $movie).'" srclang="en"',
+                $html,
+            );
+            if ($provider === 'QFilm') {
+                $this->assertSame(1, substr_count($html, 'data-subtitle-language="en"'));
+            }
+        }
+
+        $movieWithoutOriginal = $this->createMovie('Arabic Audio Without Subtitle');
+        $movieWithoutOriginal->update([
             'source_metadata' => [
                 'selected_provider' => 'QFilm',
                 'original_language' => 'ar',
             ],
         ]);
-        $qfilmHtml = $this->get(route('movies.show', $qfilmMovie))
+        $movieWithoutOriginalHtml = $this->get(route('movies.show', $movieWithoutOriginal))
             ->assertOk()
             ->getContent();
-        $this->assertSame(1, preg_match('/<option value="off"[^>]*selected/', $qfilmHtml));
-        $this->assertStringNotContainsString('<track kind="subtitles"', $qfilmHtml);
+        $this->assertSame(1, preg_match('/<option value="off"[^>]*selected/', $movieWithoutOriginalHtml));
+        $this->assertStringContainsString('Original (No Subtitle)', $movieWithoutOriginalHtml);
+        $this->assertStringNotContainsString('<track kind="subtitles"', $movieWithoutOriginalHtml);
+
+        $offSelectionHtml = $this->withSession(['selected_subtitle_choice' => 'off'])
+            ->get(route('movies.show', $movie))
+            ->assertOk()
+            ->getContent();
+        $this->assertSame(1, preg_match('/<option value="off"[^>]*selected/', $offSelectionHtml));
+        $this->assertStringNotContainsString('<track kind="subtitles"', $offSelectionHtml);
+        $this->assertStringContainsString(
+            'href="'.route('movies.download', $movie).'?subtitle=off"',
+            $offSelectionHtml,
+        );
+    }
+
+    public function test_english_original_subtitles_are_selected_for_movie_and_episode_playback(): void
+    {
+        Storage::fake('local');
+        $user = User::factory()->create();
+        $movie = $this->createMovie('Original English Movie');
+        $movieSubtitlePath = 'movies/original-english.srt';
+        Storage::disk('local')->put($movieSubtitlePath, "1\n00:00:01,000 --> 00:00:02,000\nHello\n");
+        $movie->update([
+            'subtitle_path' => $movieSubtitlePath,
+            'subtitle_language' => 'eng',
+        ]);
+
+        $movieHtml = $this->actingAs($user)
+            ->get(route('movies.show', $movie))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertSame(1, preg_match('/<option value="legacy"[^>]*selected/', $movieHtml));
+        $this->assertStringContainsString('Original (EN)', $movieHtml);
+        $this->assertStringContainsString(
+            '<track kind="subtitles" src="'.route('movies.subtitle', $movie).'" srclang="en" label="English" default>',
+            $movieHtml,
+        );
+
+        $series = Series::factory()->create([
+            'title' => 'Original English Series',
+            'slug' => 'original-english-series',
+        ]);
+        $episode = $series->episodes()->create([
+            'season_number' => 1,
+            'episode_number' => 1,
+            'title' => 'Episode 1',
+            'filename' => 'Original.English.Series.S01E01.mp4',
+            'disk_path' => 'series/original-english-series/episode.mp4',
+            'subtitle_path' => 'series/original-english-series/episode.en.srt',
+            'subtitle_language' => 'en',
+            'is_available' => true,
+        ]);
+        Storage::disk('local')->put($episode->subtitle_path, "1\n00:00:01,000 --> 00:00:02,000\nHello\n");
+
+        $episodeHtml = $this->actingAs($user)
+            ->get(route('episodes.show', $episode))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertSame(1, preg_match('/<option value="legacy"[^>]*selected/', $episodeHtml));
+        $this->assertStringContainsString('Original (EN)', $episodeHtml);
+        $this->assertStringContainsString(
+            '<track kind="subtitles" src="'.route('episodes.subtitle', $episode).'" srclang="en" label="English" default>',
+            $episodeHtml,
+        );
     }
 
     public function test_episode_search_uses_series_metadata_and_filters_episode_and_release_mismatches(): void

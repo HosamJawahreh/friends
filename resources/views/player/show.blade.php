@@ -141,7 +141,7 @@
                     'subtitleSelectUrl' => route('episodes.subtitle-select', $episode),
                     'videoDownloadUrl' => route('episodes.download', $episode),
                     'legacySubtitleUrl' => $legacySubtitleUrl,
-                    'legacySubtitleLanguage' => $episode->subtitle_language ?? 'en',
+                    'legacySubtitleLanguage' => $legacySubtitleLanguage,
                     'subtitleTracks' => $subtitleTracks,
                     'selectedSubtitleChoice' => $selectedSubtitleChoice,
                     'subtitleLanguages' => $subtitleLanguages,

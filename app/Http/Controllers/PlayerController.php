@@ -8,6 +8,7 @@ use App\Support\PrivateMediaLibrary;
 use App\Support\SubtitleAwareMediaDownload;
 use App\Support\SubtitleChoiceResolver;
 use App\Support\SubtitleDownloadException;
+use App\Support\SubtitleLanguage;
 use App\Support\SubtitleSearchService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -32,15 +33,6 @@ class PlayerController extends Controller
         $isFilmohubSeries = $series->imports()
             ->where('source_url', 'like', 'https://www.filmohub.com/foreign/tv/%')
             ->exists();
-        $seriesMetadata = $series->imports()
-            ->latest('id')
-            ->first(['source_metadata'])
-            ?->source_metadata ?? [];
-        $provider = strtolower(trim((string) (
-            $seriesMetadata['selected_provider']
-                ?? $seriesMetadata['provider']
-                ?? ''
-        )));
 
         $progress = $request->user()->watchProgress()
             ->where('episode_id', $episode->id)
@@ -85,7 +77,7 @@ class PlayerController extends Controller
                     && is_readable($path)
                     && in_array(strtolower(pathinfo($path, PATHINFO_EXTENSION)), ['srt', 'vtt'], true);
             })
-            ->unique(fn (SubtitleTrack $track): string => strtolower($track->language))
+            ->unique(fn (SubtitleTrack $track): string => SubtitleLanguage::normalize($track->language) ?? strtolower($track->language))
             ->values();
         $legacySubtitlePath = $episode->subtitle_path
             ? $mediaLibrary->path($episode->subtitle_path)
@@ -94,20 +86,20 @@ class PlayerController extends Controller
             && is_file($legacySubtitlePath)
             && is_readable($legacySubtitlePath)
             && in_array(strtolower(pathinfo($legacySubtitlePath, PATHINFO_EXTENSION)), ['srt', 'vtt'], true);
-        $legacyArabicSubtitleAvailable = $legacySubtitleAvailable
-            && in_array(strtolower((string) $episode->subtitle_language), ['ar', 'ara'], true);
-        if ($legacyArabicSubtitleAvailable) {
+        $originalSubtitleLanguage = $legacySubtitleAvailable
+            ? SubtitleLanguage::normalize($episode->subtitle_language)
+            : null;
+        if ($originalSubtitleLanguage !== null) {
             $subtitleTracks = $subtitleTracks
-                ->reject(fn (SubtitleTrack $track): bool => strtolower($track->language) === 'ar')
+                ->reject(fn (SubtitleTrack $track): bool => SubtitleLanguage::normalize($track->language) === $originalSubtitleLanguage)
                 ->values();
         }
-        $legacySubtitleUrl = $legacyArabicSubtitleAvailable ? route('episodes.subtitle', $episode) : null;
+        $legacySubtitleUrl = $originalSubtitleLanguage !== null ? route('episodes.subtitle', $episode) : null;
         $requestedSubtitleChoice = $request->session()->get('selected_subtitle_choice');
         $selectedSubtitleChoice = $subtitleChoiceResolver->resolve(
             $request->user()->preferred_subtitle_language,
             $subtitleTracks,
-            $legacyArabicSubtitleAvailable,
-            ! $isFilmohubSeries && in_array($provider, ['qfilm', 'akwam'], true),
+            $originalSubtitleLanguage,
             is_string($requestedSubtitleChoice) ? $requestedSubtitleChoice : null,
         );
         $selectedTrack = preg_match('/\Atrack-([1-9][0-9]*)\z/', $selectedSubtitleChoice, $matches) === 1
@@ -122,11 +114,13 @@ class PlayerController extends Controller
         };
         $subtitleLanguages = $subtitleSearch->languageOptions();
         $subtitleLanguage = $selectedTrack instanceof SubtitleTrack
-            ? strtolower($selectedTrack->language)
-            : ($selectedSubtitleChoice === 'legacy' ? 'ar' : 'en');
+            ? (SubtitleLanguage::normalize($selectedTrack->language) ?? strtolower($selectedTrack->language))
+            : ($selectedSubtitleChoice === 'legacy' ? $originalSubtitleLanguage : 'en');
         $subtitleLabel = $selectedTrack instanceof SubtitleTrack
             ? ($selectedTrack->label ?: ($selectedTrack->language_name ?: strtoupper($subtitleLanguage)))
-            : ($subtitleLanguages[$subtitleLanguage] ?? 'Subtitles');
+            : ($selectedSubtitleChoice === 'legacy'
+                ? ($subtitleLanguages[$subtitleLanguage] ?? strtoupper($subtitleLanguage))
+                : 'Subtitles');
 
         return view('player.show', [
             'episode' => $episode,
@@ -143,6 +137,7 @@ class PlayerController extends Controller
             'subtitleLanguage' => $subtitleLanguage,
             'subtitleLabel' => $subtitleLabel,
             'legacySubtitleUrl' => $legacySubtitleUrl,
+            'legacySubtitleLanguage' => $originalSubtitleLanguage,
             'subtitleLanguages' => $subtitleLanguages,
         ]);
     }

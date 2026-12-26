@@ -18,42 +18,7 @@ use Throwable;
 
 class SubtitleSearchService
 {
-    private const LANGUAGES = [
-        'ar' => 'Arabic',
-        'en' => 'English',
-        'fr' => 'French',
-        'de' => 'German',
-        'es' => 'Spanish',
-        'it' => 'Italian',
-        'pt' => 'Portuguese',
-        'ru' => 'Russian',
-        'tr' => 'Turkish',
-        'hi' => 'Hindi',
-        'ja' => 'Japanese',
-        'ko' => 'Korean',
-        'zh' => 'Chinese',
-        'nl' => 'Dutch',
-        'sv' => 'Swedish',
-        'pl' => 'Polish',
-        'he' => 'Hebrew',
-        'el' => 'Greek',
-        'id' => 'Indonesian',
-        'th' => 'Thai',
-        'uk' => 'Ukrainian',
-        'fa' => 'Persian',
-        'ro' => 'Romanian',
-        'cs' => 'Czech',
-        'hu' => 'Hungarian',
-        'da' => 'Danish',
-        'fi' => 'Finnish',
-        'no' => 'Norwegian',
-        'sr' => 'Serbian',
-        'hr' => 'Croatian',
-        'bn' => 'Bengali',
-        'ur' => 'Urdu',
-        'vi' => 'Vietnamese',
-        'ms' => 'Malay',
-    ];
+    private const LANGUAGES = SubtitleLanguage::LANGUAGE_NAMES;
 
     public function __construct(
         private SubsourceSubtitleProvider $subsourceProvider,
@@ -527,9 +492,9 @@ class SubtitleSearchService
             : '';
         abort_unless(array_key_exists($languageCode, self::LANGUAGES), 404);
 
-        if ($languageCode === 'ar' && $this->hasLegacyArabicSubtitle($media)) {
+        if ($this->hasLegacySubtitle($media, $languageCode)) {
             throw ValidationException::withMessages([
-                'candidate' => 'The original Arabic subtitle is already available.',
+                'candidate' => 'The original '.self::LANGUAGES[$languageCode].' subtitle is already available.',
             ]);
         }
 
@@ -698,9 +663,9 @@ class SubtitleSearchService
         return null;
     }
 
-    private function hasLegacyArabicSubtitle(Movie|Episode $media): bool
+    private function hasLegacySubtitle(Movie|Episode $media, string $language): bool
     {
-        if (strtolower((string) $media->subtitle_language) !== 'ar'
+        if (SubtitleLanguage::normalize($media->subtitle_language) !== $language
             || ! is_string($media->subtitle_path)
             || $media->subtitle_path === ''
             || ! in_array(strtolower(pathinfo($media->subtitle_path, PATHINFO_EXTENSION)), ['srt', 'vtt'], true)) {

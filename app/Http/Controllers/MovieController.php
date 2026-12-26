@@ -8,6 +8,7 @@ use App\Support\PrivateMediaLibrary;
 use App\Support\SubtitleAwareMediaDownload;
 use App\Support\SubtitleChoiceResolver;
 use App\Support\SubtitleDownloadException;
+use App\Support\SubtitleLanguage;
 use App\Support\SubtitleSearchService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -199,7 +200,7 @@ class MovieController extends Controller
                     && is_readable($path)
                     && in_array(strtolower(pathinfo($path, PATHINFO_EXTENSION)), ['srt', 'vtt'], true);
             })
-            ->unique(fn (SubtitleTrack $track): string => strtolower($track->language))
+            ->unique(fn (SubtitleTrack $track): string => SubtitleLanguage::normalize($track->language) ?? strtolower($track->language))
             ->values();
         $legacySubtitlePath = $movie->subtitle_path
             ? $mediaLibrary->path($movie->subtitle_path)
@@ -208,25 +209,20 @@ class MovieController extends Controller
             && is_file($legacySubtitlePath)
             && is_readable($legacySubtitlePath)
             && in_array(strtolower(pathinfo($legacySubtitlePath, PATHINFO_EXTENSION)), ['srt', 'vtt'], true);
-        $legacyArabicSubtitleAvailable = $legacySubtitleAvailable
-            && in_array(strtolower((string) $movie->subtitle_language), ['ar', 'ara'], true);
-        if ($legacyArabicSubtitleAvailable) {
+        $originalSubtitleLanguage = $legacySubtitleAvailable
+            ? SubtitleLanguage::normalize($movie->subtitle_language)
+            : null;
+        if ($originalSubtitleLanguage !== null) {
             $subtitleTracks = $subtitleTracks
-                ->reject(fn (SubtitleTrack $track): bool => strtolower($track->language) === 'ar')
+                ->reject(fn (SubtitleTrack $track): bool => SubtitleLanguage::normalize($track->language) === $originalSubtitleLanguage)
                 ->values();
         }
-        $legacySubtitleUrl = $legacyArabicSubtitleAvailable ? route('movies.subtitle', $movie) : null;
-        $provider = strtolower(trim((string) (
-            $movie->source_metadata['selected_provider']
-                ?? $movie->source_metadata['provider']
-                ?? ''
-        )));
+        $legacySubtitleUrl = $originalSubtitleLanguage !== null ? route('movies.subtitle', $movie) : null;
         $requestedSubtitleChoice = $request->session()->get('selected_subtitle_choice');
         $selectedSubtitleChoice = $subtitleChoiceResolver->resolve(
             $request->user()->preferred_subtitle_language,
             $subtitleTracks,
-            $legacyArabicSubtitleAvailable,
-            in_array($provider, ['qfilm', 'akwam'], true),
+            $originalSubtitleLanguage,
             is_string($requestedSubtitleChoice) ? $requestedSubtitleChoice : null,
         );
         $selectedTrack = preg_match('/\Atrack-([1-9][0-9]*)\z/', $selectedSubtitleChoice, $matches) === 1
@@ -241,11 +237,13 @@ class MovieController extends Controller
         };
         $subtitleLanguages = $subtitleSearch->languageOptions();
         $subtitleLanguage = $selectedTrack instanceof SubtitleTrack
-            ? strtolower($selectedTrack->language)
-            : ($selectedSubtitleChoice === 'legacy' ? 'ar' : 'en');
+            ? (SubtitleLanguage::normalize($selectedTrack->language) ?? strtolower($selectedTrack->language))
+            : ($selectedSubtitleChoice === 'legacy' ? $originalSubtitleLanguage : 'en');
         $subtitleLabel = $selectedTrack instanceof SubtitleTrack
             ? ($selectedTrack->label ?: ($selectedTrack->language_name ?: strtoupper($subtitleLanguage)))
-            : ($subtitleLanguages[$subtitleLanguage] ?? 'Subtitles');
+            : ($selectedSubtitleChoice === 'legacy'
+                ? ($subtitleLanguages[$subtitleLanguage] ?? strtoupper($subtitleLanguage))
+                : 'Subtitles');
 
         return view('movies.show', [
             'movie' => $movie,
@@ -257,6 +255,7 @@ class MovieController extends Controller
             'subtitleLanguage' => $subtitleLanguage,
             'subtitleLabel' => $subtitleLabel,
             'legacySubtitleUrl' => $legacySubtitleUrl,
+            'legacySubtitleLanguage' => $originalSubtitleLanguage,
             'subtitleLanguages' => $subtitleLanguages,
         ]);
     }

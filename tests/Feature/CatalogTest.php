@@ -74,8 +74,7 @@ class CatalogTest extends TestCase
         $this->actingAs($user)
             ->get(route('friends-library.index'))
             ->assertOk()
-            ->assertDontSee('friends-home-continue', false)
-            ->assertDontSee('Continue Watching');
+            ->assertDontSee('friends-home-continue', false);
     }
 
     public function test_home_continue_button_resumes_the_most_recent_episode(): void
@@ -100,8 +99,7 @@ class CatalogTest extends TestCase
         $this->actingAs($user)
             ->get(route('friends-library.index'))
             ->assertOk()
-            ->assertDontSee('friends-home-continue', false)
-            ->assertDontSee('Continue Watching');
+            ->assertDontSee('friends-home-continue', false);
     }
 
     public function test_friends_library_uses_library_naming_and_default_heading_copy(): void
@@ -110,7 +108,7 @@ class CatalogTest extends TestCase
             ->get(route('home'))
             ->assertOk()
             ->assertDontSee('class="movies-heading"', false)
-            ->assertSee('YOUR LIBRARY')
+            ->assertSee('YOUR PRIVATE LIBRARY')
             ->assertSee('Browse')
             ->assertDontSee('The Complete Series');
     }
@@ -132,7 +130,7 @@ class CatalogTest extends TestCase
             ->assertSee(route('logout'), false);
     }
 
-    public function test_mobile_navigation_places_import_between_library_and_history_for_authorized_users(): void
+    public function test_mobile_navigation_places_favorites_between_library_and_history_for_authorized_users(): void
     {
         $user = User::factory()->create(['can_add_movies' => true]);
 
@@ -144,10 +142,13 @@ class CatalogTest extends TestCase
             ->assertSee('aria-label="Home"', false)
             ->assertSee('aria-label="Friends"', false)
             ->assertSee('<small>Friends</small>', false)
-            ->assertSee('aria-label="Add movie"', false)
+            ->assertSee('aria-label="Favorites"', false)
+            ->assertSee('<small>Favorites</small>', false)
             ->assertSee('aria-label="Watch history"', false)
             ->assertSee('aria-label="Account"', false)
-            ->assertSee('images/mobile-nav/plus-button.svg', false)
+            ->assertSeeInOrder(['<small>Friends</small>', '<small>Favorites</small>', '<small>History</small>'], false)
+            ->assertSee(route('favorites.index'), false)
+            ->assertSee('Find movies')
             ->assertSee(route('admin.library.movies.create'), false)
             ->assertSee(route('watch-history.index'), false)
             ->assertSee(route('account.edit'), false);
