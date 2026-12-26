@@ -20,21 +20,57 @@ class LibraryController extends Controller
 {
     public function index(MovieImportReadiness $readiness): View
     {
-        $libraryStats = Cache::remember('admin-library-overview-stats', 15, function (): array {
-            return [
+        $libraryStats = Cache::remember('admin-library-overview-stats-v2', 15, function (): array {
+            $stats = [
                 'movieCount' => Movie::query()->where('is_available', true)->count(),
                 'seriesCount' => Series::query()->where('is_available', true)->count(),
                 'episodeCount' => Episode::query()->where('is_available', true)->count(),
                 'userCount' => User::query()->count(),
+                'pendingSetupCount' => User::query()->where('password_change_required', true)->count(),
                 'activeImportCount' => MovieImport::query()->whereIn('status', ['queued', 'starting', 'running', 'finalizing', 'publishing'])->count()
                     + SeriesImport::query()->whereIn('status', ['queued', 'starting', 'running', 'finalizing'])->count(),
-                'failedImportCount' => MovieImport::query()->where('status', 'failed')->count()
-                    + SeriesImport::query()->where('status', 'failed')->count(),
+                'failedMovieImportCount' => MovieImport::query()->where('status', 'failed')->count(),
+                'failedSeriesImportCount' => SeriesImport::query()->where('status', 'failed')->count(),
             ];
+            $stats['failedImportCount'] = $stats['failedMovieImportCount'] + $stats['failedSeriesImportCount'];
+
+            return $stats;
         });
+
+        $recentMovieImports = MovieImport::query()
+            ->latest('updated_at')
+            ->orderByDesc('id')
+            ->limit(5)
+            ->get(['title', 'status', 'progress_percent', 'updated_at'])
+            ->map(fn (MovieImport $import): array => [
+                'title' => $import->title,
+                'type' => 'Movie',
+                'status' => $import->status,
+                'progress' => $import->progress_percent,
+                'updated_at' => $import->updated_at,
+                'url' => route('admin.library.movies.create', ['tab' => 'find']),
+            ]);
+        $recentSeriesImports = SeriesImport::query()
+            ->latest('updated_at')
+            ->orderByDesc('id')
+            ->limit(5)
+            ->get(['title', 'status', 'progress_percent', 'updated_at'])
+            ->map(fn (SeriesImport $import): array => [
+                'title' => $import->title,
+                'type' => 'Series',
+                'status' => $import->status,
+                'progress' => $import->progress_percent,
+                'updated_at' => $import->updated_at,
+                'url' => route('admin.library.series.create', ['tab' => 'find']),
+            ]);
 
         return view('admin.library.index', [
             ...$libraryStats,
+            'recentImports' => $recentMovieImports
+                ->concat($recentSeriesImports)
+                ->sortByDesc('updated_at')
+                ->take(6)
+                ->values(),
             'importReadiness' => $readiness->check(),
         ]);
     }

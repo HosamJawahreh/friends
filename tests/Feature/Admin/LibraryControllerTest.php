@@ -5,6 +5,7 @@ namespace Tests\Feature\Admin;
 use App\Models\Movie;
 use App\Models\MovieImport;
 use App\Models\Series;
+use App\Models\SeriesImport;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Mockery;
@@ -14,6 +15,43 @@ use Tests\TestCase;
 class LibraryControllerTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_admin_overview_shows_recent_imports_and_accounts_awaiting_setup(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        User::factory()->create(['password_change_required' => true]);
+        MovieImport::query()->create([
+            'user_id' => $admin->id,
+            'title' => 'Recent movie import',
+            'source' => 'QFilm',
+            'source_url' => 'https://qfilm.example/recent-movie',
+            'status' => 'running',
+            'progress_percent' => 45,
+        ]);
+        SeriesImport::factory()->for($admin, 'user')->create([
+            'title' => 'Recent series import',
+            'status' => 'complete',
+            'progress_percent' => 100,
+        ]);
+        SeriesImport::factory()->for($admin, 'user')->create([
+            'title' => 'Failed series import',
+            'status' => 'failed',
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.library.index'))
+            ->assertOk()
+            ->assertSee('Your library,')
+            ->assertSee('Recent movie import')
+            ->assertSee('Recent series import')
+            ->assertSee('Failed series import')
+            ->assertSee('Running')
+            ->assertSee('Complete')
+            ->assertSee('1 failed import')
+            ->assertSee('1 awaiting password setup')
+            ->assertSee('Import activity')
+            ->assertSee('Manage people');
+    }
 
     public function test_movie_search_filters_and_pagination_preserves_the_query(): void
     {
