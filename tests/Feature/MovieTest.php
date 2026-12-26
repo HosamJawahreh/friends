@@ -148,21 +148,31 @@ class MovieTest extends TestCase
             ->assertSee(route('home').'#movie-search', false)
             ->assertDontSee('data-home-library-search-loading', false)
             ->assertSee('Download this movie')
-            ->assertSee(route('admin.library.movies.create', ['source_title' => 'Unknown Title']), false)
+            ->assertSee('data-home-source-search="movie"', false)
+            ->assertSee(route('admin.library.movies.source-search'), false)
             ->assertSee('Download this series')
-            ->assertSee(route('admin.library.series.create', ['import_query' => 'Unknown Title']), false)
-            ->assertDontSee('data-home-source-search', false);
+            ->assertSee('data-home-source-search="series"', false)
+            ->assertSee(route('admin.library.series.import.search'), false)
+            ->assertSee('data-home-source-search-loading', false)
+            ->assertSee('data-source-search-results', false)
+            ->assertSee('data-home-series-results', false)
+            ->assertSee('data-home-download-progress', false)
+            ->assertDontSee(route('admin.library.movies.create', ['source_title' => 'Unknown Title']), false)
+            ->assertDontSee(route('admin.library.series.create', ['import_query' => 'Unknown Title']), false);
 
         $this->get(route('home', ['q' => 'Unknown Title', 'type' => 'movies']))
             ->assertSee('Download this movie')
+            ->assertSee('data-home-source-search="movie"', false)
             ->assertDontSee('Download this series');
 
         $this->get(route('home', ['q' => 'Unknown Title', 'type' => 'series']))
             ->assertSee('Download this series')
+            ->assertSee('data-home-source-search="series"', false)
             ->assertDontSee('Download this movie');
 
         $this->get(route('home', ['q' => 'AB']))
             ->assertSee('Download this series')
+            ->assertSee('data-home-source-search="series"', false)
             ->assertDontSee('Download this movie');
 
         $this->get(route('home', ['q' => 'A']))
@@ -170,14 +180,15 @@ class MovieTest extends TestCase
             ->assertDontSee('Download this series');
     }
 
-    public function test_home_movie_download_opens_movie_studio_with_its_search_loader(): void
+    public function test_home_movie_download_starts_search_from_the_current_page(): void
     {
         $this->actingAs(User::factory()->create())
-            ->get(route('admin.library.movies.create', ['source_title' => 'Unknown Title']))
+            ->get(route('home', ['q' => 'Unknown Title']))
             ->assertOk()
-            ->assertSee('data-auto-search="true"', false)
-            ->assertSee('name="title" value="Unknown Title"', false)
-            ->assertSee('data-movie-search-loading', false);
+            ->assertSee('data-home-source-search="movie"', false)
+            ->assertSee('data-search-query="Unknown Title"', false)
+            ->assertSee('data-home-source-search-loading', false)
+            ->assertDontSee(route('admin.library.movies.create', ['source_title' => 'Unknown Title']), false);
     }
 
     public function test_members_see_public_links_for_existing_movies_in_source_search_results(): void

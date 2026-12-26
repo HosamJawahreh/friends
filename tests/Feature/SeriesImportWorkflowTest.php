@@ -52,26 +52,24 @@ class SeriesImportWorkflowTest extends TestCase
             'season_count' => 1,
         ])->assertForbidden();
 
-        $search = $this->get(route('admin.library.series.import.search').'?query=Sherlock');
+        $search = $this->get(route('admin.library.series.import.search').'?query=Sherlock&inline=1');
         $search->assertOk()
             ->assertViewIs('admin.library.series-import-search-results')
             ->assertSee(route('home').'#movie-search', false)
+            ->assertSee(route('admin.library.series.imports.store'), false)
+            ->assertSee('data-series-home-import', false)
+            ->assertSee('Download this series')
             ->assertDontSee('Filmohub');
         $candidate = $search->viewData('results')[0]['candidate_token'];
 
-        $preview = $this->post(route('admin.library.series.import.preview'), ['candidate' => $candidate]);
-        $preview->assertOk()
-            ->assertViewIs('admin.library.series-import-preview')
-            ->assertDontSee('Filmohub')
-            ->assertDontSee('Subf2m')
-            ->assertDontSee('SubDL');
-        $this->assertCount(4, $preview->viewData('catalog')['episodes']);
-        $this->assertSame('en', $preview->viewData('catalog')['original_language']);
+        $response = $this->postJson(route('admin.library.series.imports.store'), [
+            'candidate' => $candidate,
+            'inline' => '1',
+        ]);
 
-        $response = $this->post(route('admin.library.series.imports.store'), ['candidate' => $candidate]);
-
-        $response->assertRedirect(route('admin.library.series.create'))
-            ->assertSessionHas('status', 'Series import queued. Progress will update below.');
+        $response->assertAccepted()
+            ->assertJsonPath('title', 'Sherlock')
+            ->assertJsonPath('status', 'queued');
         $series = Series::query()->where('slug', 'sherlock')->firstOrFail();
         $import = SeriesImport::query()->sole();
         $this->assertSame('Sherlock', $series->title);

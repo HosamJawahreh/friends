@@ -238,12 +238,16 @@ class QFilmImportWorkflowTest extends TestCase
         $this->assertSame(1, preg_match('/name="candidate"\s+value="([^"]+)"/', $searchResponse->getContent(), $matches));
         $candidate = html_entity_decode($matches[1], ENT_QUOTES | ENT_HTML5);
 
-        $this->actingAs($admin)->post(route('admin.library.movies.import'), [
+        $response = $this->actingAs($admin)->postJson(route('admin.library.movies.import'), [
             'candidate' => $candidate,
             'variant' => 0,
-        ])->assertRedirect(route('admin.library.movies.source-search', ['title' => 'The Equalizer']));
+            'inline' => '1',
+        ]);
+        $response->assertAccepted()
+            ->assertJsonPath('status', 'queued');
 
         $import = MovieImport::query()->firstOrFail();
+        $this->assertSame($import->id, $response->json('import_id'));
         $this->assertSame('A man protects a young girl from violent gangsters.', $import->description);
         $this->assertSame('https://images.metahub.space/poster/small/tt0455944/img', $import->poster_url);
         $this->assertSame('QFilm', $import->source);

@@ -3380,9 +3380,28 @@ document.addEventListener('submit', async (event) => {
         const response = await fetch(form.action, {
             method: 'POST',
             body: new FormData(form),
-            headers: { Accept: 'text/html' },
+            headers: { Accept: homeDownloadProgress ? 'application/json' : 'text/html' },
             credentials: 'same-origin',
         });
+        if (response.headers.get('content-type')?.includes('application/json')) {
+            const result = await response.json();
+            if (!response.ok) {
+                if (result.import_id) await refreshHomeDownloadProgress();
+                throw new Error(result.message || `Could not start download (HTTP ${response.status}).`);
+            }
+            if (!result.import_id) {
+                throw new Error('The movie download was not confirmed. Please try again.');
+            }
+
+            await refreshHomeDownloadProgress();
+            if (button) {
+                button.textContent = 'Download started';
+                button.disabled = true;
+            }
+
+            return;
+        }
+
         const html = await response.text();
         if (response.ok) {
             const responseUrl = new URL(response.url, window.location.href);

@@ -22,14 +22,16 @@ class SeriesLibraryTest extends TestCase
             ->assertRedirect(route('login'));
     }
 
-    public function test_home_series_download_opens_series_studio_with_a_search_loader(): void
+    public function test_home_series_download_starts_search_from_the_current_page(): void
     {
         $this->actingAs(User::factory()->create())
-            ->get(route('admin.library.series.create', ['import_query' => 'The Sample Show']))
+            ->get(route('home', ['q' => 'The Sample Show']))
             ->assertOk()
-            ->assertSee('data-auto-search="true"', false)
-            ->assertSee('value="The Sample Show"', false)
-            ->assertSee('data-series-source-loading', false);
+            ->assertSee('data-home-source-search="series"', false)
+            ->assertSee('data-search-query="The Sample Show"', false)
+            ->assertSee('data-home-source-search-loading', false)
+            ->assertSee('data-home-series-results', false)
+            ->assertDontSee(route('admin.library.series.create', ['import_query' => 'The Sample Show']), false);
     }
 
     public function test_friends_library_filters_the_mixed_library_by_media_type(): void
