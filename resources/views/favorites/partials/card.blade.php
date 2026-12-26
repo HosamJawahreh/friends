@@ -31,6 +31,7 @@
         <button class="favorite-toggle-button is-favorited"
                 type="submit"
                 aria-label="{{ __('Remove from favorites') }}"
+                title="{{ __('Remove from favorites') }}"
                 aria-pressed="true">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 8.7c0 5.2-8.8 10-8.8 10s-8.8-4.8-8.8-10A4.7 4.7 0 0 1 12 6.3a4.7 4.7 0 0 1 8.8 2.4Z"/></svg>
         </button>

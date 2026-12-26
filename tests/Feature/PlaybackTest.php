@@ -78,7 +78,9 @@ class PlaybackTest extends TestCase
         $download = $this->actingAs(User::factory()->create())
             ->get(route('episodes.download', $episode))
             ->assertOk()
-            ->assertHeader('Content-Type', 'video/mp4');
+            ->assertHeader('Content-Type', 'video/mp4')
+            ->assertHeader('X-LiteSpeed-Location', Storage::disk('local')->path($episode->disk_path))
+            ->assertHeader('X-Sendfile', Storage::disk('local')->path($episode->disk_path));
 
         $this->assertStringContainsString(
             'attachment; filename=episode-1.mp4',
@@ -248,6 +250,7 @@ class PlaybackTest extends TestCase
             ->assertDontSee('id="captions-toggle"', false)
             ->assertSee('data-subtitle-choice="off"', false)
             ->assertSee('Find another subtitle language')
+            ->assertSee('aria-label="Download video"', false)
             ->assertSee('Episode 1');
     }
 

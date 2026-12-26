@@ -26,9 +26,9 @@
         <button class="favorite-toggle-button{{ $isFavorited ? ' is-favorited' : '' }}"
                 type="submit"
                 aria-label="{{ $isFavorited ? __('Remove from favorites') : __('Add to favorites') }}"
+                title="{{ $isFavorited ? __('Remove from favorites') : __('Add to favorites') }}"
                 aria-pressed="{{ $isFavorited ? 'true' : 'false' }}">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 8.7c0 5.2-8.8 10-8.8 10s-8.8-4.8-8.8-10A4.7 4.7 0 0 1 12 6.3a4.7 4.7 0 0 1 8.8 2.4Z"/></svg>
-            <span>{{ __('Favorite') }}</span>
         </button>
         <span class="sr-only" data-favorite-status role="status" aria-live="polite"></span>
     </form>
@@ -75,12 +75,19 @@
     </button>
 
     <div class="media-download-links">
-        <a class="media-download-link" href="{{ $videoDownloadUrl }}">{{ __('Download video') }}</a>
+        <a class="media-download-link"
+           href="{{ $videoDownloadUrl }}"
+           aria-label="{{ __('Download video') }}"
+           title="{{ __('Download video') }}">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 16v4h14v-4"/></svg>
+        </a>
         <a class="media-download-link"
            href="{{ $legacySubtitleUrl ? $legacySubtitleDownloadUrl : '#' }}"
            data-subtitle-download
+           aria-label="{{ __('Download subtitle') }}"
+           title="{{ __('Download subtitle') }}"
            @if (! $legacySubtitleUrl) hidden @endif>
-            {{ __('Download subtitle') }}
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 16v4h14v-4"/></svg>
         </a>
     </div>
 

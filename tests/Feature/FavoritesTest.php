@@ -98,7 +98,7 @@ class FavoritesTest extends TestCase
 
         $this->get(route('series.show', $series))
             ->assertOk()
-            ->assertSee('Saved for later')
+            ->assertSee('title="Remove from favorites"', false)
             ->assertSee('aria-pressed="true"', false);
     }
 

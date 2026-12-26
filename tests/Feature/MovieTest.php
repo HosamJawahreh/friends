@@ -485,6 +485,7 @@ class MovieTest extends TestCase
             ->assertDontSee('id="skip-backward"', false)
             ->assertDontSee('id="skip-forward"', false)
             ->assertSee('id="fullscreen-toggle"', false)
+            ->assertSee('aria-label="Download video"', false)
             ->assertSee('id="brightness-toggle"', false)
             ->assertSee('preload="metadata"', false)
             ->assertSee(route('movies.stream', $movie), false)
@@ -621,7 +622,9 @@ class MovieTest extends TestCase
         $download = $this->actingAs(User::factory()->create())
             ->get(route('movies.download', $movie))
             ->assertOk()
-            ->assertHeader('Content-Type', 'video/mp4');
+            ->assertHeader('Content-Type', 'video/mp4')
+            ->assertHeader('X-LiteSpeed-Location', Storage::disk('local')->path($path))
+            ->assertHeader('X-Sendfile', Storage::disk('local')->path($path));
 
         $this->assertStringContainsString(
             'attachment; filename=a-family-favorite.mp4',

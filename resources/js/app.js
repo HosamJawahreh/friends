@@ -119,6 +119,7 @@ document.addEventListener('submit', async (event) => {
         methodField.value = favorited ? 'DELETE' : 'PUT';
         button.setAttribute('aria-pressed', String(favorited));
         button.setAttribute('aria-label', favorited ? form.dataset.removeLabel : form.dataset.addLabel);
+        button.title = favorited ? form.dataset.removeLabel : form.dataset.addLabel;
         button.classList.toggle('is-favorited', favorited);
         if (status) {
             status.textContent = payload.message;
