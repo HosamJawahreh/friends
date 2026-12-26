@@ -78,7 +78,7 @@ class PlaybackTest extends TestCase
         $episode = $this->episodeWithFile('original episode bytes');
         $response = app(PrivateMediaLibrary::class)->download(
             $episode->disk_path,
-            'episode-1.mp4',
+            'friends-s01e01-episode-1.mp4',
             'video/mp4',
         );
         $this->mock(SubtitleAwareMediaDownload::class)
@@ -87,7 +87,7 @@ class PlaybackTest extends TestCase
             ->withArgs(fn ($requestedEpisode, string $selection, string $filename): bool => $requestedEpisode instanceof Episode
                 && $requestedEpisode->is($episode)
                 && $selection === 'off'
-                && $filename === 'episode-1')
+                && $filename === 'friends-s01e01-episode-1')
             ->andReturn($response);
 
         $download = $this->actingAs(User::factory()->create())
@@ -100,7 +100,7 @@ class PlaybackTest extends TestCase
             ->assertStreamedContent('original episode bytes');
 
         $this->assertStringContainsString(
-            'attachment; filename=episode-1.mp4',
+            'attachment; filename=friends-s01e01-episode-1.mp4',
             (string) $download->headers->get('Content-Disposition'),
         );
         $this->assertStringContainsString('no-store', (string) $download->headers->get('Cache-Control'));

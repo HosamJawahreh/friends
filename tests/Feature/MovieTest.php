@@ -33,6 +33,10 @@ class MovieTest extends TestCase
             ->assertSee('class="home-cover-image"', false)
             ->assertSee(asset('images/hero/friends-central-perk-cover.jpeg'), false)
             ->assertSee('class="home-cover-welcome"', false)
+            ->assertSee('class="home-feature-strip"', false)
+            ->assertSee('MultiLang Subtitle')
+            ->assertSee('Search & Download')
+            ->assertSee('Resume Anytime')
             ->assertSee('fetchpriority="high"', false)
             ->assertSee('<h2 class="sr-only" id="movie-library-heading">Friends Library</h2>', false)
             ->assertSee('href="'.url('/').'"', false);

@@ -33,6 +33,33 @@
                         <a class="button button-primary" href="#movie-library-heading">Browse Friends Library <span aria-hidden="true">↓</span></a>
                     </div>
                 @endif
+                <ul class="home-feature-strip" aria-label="{{ __('Friends TV features') }}">
+                    <li class="home-feature">
+                        <span class="home-feature-icon" aria-hidden="true"><span class="home-feature-language-icon">CC</span></span>
+                        <span class="home-feature-copy">
+                            <strong>{{ __('MultiLang Subtitle') }}</strong>
+                            <span>{{ __('Watch or download with your preferred subtitles.') }}</span>
+                        </span>
+                    </li>
+                    <li class="home-feature">
+                        <span class="home-feature-icon" aria-hidden="true">
+                            <svg viewBox="0 0 32 32"><circle cx="13" cy="13" r="8"></circle><path d="m19 19 8 8"></path></svg>
+                        </span>
+                        <span class="home-feature-copy">
+                            <strong>{{ __('Search & Download') }}</strong>
+                            <span>{{ __('Can\'t find it? Search and download any movie or series.') }}</span>
+                        </span>
+                    </li>
+                    <li class="home-feature">
+                        <span class="home-feature-icon" aria-hidden="true">
+                            <svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="12"></circle><path d="m14 11 8 5-8 5z"></path></svg>
+                        </span>
+                        <span class="home-feature-copy">
+                            <strong>{{ __('Resume Anytime') }}</strong>
+                            <span>{{ __('Continue from where you left off.') }}</span>
+                        </span>
+                    </li>
+                </ul>
             </div>
         </section>
         <section class="content-section movie-library" aria-labelledby="movie-library-heading">

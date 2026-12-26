@@ -199,8 +199,16 @@ class PlayerController extends Controller
         $selection = $request->validate([
             'subtitle' => ['sometimes', 'string', 'regex:/\A(?:off|legacy|track-[1-9][0-9]*)\z/'],
         ])['subtitle'] ?? 'off';
-        $filename = Str::slug($episode->title);
-        $filename = $filename === '' ? 'episode-'.$episode->getKey() : $filename;
+        $seriesTitle = Str::slug($episode->series->title);
+        $seriesTitle = $seriesTitle === '' ? 'series-'.$episode->series_id : $seriesTitle;
+        $episodeTitle = Str::slug($episode->title);
+        $filename = sprintf(
+            '%s-s%02de%02d%s',
+            $seriesTitle,
+            $episode->season_number,
+            $episode->episode_number,
+            $episodeTitle === '' ? '' : '-'.$episodeTitle,
+        );
 
         try {
             return $mediaDownload->download($episode, $selection, $filename);
