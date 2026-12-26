@@ -383,15 +383,8 @@ html.smart-screen-mode .player-page { padding-inline: clamp(32px, 5vw, 88px); }
 .home-cover-welcome h1 { margin: 0; color: #f5eee6; font-family: Georgia,serif; font-size: clamp(36px, 5vw, 58px); font-weight: 400; letter-spacing: -.04em; line-height: 1.03; }
 .home-cover-welcome p { margin: 0 0 5px; color: #d4cbc0; font-size: 12px; line-height: 1.6; }
 .home-cover-welcome .button { justify-self: start; }
-.home-feature-strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; padding: 8px 10px; border: 1px solid rgba(255,255,255,.15); border-radius: 5px; background: rgba(10,10,10,.76); list-style: none; backdrop-filter: blur(8px); }
-.home-feature { display: flex; min-width: 0; align-items: center; gap: 13px; padding: 12px 16px; }
-.home-feature + .home-feature { border-left: 1px solid rgba(255,255,255,.12); }
-.home-feature-icon { display: grid; width: 42px; height: 42px; flex: 0 0 42px; place-items: center; color: var(--orange); }
-.home-feature-icon svg { display: block; width: 36px; height: 36px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.8; }
-.home-feature-language-icon { display: grid; width: 38px; height: 34px; place-items: center; border: 2px solid currentColor; border-radius: 8px; font-size: 14px; font-weight: 700; letter-spacing: -.05em; }
-.home-feature-copy { display: grid; min-width: 0; gap: 4px; }
-.home-feature-copy strong { color: #f5eee6; font-size: 12px; font-weight: 650; line-height: 1.3; }
-.home-feature-copy > span { color: #c7bfb5; font-size: 10px; line-height: 1.45; }
+.home-feature-strip { margin: 0; padding: 0; list-style: none; }
+.home-feature-strip .home-feature span { border-color: rgba(255,255,255,.24); background: rgba(10,10,10,.22); color: #f5eee6; font-size: 9px; line-height: 1.3; }
 .home-continue-strip { display: grid; width: min(760px, 100%); grid-template-columns: minmax(180px, 1fr) 156px auto; align-items: center; gap: 16px; margin: 0; padding: 15px; border: 1px solid rgba(255,255,255,.15); border-radius: 6px; background: linear-gradient(120deg, rgba(37,32,27,.76), rgba(29,28,27,.54)); box-shadow: 0 14px 38px rgba(0,0,0,.3); backdrop-filter: blur(8px); }
 .home-continue-copy { display: grid; min-width: 0; gap: 5px; padding-inline: 10px 4px; }
 .home-continue-copy strong { overflow: hidden; color: #f2ece3; font-family: Georgia,serif; font-size: 18px; font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
@@ -1417,15 +1410,8 @@ body:has(.player-page) .video-seek { height: 3px; }
     .home-cover-welcome { gap: 8px; }
     .home-cover-welcome h1 { font-size: clamp(32px, 9vw, 42px); }
     .home-cover-welcome p { font-size: 10px; }
-    .home-feature-strip { grid-template-columns: minmax(0, 1fr); padding: 2px 10px; }
-    .home-feature { gap: 11px; padding: 9px 2px; }
-    .home-feature + .home-feature { border-top: 1px solid rgba(255,255,255,.12); border-left: 0; }
-    .home-feature-icon { width: 36px; height: 36px; flex-basis: 36px; }
-    .home-feature-icon svg { width: 31px; height: 31px; }
-    .home-feature-language-icon { width: 34px; height: 30px; font-size: 12px; }
-    .home-feature-copy { gap: 2px; }
-    .home-feature-copy strong { font-size: 11px; }
-    .home-feature-copy > span { font-size: 9px; }
+    .home-feature-strip { gap: 6px; }
+    .home-feature-strip .home-feature span { padding: 5px 7px; font-size: 8px; }
     .home-continue-strip { width: 100%; grid-template-columns: minmax(0, 1fr) 92px; gap: 10px; margin: 0; padding: 11px; }
     .home-continue-copy { grid-column: 1; grid-row: 1; padding: 4px 0; }
     .home-continue-copy strong { font-size: 15px; }
