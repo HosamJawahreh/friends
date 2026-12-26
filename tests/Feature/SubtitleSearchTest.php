@@ -17,7 +17,7 @@ class SubtitleSearchTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_users_can_search_select_play_and_download_a_subtitle_sidecar(): void
+    public function test_users_can_search_select_play_and_download_the_selected_language(): void
     {
         config(['services.subdl.api_key' => 'test-subdl-key']);
         Storage::fake('local');
@@ -85,46 +85,36 @@ class SubtitleSearchTest extends TestCase
             ->assertHeader('Content-Type', 'text/vtt; charset=UTF-8');
         $this->assertStringContainsString("WEBVTT\n\n1\n00:00:01.000 --> 00:00:02.000\nHello world", $playback->getContent());
 
-        $download = $this->get(route('movies.subtitle-tracks.download', [$movie, $track]))
-            ->assertOk()
-            ->assertHeaderMissing('Content-Length')
-            ->assertHeaderMissing('X-LiteSpeed-Location')
-            ->assertHeaderMissing('X-Sendfile')
-            ->assertStreamedContent("1\n00:00:01,000 --> 00:00:02,000\nHello world\n");
-        $this->assertStringContainsString('attachment;', (string) $download->headers->get('Content-Disposition'));
-        $this->assertStringContainsString('.srt', (string) $download->headers->get('Content-Disposition'));
-
         $player = $this->actingAs($user)
             ->get(route('movies.show', $movie))
             ->assertOk()
-            ->assertSee('data-subtitle-choice="track-'.$trackId.'"', false)
-            ->assertSee('data-subtitle-choice="off"', false)
-            ->assertSee('aria-pressed="true"', false)
-            ->assertSee('Play Options')
-            ->assertSee('Download Options')
-            ->assertSee('Available Versions')
-            ->assertSee('<track kind="subtitles" src="'.route('movies.subtitle-tracks.show', [$movie, $track]).'" srclang="en" label="English · A.Favorite.Movie.1080p" default>', false);
+            ->assertSee('value="track-'.$trackId.'"', false)
+            ->assertSee('value="off"', false)
+            ->assertSee('selected', false)
+            ->assertDontSee('Play Options')
+            ->assertDontSee('Download Options')
+            ->assertDontSee('Download subtitle')
+            ->assertDontSee('Available Versions')
+            ->assertSee('data-subtitle-url="'.route('movies.subtitle-tracks.show', [$movie, $track]).'"', false)
+            ->assertDontSee('<track kind="subtitles"', false);
         $playerHtml = $player->getContent();
-        $downloadPosition = strpos($playerHtml, 'aria-label="Download original video"');
-        $favoritePosition = strpos($playerHtml, 'data-favorite-form');
-        $noSubtitlesPosition = strpos($playerHtml, 'data-subtitle-choice="off"');
-        $selectedSubtitlePosition = strpos($playerHtml, 'data-subtitle-choice="track-'.$trackId.'"');
+        $selectionRowPosition = strpos($playerHtml, 'data-subtitle-selection-row');
+        $actionsRowPosition = strpos($playerHtml, 'data-media-action-row');
         $findSubtitlePosition = strpos($playerHtml, 'data-subtitle-search-toggle');
-        $this->assertIsInt($downloadPosition);
-        $this->assertIsInt($favoritePosition);
-        $this->assertIsInt($selectedSubtitlePosition);
-        $this->assertIsInt($noSubtitlesPosition);
+        $this->assertIsInt($selectionRowPosition);
+        $this->assertIsInt($actionsRowPosition);
         $this->assertIsInt($findSubtitlePosition);
-        $this->assertTrue($favoritePosition < $noSubtitlesPosition);
-        $this->assertTrue($noSubtitlesPosition < $selectedSubtitlePosition);
-        $this->assertTrue($selectedSubtitlePosition < $findSubtitlePosition);
-        $this->assertSame(1, substr_count($playerHtml, 'href="'.route('movies.download', $movie).'"'));
-        $this->assertStringContainsString('One unchanged video file is shared by every subtitle choice.', $playerHtml);
+        $this->assertTrue($selectionRowPosition < $findSubtitlePosition);
+        $this->assertTrue($findSubtitlePosition < $actionsRowPosition);
+        $this->assertSame(1, substr_count($playerHtml, 'data-subtitle-download'));
+        $this->assertStringContainsString('href="'.route('movies.download', $movie).'?subtitle=off"', $playerHtml);
+        $this->assertSame(1, substr_count($playerHtml, 'data-subtitle-play'));
+        $this->assertSame(1, substr_count($playerHtml, 'data-favorite-form'));
+        $this->assertSame(3, substr_count($playerHtml, 'class="media-action-button '));
+        $this->assertArrayNotHasKey('download_url', $selection->json('track'));
 
         $otherMovie = $this->createMovie('Another Movie');
         $this->get(route('movies.subtitle-tracks.show', [$otherMovie, $track]))
-            ->assertNotFound();
-        $this->get(route('movies.subtitle-tracks.download', [$otherMovie, $track]))
             ->assertNotFound();
     }
 
@@ -202,10 +192,82 @@ class SubtitleSearchTest extends TestCase
         $this->assertTrue($originalArabicPosition < $russianPosition);
         $this->assertTrue($russianPosition < $englishPosition);
         $this->assertTrue($englishPosition < $findSubtitlePosition);
-        $this->assertSame(1, substr_count($html, 'href="'.route('movies.download', $movie).'"'));
+        $this->assertStringContainsString(
+            'data-video-download-url="'.route('movies.download', $movie).'"',
+            $html,
+        );
         $this->assertStringContainsString('<source src="'.route('movies.stream', $movie).'" type="video/mp4">', $html);
         $this->assertDatabaseCount('movies', 1);
         $this->assertDatabaseCount('subtitle_tracks', 2);
+    }
+
+    public function test_qfilm_and_akwam_default_to_an_available_original_arabic_subtitle(): void
+    {
+        Storage::fake('local');
+        $user = User::factory()->create();
+
+        foreach (['QFilm', 'Akwam'] as $provider) {
+            $movie = $this->createMovie($provider.' Arabic Movie');
+            $subtitlePath = 'movies/'.strtolower($provider).'-original.srt';
+            Storage::disk('local')->put($subtitlePath, "1\n00:00:01,000 --> 00:00:02,000\nمرحبا\n");
+            $movie->update([
+                'subtitle_path' => $subtitlePath,
+                'subtitle_language' => 'ar',
+                'source_metadata' => [
+                    'selected_provider' => $provider,
+                    'original_language' => 'ar',
+                ],
+            ]);
+
+            $html = $this->actingAs($user)
+                ->get(route('movies.show', $movie))
+                ->assertOk()
+                ->getContent();
+
+            $this->assertSame(1, preg_match('/<option value="legacy"[^>]*selected/', $html));
+            $this->assertStringContainsString(
+                '<track kind="subtitles" src="'.route('movies.subtitle', $movie).'" srclang="ar"',
+                $html,
+            );
+        }
+    }
+
+    public function test_filmohub_and_audio_metadata_do_not_auto_select_an_arabic_subtitle(): void
+    {
+        Storage::fake('local');
+        $user = User::factory()->create();
+        $filmohubMovie = $this->createMovie('Filmohub Arabic Movie');
+        $subtitlePath = 'movies/filmohub-original.srt';
+        Storage::disk('local')->put($subtitlePath, "1\n00:00:01,000 --> 00:00:02,000\nمرحبا\n");
+        $filmohubMovie->update([
+            'subtitle_path' => $subtitlePath,
+            'subtitle_language' => 'ar',
+            'source_metadata' => [
+                'selected_provider' => 'Filmohub',
+                'original_language' => 'ar',
+            ],
+        ]);
+
+        $filmohubHtml = $this->actingAs($user)
+            ->get(route('movies.show', $filmohubMovie))
+            ->assertOk()
+            ->getContent();
+        $this->assertSame(1, preg_match('/<option value="off"[^>]*selected/', $filmohubHtml));
+        $this->assertSame(1, preg_match('/<option value="legacy"(?:(?!selected)[^>])*>/', $filmohubHtml));
+        $this->assertStringNotContainsString('<track kind="subtitles"', $filmohubHtml);
+
+        $qfilmMovie = $this->createMovie('Arabic Audio Without Subtitle');
+        $qfilmMovie->update([
+            'source_metadata' => [
+                'selected_provider' => 'QFilm',
+                'original_language' => 'ar',
+            ],
+        ]);
+        $qfilmHtml = $this->get(route('movies.show', $qfilmMovie))
+            ->assertOk()
+            ->getContent();
+        $this->assertSame(1, preg_match('/<option value="off"[^>]*selected/', $qfilmHtml));
+        $this->assertStringNotContainsString('<track kind="subtitles"', $qfilmHtml);
     }
 
     public function test_episode_search_uses_series_metadata_and_filters_episode_and_release_mismatches(): void
@@ -289,11 +351,12 @@ class SubtitleSearchTest extends TestCase
         });
     }
 
-    public function test_identical_subtitle_content_from_different_provider_tracks_is_not_saved_twice(): void
+    public function test_a_language_is_not_saved_twice_for_different_provider_tracks(): void
     {
         config(['services.subdl.api_key' => 'test-subdl-key']);
         Storage::fake('local');
-        $subtitleContents = "1\n00:00:01,000 --> 00:00:02,000\nHello\n";
+        $firstSubtitleContents = "1\n00:00:01,000 --> 00:00:02,000\nHello\n";
+        $secondSubtitleContents = "1\n00:00:01,000 --> 00:00:02,000\nHi there\n";
         Http::fake([
             'api.subdl.com/api/v1/subtitles*' => Http::response([
                 'subtitles' => [
@@ -315,8 +378,8 @@ class SubtitleSearchTest extends TestCase
                     ],
                 ],
             ]),
-            'dl.subdl.com/subtitle/release-one' => Http::response($subtitleContents),
-            'dl.subdl.com/subtitle/release-two' => Http::response($subtitleContents),
+            'dl.subdl.com/subtitle/release-one' => Http::response($firstSubtitleContents),
+            'dl.subdl.com/subtitle/release-two' => Http::response($secondSubtitleContents),
         ]);
         Http::preventStrayRequests();
 
@@ -358,8 +421,6 @@ class SubtitleSearchTest extends TestCase
             ->assertSee('data-subtitle-choice="off"', false)
             ->assertDontSee('data-subtitle-choice="track-'.$track->id.'"', false);
         $this->get(route('movies.subtitle-tracks.show', [$movie, $track]))
-            ->assertNotFound();
-        $this->get(route('movies.subtitle-tracks.download', [$movie, $track]))
             ->assertNotFound();
     }
 

@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\Episode;
 use App\Models\SubtitleTrack;
 use App\Support\PrivateMediaLibrary;
+use App\Support\SubtitleAwareMediaDownload;
+use App\Support\SubtitleDownloadException;
 use App\Support\SubtitleSearchService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -28,6 +30,15 @@ class PlayerController extends Controller
         $isFilmohubSeries = $series->imports()
             ->where('source_url', 'like', 'https://www.filmohub.com/foreign/tv/%')
             ->exists();
+        $seriesMetadata = $series->imports()
+            ->latest('id')
+            ->first(['source_metadata'])
+            ?->source_metadata ?? [];
+        $provider = strtolower(trim((string) (
+            $seriesMetadata['selected_provider']
+                ?? $seriesMetadata['provider']
+                ?? ''
+        )));
 
         $progress = $request->user()->watchProgress()
             ->where('episode_id', $episode->id)
@@ -72,6 +83,7 @@ class PlayerController extends Controller
                     && is_readable($path)
                     && in_array(strtolower(pathinfo($path, PATHINFO_EXTENSION)), ['srt', 'vtt'], true);
             })
+            ->unique(fn (SubtitleTrack $track): string => strtolower($track->language))
             ->values();
         $legacySubtitlePath = $episode->subtitle_path
             ? $mediaLibrary->path($episode->subtitle_path)
@@ -80,14 +92,31 @@ class PlayerController extends Controller
             && is_file($legacySubtitlePath)
             && is_readable($legacySubtitlePath)
             && in_array(strtolower(pathinfo($legacySubtitlePath, PATHINFO_EXTENSION)), ['srt', 'vtt'], true);
-        $legacySubtitleUrl = $legacySubtitleAvailable ? route('episodes.subtitle', $episode) : null;
-        $legacySubtitleDownloadUrl = $legacySubtitleAvailable ? route('episodes.subtitle.download', $episode) : null;
-        $selectedSubtitleTrack = $legacySubtitleAvailable ? null : $subtitleTracks->last();
-        $subtitleUrl = $selectedSubtitleTrack !== null
-            ? route('episodes.subtitle-tracks.show', [$episode, $selectedSubtitleTrack])
-            : $legacySubtitleUrl;
-        $subtitleLanguage = $selectedSubtitleTrack?->language
-            ?? ($legacySubtitleAvailable ? strtolower($episode->subtitle_language ?: 'en') : 'en');
+        $legacyArabicSubtitleAvailable = $legacySubtitleAvailable
+            && in_array(strtolower((string) $episode->subtitle_language), ['ar', 'ara'], true);
+        if ($legacyArabicSubtitleAvailable) {
+            $subtitleTracks = $subtitleTracks
+                ->reject(fn (SubtitleTrack $track): bool => strtolower($track->language) === 'ar')
+                ->values();
+        }
+        $legacySubtitleUrl = $legacyArabicSubtitleAvailable ? route('episodes.subtitle', $episode) : null;
+        $selectedSubtitleChoice = $legacyArabicSubtitleAvailable
+            && ! $isFilmohubSeries
+            && in_array($provider, ['qfilm', 'akwam'], true)
+                ? 'legacy'
+                : 'off';
+        $requestedSubtitleChoice = $request->session()->get('selected_subtitle_choice');
+        if ($requestedSubtitleChoice === 'off'
+            || ($requestedSubtitleChoice === 'legacy' && $legacyArabicSubtitleAvailable)
+            || (is_string($requestedSubtitleChoice)
+                && preg_match('/\Atrack-([1-9][0-9]*)\z/', $requestedSubtitleChoice, $matches) === 1
+                && $subtitleTracks->contains(
+                    fn (SubtitleTrack $track): bool => (int) $track->getKey() === (int) $matches[1],
+                ))) {
+            $selectedSubtitleChoice = $requestedSubtitleChoice;
+        }
+        $subtitleUrl = $selectedSubtitleChoice === 'legacy' ? $legacySubtitleUrl : null;
+        $subtitleLanguage = $selectedSubtitleChoice === 'legacy' ? 'ar' : 'en';
 
         return view('player.show', [
             'episode' => $episode,
@@ -99,15 +128,11 @@ class PlayerController extends Controller
             'seasonCounts' => $seasonCounts,
             'isSeriesFavorited' => $request->user()->favoriteSeries()->whereKey($series->getKey())->exists(),
             'subtitleTracks' => $subtitleTracks,
-            'selectedSubtitleTrack' => $selectedSubtitleTrack,
+            'selectedSubtitleChoice' => $selectedSubtitleChoice,
             'subtitleUrl' => $subtitleUrl,
             'subtitleLanguage' => $subtitleLanguage,
-            'subtitleLabel' => $selectedSubtitleTrack?->label
-                ?? ($legacySubtitleAvailable
-                    ? ($subtitleSearch->languageOptions()[$subtitleLanguage] ?? strtoupper($subtitleLanguage))
-                    : 'Subtitles'),
+            'subtitleLabel' => $subtitleSearch->languageOptions()[$subtitleLanguage] ?? 'Subtitles',
             'legacySubtitleUrl' => $legacySubtitleUrl,
-            'legacySubtitleDownloadUrl' => $legacySubtitleDownloadUrl,
             'subtitleLanguages' => $subtitleSearch->languageOptions(),
         ]);
     }
@@ -154,26 +179,28 @@ class PlayerController extends Controller
         return $mediaLibrary->stream($episode->disk_path, $rangeHeader);
     }
 
-    public function download(Episode $episode, PrivateMediaLibrary $mediaLibrary): StreamedResponse
-    {
+    public function download(
+        Request $request,
+        Episode $episode,
+        SubtitleAwareMediaDownload $mediaDownload,
+    ): BinaryFileResponse|RedirectResponse|StreamedResponse {
         $episode->loadMissing('series');
         abort_unless($episode->is_available && $episode->series?->is_available, 404);
+        $selection = $request->validate([
+            'subtitle' => ['sometimes', 'string', 'regex:/\A(?:off|legacy|track-[1-9][0-9]*)\z/'],
+        ])['subtitle'] ?? 'off';
         $filename = Str::slug($episode->title);
-        $filename = ($filename === '' ? 'episode-'.$episode->getKey() : $filename).'.mp4';
+        $filename = $filename === '' ? 'episode-'.$episode->getKey() : $filename;
 
-        return $mediaLibrary->download($episode->disk_path, $filename, 'video/mp4');
-    }
+        try {
+            return $mediaDownload->download($episode, $selection, $filename);
+        } catch (SubtitleDownloadException $exception) {
+            return redirect()
+                ->route('episodes.show', $episode)
+                ->with('subtitle_download_error', $exception->getMessage())
+                ->with('selected_subtitle_choice', $selection);
+        }
 
-    public function downloadSubtitle(Episode $episode, PrivateMediaLibrary $mediaLibrary): StreamedResponse
-    {
-        $episode->loadMissing('series');
-        abort_unless($episode->is_available && $episode->series?->is_available && $episode->subtitle_path, 404);
-        $extension = strtolower(pathinfo($episode->subtitle_path, PATHINFO_EXTENSION));
-        abort_unless(in_array($extension, ['srt', 'vtt'], true), 404);
-        $filename = Str::slug($episode->title);
-        $filename = ($filename === '' ? 'episode-'.$episode->getKey() : $filename).'.'.$extension;
-
-        return $mediaLibrary->download($episode->subtitle_path, $filename, 'text/plain; charset=UTF-8');
     }
 
     public function subtitle(Episode $episode, PrivateMediaLibrary $mediaLibrary)

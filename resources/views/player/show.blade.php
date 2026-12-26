@@ -141,10 +141,9 @@
                     'subtitleSelectUrl' => route('episodes.subtitle-select', $episode),
                     'videoDownloadUrl' => route('episodes.download', $episode),
                     'legacySubtitleUrl' => $legacySubtitleUrl,
-                    'legacySubtitleDownloadUrl' => $legacySubtitleDownloadUrl,
                     'legacySubtitleLanguage' => $episode->subtitle_language ?? 'en',
                     'subtitleTracks' => $subtitleTracks,
-                    'selectedSubtitleTrack' => $selectedSubtitleTrack,
+                    'selectedSubtitleChoice' => $selectedSubtitleChoice,
                     'subtitleLanguages' => $subtitleLanguages,
                 ])
                 <div class="player-title-block">

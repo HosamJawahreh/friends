@@ -36,10 +36,9 @@
                     'subtitleSelectUrl' => route('movies.subtitle-select', $movie),
                     'videoDownloadUrl' => route('movies.download', $movie),
                     'legacySubtitleUrl' => $legacySubtitleUrl,
-                    'legacySubtitleDownloadUrl' => $legacySubtitleDownloadUrl,
                     'legacySubtitleLanguage' => $movie->subtitle_language ?? 'en',
                     'subtitleTracks' => $subtitleTracks,
-                    'selectedSubtitleTrack' => $selectedSubtitleTrack,
+                    'selectedSubtitleChoice' => $selectedSubtitleChoice,
                     'subtitleLanguages' => $subtitleLanguages,
                 ])
 

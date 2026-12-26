@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\Movie;
 use App\Models\SubtitleTrack;
 use App\Support\PrivateMediaLibrary;
+use App\Support\SubtitleAwareMediaDownload;
+use App\Support\SubtitleDownloadException;
 use App\Support\SubtitleSearchService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -195,6 +197,7 @@ class MovieController extends Controller
                     && is_readable($path)
                     && in_array(strtolower(pathinfo($path, PATHINFO_EXTENSION)), ['srt', 'vtt'], true);
             })
+            ->unique(fn (SubtitleTrack $track): string => strtolower($track->language))
             ->values();
         $legacySubtitlePath = $movie->subtitle_path
             ? $mediaLibrary->path($movie->subtitle_path)
@@ -203,29 +206,46 @@ class MovieController extends Controller
             && is_file($legacySubtitlePath)
             && is_readable($legacySubtitlePath)
             && in_array(strtolower(pathinfo($legacySubtitlePath, PATHINFO_EXTENSION)), ['srt', 'vtt'], true);
-        $legacySubtitleUrl = $legacySubtitleAvailable ? route('movies.subtitle', $movie) : null;
-        $legacySubtitleDownloadUrl = $legacySubtitleAvailable ? route('movies.subtitle.download', $movie) : null;
-        $selectedSubtitleTrack = $legacySubtitleAvailable ? null : $subtitleTracks->last();
-        $subtitleUrl = $selectedSubtitleTrack !== null
-            ? route('movies.subtitle-tracks.show', [$movie, $selectedSubtitleTrack])
-            : $legacySubtitleUrl;
-        $subtitleLanguage = $selectedSubtitleTrack?->language
-            ?? ($legacySubtitleAvailable ? strtolower($movie->subtitle_language ?: 'en') : 'en');
+        $legacyArabicSubtitleAvailable = $legacySubtitleAvailable
+            && in_array(strtolower((string) $movie->subtitle_language), ['ar', 'ara'], true);
+        if ($legacyArabicSubtitleAvailable) {
+            $subtitleTracks = $subtitleTracks
+                ->reject(fn (SubtitleTrack $track): bool => strtolower($track->language) === 'ar')
+                ->values();
+        }
+        $legacySubtitleUrl = $legacyArabicSubtitleAvailable ? route('movies.subtitle', $movie) : null;
+        $provider = strtolower(trim((string) (
+            $movie->source_metadata['selected_provider']
+                ?? $movie->source_metadata['provider']
+                ?? ''
+        )));
+        $selectedSubtitleChoice = $legacyArabicSubtitleAvailable
+            && in_array($provider, ['qfilm', 'akwam'], true)
+                ? 'legacy'
+                : 'off';
+        $requestedSubtitleChoice = $request->session()->get('selected_subtitle_choice');
+        if ($requestedSubtitleChoice === 'off'
+            || ($requestedSubtitleChoice === 'legacy' && $legacyArabicSubtitleAvailable)
+            || (is_string($requestedSubtitleChoice)
+                && preg_match('/\Atrack-([1-9][0-9]*)\z/', $requestedSubtitleChoice, $matches) === 1
+                && $subtitleTracks->contains(
+                    fn (SubtitleTrack $track): bool => (int) $track->getKey() === (int) $matches[1],
+                ))) {
+            $selectedSubtitleChoice = $requestedSubtitleChoice;
+        }
+        $subtitleUrl = $selectedSubtitleChoice === 'legacy' ? $legacySubtitleUrl : null;
+        $subtitleLanguage = $selectedSubtitleChoice === 'legacy' ? 'ar' : 'en';
 
         return view('movies.show', [
             'movie' => $movie,
             'progress' => $progress,
             'isFavorited' => $request->user()->favoriteMovies()->whereKey($movie->getKey())->exists(),
             'subtitleTracks' => $subtitleTracks,
-            'selectedSubtitleTrack' => $selectedSubtitleTrack,
+            'selectedSubtitleChoice' => $selectedSubtitleChoice,
             'subtitleUrl' => $subtitleUrl,
             'subtitleLanguage' => $subtitleLanguage,
-            'subtitleLabel' => $selectedSubtitleTrack?->label
-                ?? ($legacySubtitleAvailable
-                    ? ($subtitleSearch->languageOptions()[$subtitleLanguage] ?? strtoupper($subtitleLanguage))
-                    : 'Subtitles'),
+            'subtitleLabel' => $subtitleSearch->languageOptions()[$subtitleLanguage] ?? 'Subtitles',
             'legacySubtitleUrl' => $legacySubtitleUrl,
-            'legacySubtitleDownloadUrl' => $legacySubtitleDownloadUrl,
             'subtitleLanguages' => $subtitleSearch->languageOptions(),
         ]);
     }
@@ -272,24 +292,27 @@ class MovieController extends Controller
         return $mediaLibrary->stream($movie->disk_path, $rangeHeader);
     }
 
-    public function download(Movie $movie, PrivateMediaLibrary $mediaLibrary): StreamedResponse
-    {
+    public function download(
+        Request $request,
+        Movie $movie,
+        SubtitleAwareMediaDownload $mediaDownload,
+    ): BinaryFileResponse|RedirectResponse|StreamedResponse {
         abort_unless($movie->is_available, 404);
+        $selection = $request->validate([
+            'subtitle' => ['sometimes', 'string', 'regex:/\A(?:off|legacy|track-[1-9][0-9]*)\z/'],
+        ])['subtitle'] ?? 'off';
         $filename = Str::slug($movie->title);
-        $filename = ($filename === '' ? 'movie-'.$movie->getKey() : $filename).'.mp4';
+        $filename = $filename === '' ? 'movie-'.$movie->getKey() : $filename;
 
-        return $mediaLibrary->download($movie->disk_path, $filename, 'video/mp4');
-    }
+        try {
+            return $mediaDownload->download($movie, $selection, $filename);
+        } catch (SubtitleDownloadException $exception) {
+            return redirect()
+                ->route('movies.show', $movie)
+                ->with('subtitle_download_error', $exception->getMessage())
+                ->with('selected_subtitle_choice', $selection);
+        }
 
-    public function downloadSubtitle(Movie $movie, PrivateMediaLibrary $mediaLibrary): StreamedResponse
-    {
-        abort_unless($movie->is_available && $movie->subtitle_path, 404);
-        $extension = strtolower(pathinfo($movie->subtitle_path, PATHINFO_EXTENSION));
-        abort_unless(in_array($extension, ['srt', 'vtt'], true), 404);
-        $filename = Str::slug($movie->title);
-        $filename = ($filename === '' ? 'movie-'.$movie->getKey() : $filename).'.'.$extension;
-
-        return $mediaLibrary->download($movie->subtitle_path, $filename, 'text/plain; charset=UTF-8');
     }
 
     public function subtitle(Movie $movie, PrivateMediaLibrary $mediaLibrary): Response

@@ -6,6 +6,8 @@ use App\Models\Episode;
 use App\Models\Series;
 use App\Models\SeriesImport;
 use App\Models\User;
+use App\Support\PrivateMediaLibrary;
+use App\Support\SubtitleAwareMediaDownload;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
@@ -74,6 +76,19 @@ class PlaybackTest extends TestCase
     public function test_authenticated_users_can_download_the_original_episode_file(): void
     {
         $episode = $this->episodeWithFile('original episode bytes');
+        $response = app(PrivateMediaLibrary::class)->download(
+            $episode->disk_path,
+            'episode-1.mp4',
+            'video/mp4',
+        );
+        $this->mock(SubtitleAwareMediaDownload::class)
+            ->shouldReceive('download')
+            ->once()
+            ->withArgs(fn ($requestedEpisode, string $selection, string $filename): bool => $requestedEpisode instanceof Episode
+                && $requestedEpisode->is($episode)
+                && $selection === 'off'
+                && $filename === 'episode-1')
+            ->andReturn($response);
 
         $download = $this->actingAs(User::factory()->create())
             ->get(route('episodes.download', $episode))
@@ -188,6 +203,8 @@ class PlaybackTest extends TestCase
 
     public function test_filmohub_series_uses_the_filmohub_subtitle_presentation(): void
     {
+        $subtitlePath = 'series/the-sample-show/Season 01/The.Premiere.ar.srt';
+        Storage::disk('local')->put($subtitlePath, "1\n00:00:01,000 --> 00:00:02,500\nمرحبا\n");
         $series = Series::factory()->create([
             'title' => 'The Sample Show',
             'slug' => 'the-sample-show',
@@ -201,13 +218,18 @@ class PlaybackTest extends TestCase
             'title' => 'The Premiere',
             'filename' => 'The.Sample.Show.S01E01.mp4',
             'disk_path' => 'series/the-sample-show/Season 01/The.Sample.Show.S01E01.mp4',
+            'subtitle_path' => $subtitlePath,
+            'subtitle_language' => 'ar',
             'is_available' => true,
         ]);
 
         $this->actingAs(User::factory()->create())
             ->get(route('episodes.show', $episode))
             ->assertOk()
-            ->assertSee('data-subtitle-style="filmohub"', false);
+            ->assertSee('data-subtitle-style="filmohub"', false)
+            ->assertSee('<option value="legacy"', false)
+            ->assertSee('<option value="off"', false)
+            ->assertDontSee('<track kind="subtitles"', false);
     }
 
     public function test_unavailable_episode_posters_return_not_found(): void
@@ -251,8 +273,8 @@ class PlaybackTest extends TestCase
             ->assertDontSee('id="episode-player" controls', false)
             ->assertDontSee('id="captions-toggle"', false)
             ->assertSee('data-subtitle-choice="off"', false)
-            ->assertSee('Find another subtitle language')
-            ->assertSee('aria-label="Download original video"', false)
+            ->assertSee('Find Another Language')
+            ->assertSee('data-subtitle-download', false)
             ->assertSee('Episode 1');
     }
 
@@ -377,14 +399,13 @@ class PlaybackTest extends TestCase
         $this->actingAs(User::factory()->create())
             ->get(route('episodes.show', $episode))
             ->assertOk()
-            ->assertSee('data-subtitle-choice="legacy"', false)
+            ->assertSee('<option value="legacy"', false)
             ->assertSee('data-subtitle-url="'.route('episodes.subtitle', $episode).'"', false)
-            ->assertSee('aria-pressed="true"', false)
-            ->assertSee('default', false)
-            ->assertSee(route('episodes.subtitle', $episode));
+            ->assertSee('<option value="off"', false)
+            ->assertDontSee('<track kind="subtitles"', false);
     }
 
-    public function test_the_player_selects_and_loads_the_latest_saved_subtitle_track_by_default(): void
+    public function test_the_player_does_not_auto_select_an_additional_subtitle_track(): void
     {
         $episode = $this->episodeWithFile('0123456789');
         $subtitlePath = 'subtitles/episode-1-en.vtt';
@@ -401,10 +422,10 @@ class PlaybackTest extends TestCase
         $this->actingAs(User::factory()->create())
             ->get(route('episodes.show', $episode))
             ->assertOk()
-            ->assertSee('data-subtitle-choice="track-'.$subtitleTrack->id.'"', false)
+            ->assertSee('<option value="track-'.$subtitleTrack->id.'"', false)
             ->assertSee('data-subtitle-url="'.route('episodes.subtitle-tracks.show', [$episode, $subtitleTrack]).'"', false)
-            ->assertSee('aria-pressed="true"', false)
-            ->assertSee('<track kind="subtitles" src="'.route('episodes.subtitle-tracks.show', [$episode, $subtitleTrack]).'" srclang="en" label="English · Episode 1" default>', false);
+            ->assertSee('<option value="off"', false)
+            ->assertDontSee('<track kind="subtitles"', false);
     }
 
     public function test_srt_sidecars_are_served_as_webvtt_to_the_authenticated_player(): void
@@ -482,6 +503,7 @@ class PlaybackTest extends TestCase
             'filename' => basename($path),
             'disk_path' => $path,
             'subtitle_path' => $subtitlePath,
+            'subtitle_language' => $subtitlePath === null ? null : 'ar',
             'is_available' => true,
         ]);
     }

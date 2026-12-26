@@ -166,14 +166,8 @@ if (playerPage && video) {
     const brightnessValue = document.querySelector('#brightness-value');
     const mediaActions = document.querySelector('[data-media-actions]');
     const subtitleOptions = document.querySelector('[data-subtitle-options]');
-    const subtitleAdditionalList = document.querySelector('[data-additional-subtitle-list]');
-    const subtitleModeTabs = Array.from(document.querySelectorAll('[data-subtitle-mode-tab]'));
-    const subtitleModePanels = Array.from(document.querySelectorAll('[data-subtitle-mode-panel]'));
     const subtitlePlayButton = document.querySelector('[data-subtitle-play]');
-    const selectedSubtitleDownload = document.querySelector('[data-selected-subtitle-download]');
-    const subtitleDownloadDescription = document.querySelector('[data-subtitle-download-description]');
-    const subtitleCount = document.querySelector('[data-subtitle-count]');
-    const subtitleLanguageSummary = document.querySelector('[data-subtitle-language-summary]');
+    const subtitleDownload = document.querySelector('[data-subtitle-download]');
     const subtitleSearchToggle = document.querySelector('[data-subtitle-search-toggle]');
     const subtitleSearchPanel = document.querySelector('[data-subtitle-search-panel]');
     const subtitleSearchForm = document.querySelector('[data-subtitle-search-form]');
@@ -192,10 +186,9 @@ if (playerPage && video) {
     let saving = null;
     let hideControlsTimer;
     let skipFeedbackTimer;
-    const initiallySelectedSubtitle = subtitleOptions?.querySelector('[data-subtitle-choice][aria-pressed="true"]');
+    const initiallySelectedSubtitle = subtitleOptions?.selectedOptions?.[0];
     let activeSubtitleChoice = initiallySelectedSubtitle?.dataset.subtitleChoice || 'off';
     let selectedSubtitleChoice = activeSubtitleChoice;
-    let selectedSubtitleMode = 'play';
     let captionsEnabled = activeSubtitleChoice !== 'off';
     const adjustedSubtitleCues = new WeakSet();
     const filmohubSubtitleAdvanceSeconds = 1.45;
@@ -449,41 +442,16 @@ if (playerPage && video) {
         .find((button) => button.dataset.subtitleChoice === choice);
 
     const updateSubtitleSelection = () => {
-        const choices = Array.from(subtitleOptions?.querySelectorAll('[data-subtitle-choice]') || []);
-        const selectedButton = getSubtitleChoice(selectedSubtitleChoice);
-        const downloadUrl = selectedButton?.dataset.subtitleDownloadUrl;
+        const selectedOption = getSubtitleChoice(selectedSubtitleChoice);
 
-        choices.forEach((button) => {
-            button.setAttribute('aria-pressed', String(button.dataset.subtitleChoice === selectedSubtitleChoice));
-        });
-
-        if (selectedSubtitleDownload) {
-            selectedSubtitleDownload.hidden = !downloadUrl;
-            if (downloadUrl) {
-                selectedSubtitleDownload.href = downloadUrl;
-            }
+        if (selectedOption && subtitleOptions) {
+            subtitleOptions.value = selectedSubtitleChoice;
         }
 
-        if (subtitleDownloadDescription) {
-            subtitleDownloadDescription.textContent = downloadUrl
-                ? `Download ${selectedButton?.dataset.subtitleName || 'the selected'} subtitles separately; the video will not be changed.`
-                : 'No subtitle file is selected. Download the original video only.';
-        }
-
-        const availableChoices = choices.filter((button) => ['original', 'additional'].includes(button.dataset.subtitleKind));
-        const summary = availableChoices.map((button) => {
-            const code = (button.dataset.subtitleLanguage || '').toUpperCase();
-            const name = button.dataset.subtitleName || code;
-
-            return button.dataset.subtitleKind === 'original'
-                ? `Original (${code})`
-                : `${name} (${code})`;
-        });
-        if (subtitleCount) {
-            subtitleCount.textContent = `${summary.length} subtitle${summary.length === 1 ? '' : 's'} available`;
-        }
-        if (subtitleLanguageSummary) {
-            subtitleLanguageSummary.textContent = summary.join(', ');
+        if (mediaActions && subtitleDownload) {
+            const downloadUrl = new URL(mediaActions.dataset.videoDownloadUrl, window.location.origin);
+            downloadUrl.searchParams.set('subtitle', selectedSubtitleChoice);
+            subtitleDownload.href = downloadUrl.toString();
         }
     };
 
@@ -624,77 +592,20 @@ if (playerPage && video) {
         }
     };
 
-    const setSubtitleMode = (mode) => {
-        selectedSubtitleMode = mode === 'download' ? 'download' : 'play';
-        if (mediaActions) {
-            mediaActions.dataset.subtitleMode = selectedSubtitleMode;
-        }
-
-        subtitleModeTabs.forEach((tab) => {
-            const isSelected = tab.dataset.subtitleModeTab === selectedSubtitleMode;
-            tab.setAttribute('aria-selected', String(isSelected));
-            tab.tabIndex = isSelected ? 0 : -1;
-            tab.classList.toggle('is-active', isSelected);
-        });
-        subtitleModePanels.forEach((panel) => {
-            panel.hidden = panel.dataset.subtitleModePanel !== selectedSubtitleMode;
-        });
-
-        if (selectedSubtitleMode === 'play') {
-            startSubtitlePlayback();
-        }
-        updateSubtitleSelection();
-    };
-
     const createSubtitleChoice = (track) => {
-        const button = document.createElement('button');
-        button.className = 'subtitle-version-choice subtitle-choice';
-        button.type = 'button';
-        button.dataset.subtitleChoice = `track-${track.id}`;
-        button.dataset.subtitleUrl = track.playback_url;
-        button.dataset.subtitleDownloadUrl = track.download_url;
-        button.dataset.subtitleLanguage = String(track.language || '').toLowerCase();
-        button.dataset.subtitleName = track.language_name || track.language;
-        button.dataset.subtitleFormat = track.format || '';
-        button.dataset.subtitleLabel = track.label || track.language_name || track.language;
-        button.dataset.subtitleRelease = track.release_name || '';
-        button.dataset.subtitleUploader = track.uploader || '';
-        button.dataset.subtitleKind = 'additional';
-        button.setAttribute('aria-pressed', 'false');
+        const option = document.createElement('option');
+        option.value = `track-${track.id}`;
+        option.dataset.subtitleChoice = option.value;
+        option.dataset.subtitleUrl = track.playback_url;
+        option.dataset.subtitleLanguage = String(track.language || '').toLowerCase();
+        option.dataset.subtitleName = track.language_name || track.language;
+        option.dataset.subtitleLabel = track.label || track.language_name || track.language;
+        option.textContent = `${option.dataset.subtitleName} (${option.dataset.subtitleLanguage.toUpperCase()})`;
 
-        const badge = document.createElement('span');
-        badge.className = 'subtitle-version-code';
-        badge.setAttribute('aria-hidden', 'true');
-        badge.textContent = button.dataset.subtitleLanguage.toUpperCase();
-
-        const copy = document.createElement('span');
-        copy.className = 'subtitle-version-copy';
-        const name = document.createElement('strong');
-        name.textContent = button.dataset.subtitleName;
-        const details = document.createElement('small');
-        details.textContent = `Additional · ${track.format || 'Subtitle'} · Validated`;
-        copy.append(name, details);
-
-        const metadata = [track.release_name, track.provider, track.uploader].filter(Boolean).join(' · ');
-        if (metadata) {
-            const release = document.createElement('small');
-            release.className = 'subtitle-version-release';
-            release.textContent = metadata;
-            copy.append(release);
-        }
-
-        const state = document.createElement('span');
-        state.className = 'subtitle-version-status';
-        state.textContent = 'Validated';
-        button.append(badge, copy, state);
-
-        return button;
+        return option;
     };
 
     updateSubtitleSelection();
-    subtitleModeTabs.forEach((tab) => {
-        tab.addEventListener('click', () => setSubtitleMode(tab.dataset.subtitleModeTab));
-    });
 
     subtitlePlayButton?.addEventListener('click', () => {
         startSubtitlePlayback();
@@ -767,7 +678,15 @@ if (playerPage && video) {
 
             subtitleSearchResults.dataset.searchId = payload.search_id;
             const results = document.createDocumentFragment();
+            let renderedResults = 0;
             for (const candidate of payload.results) {
+                const languageCode = String(candidate.language_code || '').toLowerCase();
+                const languageAlreadyAvailable = Array.from(subtitleOptions?.options || [])
+                    .some((option) => option.dataset.subtitleLanguage === languageCode);
+                if (languageAlreadyAvailable) {
+                    continue;
+                }
+
                 const button = document.createElement('button');
                 button.className = 'subtitle-search-result';
                 button.type = 'button';
@@ -775,7 +694,7 @@ if (playerPage && video) {
                 button.dataset.candidateIndex = String(candidate.index);
                 const badge = document.createElement('span');
                 badge.className = 'subtitle-version-code';
-                badge.textContent = String(candidate.language_code || '').toUpperCase();
+                badge.textContent = languageCode.toUpperCase();
                 const copy = document.createElement('span');
                 copy.className = 'subtitle-version-copy';
                 const name = document.createElement('strong');
@@ -785,14 +704,19 @@ if (playerPage && video) {
                 copy.append(name, details);
                 button.append(badge, copy);
                 results.append(button);
+                renderedResults += 1;
             }
             subtitleSearchResults.append(results);
-            setSubtitleSearchMessage(
-                payload.partial
-                    ? 'Subtitle matches found. Some providers are unavailable; choose a result to validate it.'
-                    : 'Subtitle matches found. Choose a result to validate and add it.',
-                payload.partial ? 'warning' : 'ready',
-            );
+            if (renderedResults === 0) {
+                setSubtitleSearchMessage('This subtitle language is already available.', 'ready');
+            } else {
+                setSubtitleSearchMessage(
+                    payload.partial
+                        ? 'Subtitle matches found. Some providers are unavailable; choose a result to validate it.'
+                        : 'Subtitle matches found. Choose a result to validate and add it.',
+                    payload.partial ? 'warning' : 'ready',
+                );
+            }
         } catch (error) {
             console.error(error);
             setSubtitleSearchMessage(error instanceof Error ? error.message : 'Subtitle search failed. Try again.', 'error');
@@ -851,14 +775,12 @@ if (playerPage && video) {
             let trackButton = getSubtitleChoice(choice);
             if (!trackButton) {
                 trackButton = createSubtitleChoice(track);
-                subtitleAdditionalList?.append(trackButton);
+                subtitleOptions.append(trackButton);
             }
 
             selectedSubtitleChoice = choice;
             updateSubtitleSelection();
-            if (selectedSubtitleMode === 'play') {
-                startSubtitlePlayback();
-            }
+            selectSubtitleChoice(trackButton);
             button.remove();
             setSubtitleSearchMessage(
                 `${track.language_name || track.language} subtitle found, validated, and added.`,
@@ -1002,19 +924,15 @@ if (playerPage && video) {
         showControls();
     });
 
-    subtitleOptions?.addEventListener('click', (event) => {
-        const button = event.target instanceof Element
-            ? event.target.closest('[data-subtitle-choice]')
-            : null;
+    subtitleOptions?.addEventListener('change', () => {
+        const button = getSubtitleChoice(subtitleOptions.value);
         if (!button) {
             return;
         }
 
         selectedSubtitleChoice = button.dataset.subtitleChoice;
         updateSubtitleSelection();
-        if (selectedSubtitleMode === 'play') {
-            startSubtitlePlayback();
-        }
+        selectSubtitleChoice(button);
         showControls();
     });
     video.textTracks?.addEventListener('addtrack', updateCaptions);

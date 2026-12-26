@@ -277,6 +277,22 @@ class SubtitleSearchService
             : '';
         abort_unless(array_key_exists($languageCode, self::LANGUAGES), 404);
 
+        if ($languageCode === 'ar' && $this->hasLegacyArabicSubtitle($media)) {
+            throw ValidationException::withMessages([
+                'candidate' => 'The original Arabic subtitle is already available.',
+            ]);
+        }
+
+        $existingLanguageTrack = $media->subtitleTracks()
+            ->whereRaw('LOWER(language) = ?', [$languageCode])
+            ->where('validation_status', 'validated')
+            ->orderBy('created_at')
+            ->orderBy('id')
+            ->first();
+        if ($existingLanguageTrack instanceof SubtitleTrack) {
+            return $existingLanguageTrack;
+        }
+
         $providerName = (string) ($candidate['provider'] ?? '');
         $sourceIdentifier = match ($providerName) {
             'SubDL' => $candidate['url'] ?? '',
@@ -424,6 +440,18 @@ class SubtitleSearchService
         }
 
         return null;
+    }
+
+    private function hasLegacyArabicSubtitle(Movie|Episode $media): bool
+    {
+        if (strtolower((string) $media->subtitle_language) !== 'ar'
+            || ! is_string($media->subtitle_path)
+            || $media->subtitle_path === ''
+            || ! in_array(strtolower(pathinfo($media->subtitle_path, PATHINFO_EXTENSION)), ['srt', 'vtt'], true)) {
+            return false;
+        }
+
+        return Storage::disk('local')->exists($media->subtitle_path);
     }
 
     private function cacheKey(User $user, string $mediaType, int $mediaId, string $searchId): string

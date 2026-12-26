@@ -39,7 +39,6 @@ class SubtitleSearchController extends Controller
         return response()->json($this->trackPayload(
             $track,
             route('movies.subtitle-tracks.show', [$movie, $track]),
-            route('movies.subtitle-tracks.download', [$movie, $track]),
             $search,
         ));
     }
@@ -73,7 +72,6 @@ class SubtitleSearchController extends Controller
         return response()->json($this->trackPayload(
             $track,
             route('episodes.subtitle-tracks.show', [$episode, $track]),
-            route('episodes.subtitle-tracks.download', [$episode, $track]),
             $search,
         ));
     }
@@ -103,7 +101,6 @@ class SubtitleSearchController extends Controller
     private function trackPayload(
         SubtitleTrack $track,
         string $playbackUrl,
-        string $downloadUrl,
         SubtitleSearchService $search,
     ): array {
         $languageCode = strtolower($track->language);
@@ -121,7 +118,6 @@ class SubtitleSearchController extends Controller
                 'format' => strtoupper($track->subtitle_format ?: pathinfo($track->disk_path, PATHINFO_EXTENSION)),
                 'validation_status' => $track->validation_status,
                 'playback_url' => $playbackUrl,
-                'download_url' => $downloadUrl,
             ],
             'message' => 'Subtitle added to this media.',
         ];

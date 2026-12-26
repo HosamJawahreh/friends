@@ -8,6 +8,8 @@ use App\Models\MovieWatchProgress;
 use App\Models\Series;
 use App\Models\User;
 use App\Support\MovieSourceAggregator;
+use App\Support\PrivateMediaLibrary;
+use App\Support\SubtitleAwareMediaDownload;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
@@ -324,15 +326,19 @@ class MovieTest extends TestCase
         $subtitlePath = 'movies/Sample.Movie.ar.srt';
         Storage::disk('local')->put($subtitlePath, "1\n00:00:01,000 --> 00:00:02,000\nمرحبا\n");
         $movie = $this->createMovie('Sample Movie', 'Sample.Movie.mp4');
-        $movie->update(['subtitle_path' => $subtitlePath, 'subtitle_language' => 'ar']);
+        $movie->update([
+            'subtitle_path' => $subtitlePath,
+            'subtitle_language' => 'ar',
+            'source_metadata' => ['selected_provider' => 'QFilm'],
+        ]);
 
         $this->actingAs(User::factory()->create())
             ->get(route('movies.show', $movie))
             ->assertOk()
             ->assertSee(route('movies.subtitle', $movie))
             ->assertSee('srclang="ar" label="Arabic" default', false)
-            ->assertSee('data-subtitle-choice="legacy"', false)
-            ->assertSee('aria-pressed="true"', false);
+            ->assertSee('<option value="legacy"', false)
+            ->assertSee('data-subtitle-choice="legacy"', false);
     }
 
     public function test_movie_subtitle_endpoint_serves_srt_as_private_webvtt(): void
@@ -511,7 +517,7 @@ class MovieTest extends TestCase
             ->assertDontSee('id="skip-backward"', false)
             ->assertDontSee('id="skip-forward"', false)
             ->assertSee('id="fullscreen-toggle"', false)
-            ->assertSee('aria-label="Download original video"', false)
+            ->assertSee('data-subtitle-download', false)
             ->assertSee('id="brightness-toggle"', false)
             ->assertSee('preload="metadata"', false)
             ->assertSee(route('movies.stream', $movie), false)
@@ -645,6 +651,19 @@ class MovieTest extends TestCase
         $movieContents = str_repeat('x', 8 * 1024 * 1024 + 1);
         Storage::disk('local')->put($path, $movieContents);
         $movie = $this->createMovie('A Family Favorite', basename($path), true, $path);
+        $response = app(PrivateMediaLibrary::class)->download(
+            $path,
+            'a-family-favorite.mp4',
+            'video/mp4',
+        );
+        $this->mock(SubtitleAwareMediaDownload::class)
+            ->shouldReceive('download')
+            ->once()
+            ->withArgs(fn ($requestedMovie, string $selection, string $filename): bool => $requestedMovie instanceof Movie
+                && $requestedMovie->is($movie)
+                && $selection === 'off'
+                && $filename === 'a-family-favorite')
+            ->andReturn($response);
 
         $download = $this->actingAs(User::factory()->create())
             ->get(route('movies.download', $movie))
