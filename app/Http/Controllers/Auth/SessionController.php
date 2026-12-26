@@ -25,7 +25,7 @@ class SessionController extends Controller
             'password' => ['required', 'string'],
         ]);
 
-        if (! Auth::attempt($credentials, $request->boolean('remember'))) {
+        if (! Auth::attempt($credentials, true)) {
             throw ValidationException::withMessages([
                 'email' => trans('auth.failed'),
             ]);
@@ -36,7 +36,7 @@ class SessionController extends Controller
         $user = $request->user();
 
         if (! $user instanceof User || ! $deviceSessions->register($user, $request->session()->getId())) {
-            Auth::logout();
+            Auth::logoutCurrentDevice();
             $request->session()->invalidate();
             $request->session()->regenerateToken();
 
@@ -59,7 +59,7 @@ class SessionController extends Controller
             $deviceSessions->remove($user, $request->session()->getId());
         }
 
-        Auth::logout();
+        Auth::logoutCurrentDevice();
 
         $request->session()->invalidate();
         $request->session()->regenerateToken();

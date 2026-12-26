@@ -78,4 +78,32 @@ class UserDeviceSessions
             ->where('user_id', $user->id)
             ->delete();
     }
+
+    public function removeAll(User $user): void
+    {
+        UserDeviceSession::query()
+            ->where('user_id', $user->id)
+            ->delete();
+    }
+
+    public function removeOtherSessions(User $user, string $currentSessionId): void
+    {
+        UserDeviceSession::query()
+            ->where('user_id', $user->id)
+            ->where('session_id_hash', '!=', hash('sha256', $currentSessionId))
+            ->delete();
+    }
+
+    public function replaceSessionId(User $user, string $oldSessionId, string $newSessionId): bool
+    {
+        $updated = UserDeviceSession::query()
+            ->where('user_id', $user->id)
+            ->where('session_id_hash', hash('sha256', $oldSessionId))
+            ->update([
+                'session_id_hash' => hash('sha256', $newSessionId),
+                'last_activity_at' => now(),
+            ]);
+
+        return $updated === 1 || $this->register($user, $newSessionId);
+    }
 }

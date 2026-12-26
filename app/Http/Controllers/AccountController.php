@@ -8,6 +8,7 @@ use App\Support\UserDeviceSessions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
@@ -31,7 +32,7 @@ class AccountController extends Controller
         ]);
     }
 
-    public function update(Request $request): RedirectResponse
+    public function update(Request $request, UserDeviceSessions $deviceSessions): RedirectResponse
     {
         $user = $request->user();
         $passwordChangeRequired = $user->password_change_required;
@@ -55,7 +56,9 @@ class AccountController extends Controller
         $user->name = $data['name'];
         $user->email = strtolower($data['email']);
 
-        if (filled($data['password'] ?? null)) {
+        $passwordChanged = filled($data['password'] ?? null);
+
+        if ($passwordChanged) {
             $user->password = $data['password'];
             $user->remember_token = Str::random(60);
             $user->password_change_required = false;
@@ -63,7 +66,32 @@ class AccountController extends Controller
 
         $user->save();
 
-        return redirect()->route('account.edit')->with('status', 'Your account details were updated.');
+        if ($passwordChanged) {
+            $oldSessionId = $request->session()->getId();
+            $deviceSessions->removeOtherSessions($user, $oldSessionId);
+            Auth::login($user, true);
+            $newSessionId = $request->session()->getId();
+
+            if (! $deviceSessions->replaceSessionId($user, $oldSessionId, $newSessionId)) {
+                Auth::logoutCurrentDevice();
+                $request->session()->invalidate();
+                $request->session()->regenerateToken();
+
+                return redirect()->route('login')->withErrors([
+                    'email' => 'Your password was changed, but this device could not be kept signed in. Please sign in again.',
+                ]);
+            }
+
+            $request->session()->put('user_device_session_registered', true);
+            $request->session()->put('user_device_last_activity', now()->timestamp);
+        }
+
+        return redirect()->route('account.edit')->with(
+            'status',
+            $passwordChanged
+                ? 'Your password was changed. Other devices have been signed out.'
+                : 'Your account details were updated.',
+        );
     }
 
     public function updateSubtitlePreference(Request $request, SubtitleSearchService $subtitleSearch): JsonResponse

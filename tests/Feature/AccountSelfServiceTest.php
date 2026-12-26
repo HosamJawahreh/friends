@@ -8,6 +8,7 @@ use App\Models\UserDeviceSession;
 use App\Support\UserDeviceSessions;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
@@ -212,6 +213,43 @@ class AccountSelfServiceTest extends TestCase
         self::assertTrue(Hash::check('current-secure-password', $user->fresh()->password));
     }
 
+    public function test_changing_a_password_signs_out_other_devices_and_keeps_the_current_device_signed_in(): void
+    {
+        $user = User::factory()->create([
+            'password' => 'current-secure-password',
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('account.edit'))
+            ->assertOk();
+
+        $oldSessionId = session()->getId();
+        $oldRememberToken = $user->fresh()->remember_token;
+        $otherDevice = UserDeviceSession::query()->create([
+            'user_id' => $user->id,
+            'session_id_hash' => hash('sha256', 'other-device'),
+            'last_activity_at' => now(),
+        ]);
+
+        $this->patch(route('account.update'), [
+            'name' => $user->name,
+            'email' => $user->email,
+            'current_password' => 'current-secure-password',
+            'password' => 'new-secure-family-password',
+            'password_confirmation' => 'new-secure-family-password',
+        ])
+            ->assertRedirect(route('account.edit'))
+            ->assertSessionHas('status', 'Your password was changed. Other devices have been signed out.')
+            ->assertCookie(Auth::guard()->getRecallerName());
+
+        $this->assertAuthenticatedAs($user);
+        $this->assertDatabaseMissing('user_device_sessions', ['id' => $otherDevice->id]);
+        $currentDevice = UserDeviceSession::query()->where('user_id', $user->id)->firstOrFail();
+        $this->assertSame(hash('sha256', session()->getId()), $currentDevice->session_id_hash);
+        $this->assertNotSame(hash('sha256', $oldSessionId), $currentDevice->session_id_hash);
+        $this->assertNotSame($oldRememberToken, $user->fresh()->remember_token);
+    }
+
     public function test_users_can_sign_out_another_device_to_free_a_device_slot(): void
     {
         $user = User::factory()->create(['device_limit' => 3]);
@@ -280,9 +318,13 @@ class AccountSelfServiceTest extends TestCase
         $this->post(route('login.store'), [
             'email' => $user->email,
             'password' => 'a-secure-login-password',
-        ])->assertRedirect(route('home'));
+        ])
+            ->assertRedirect(route('home'))
+            ->assertCookie(Auth::guard()->getRecallerName())
+            ->assertCookieNotExpired(Auth::guard()->getRecallerName());
 
         $this->assertAuthenticatedAs($user);
+        $rememberToken = $user->fresh()->remember_token;
         $this->assertDatabaseCount('user_device_sessions', 1);
         $deviceSession = UserDeviceSession::query()->where('user_id', $user->id)->firstOrFail();
         $sessionId = session()->getId();
@@ -290,12 +332,19 @@ class AccountSelfServiceTest extends TestCase
             'user_id' => $user->id,
             'session_id_hash' => hash('sha256', $sessionId),
         ]);
+        $otherDeviceSession = UserDeviceSession::query()->create([
+            'user_id' => $user->id,
+            'session_id_hash' => hash('sha256', 'other-active-device'),
+            'last_activity_at' => now(),
+        ]);
 
         $this->withCookie(config('session.cookie'), $sessionId)
             ->post(route('logout'))
             ->assertRedirect(route('login'));
 
         $this->assertDatabaseMissing('user_device_sessions', ['session_id_hash' => $deviceSession->session_id_hash]);
+        $this->assertModelExists($otherDeviceSession);
+        $this->assertSame($rememberToken, $user->fresh()->remember_token);
     }
 
     public function test_login_is_blocked_when_all_allowed_devices_are_active(): void
@@ -304,6 +353,7 @@ class AccountSelfServiceTest extends TestCase
             'password' => 'a-secure-login-password',
             'device_limit' => 1,
         ]);
+        $rememberToken = $user->remember_token;
         UserDeviceSession::query()->create([
             'user_id' => $user->id,
             'session_id_hash' => hash('sha256', 'already-active-device'),
@@ -320,5 +370,6 @@ class AccountSelfServiceTest extends TestCase
 
         $this->assertGuest();
         $this->assertDatabaseCount('user_device_sessions', 1);
+        $this->assertSame($rememberToken, $user->fresh()->remember_token);
     }
 }

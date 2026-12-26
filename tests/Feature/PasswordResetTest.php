@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Mail\PasswordResetLink;
 use App\Models\User;
+use App\Models\UserDeviceSession;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
@@ -60,6 +61,11 @@ class PasswordResetTest extends TestCase
             'password' => 'temporary',
             'password_change_required' => true,
         ]);
+        $device = UserDeviceSession::query()->create([
+            'user_id' => $user->id,
+            'session_id_hash' => hash('sha256', 'remembered-device'),
+            'last_activity_at' => now(),
+        ]);
         $token = Password::createToken($user);
 
         $this->get(route('password.reset', ['token' => $token, 'email' => $user->email]))
@@ -78,5 +84,6 @@ class PasswordResetTest extends TestCase
         $user->refresh();
         $this->assertTrue(Hash::check('new-six', $user->password));
         $this->assertFalse($user->password_change_required);
+        $this->assertDatabaseMissing('user_device_sessions', ['id' => $device->id]);
     }
 }

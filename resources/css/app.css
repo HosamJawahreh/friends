@@ -567,8 +567,7 @@ html.smart-screen-mode .player-page { padding-inline: clamp(32px, 5vw, 88px); }
 .login-form > label:not(.remember-option) { margin: 14px 0 7px; color: #d3ccc4; font-size: 10px; }
 .login-form > input { width: 100%; height: 43px; padding: 0 12px; border: 1px solid rgba(255, 255, 255, .12); border-radius: 2px; background: #111; color: var(--ink); font-size: 12px; }
 .login-form > input:focus { border-color: rgba(247, 201, 72, .7); outline: none; }
-.remember-option { display: flex; align-items: center; gap: 8px; margin: 15px 0 3px; color: #aaa39b; font-size: 10px; }
-.remember-option input { accent-color: var(--orange); }
+.remember-option { margin: 15px 0 3px; color: #aaa39b; font-size: 10px; line-height: 1.5; }
 .field-error { margin: 6px 0 0; color: #ff9a8f; font-size: 10px; }
 .auth-status { margin: 0 0 20px; padding: 12px 14px; border: 1px solid rgba(92, 203, 173, .35); border-radius: 3px; background: rgba(92, 203, 173, .08); color: #b8eadf; font-size: 11px; line-height: 1.5; }
 .auth-forgot-link { display: inline-flex; align-items: center; justify-content: center; gap: 7px; margin-top: 17px; color: #b8afa6; font-size: 11px; text-align: center; transition: color .2s; }

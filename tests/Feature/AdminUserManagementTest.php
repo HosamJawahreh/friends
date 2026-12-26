@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use App\Models\UserDeviceSession;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Mail\Events\MessageSending;
 use Illuminate\Support\Facades\Event;
@@ -188,6 +189,11 @@ class AdminUserManagementTest extends TestCase
     {
         $admin = User::factory()->create(['is_admin' => true]);
         $member = User::factory()->create(['is_admin' => false]);
+        $memberDevice = UserDeviceSession::query()->create([
+            'user_id' => $member->id,
+            'session_id_hash' => hash('sha256', 'member-device'),
+            'last_activity_at' => now(),
+        ]);
 
         $this->actingAs($admin)
             ->patch(route('admin.users.update', $member), [
@@ -211,6 +217,7 @@ class AdminUserManagementTest extends TestCase
             'can_add_series' => true,
         ]);
         self::assertTrue(Hash::check('a-new-secure-password', $member->fresh()->password));
+        $this->assertDatabaseMissing('user_device_sessions', ['id' => $memberDevice->id]);
 
         $this->delete(route('admin.users.destroy', $member))
             ->assertRedirect(route('admin.users.index'));
@@ -238,6 +245,11 @@ class AdminUserManagementTest extends TestCase
     {
         $admin = User::factory()->create(['is_admin' => true]);
         $newPassword = 'a-new-admin-account-password';
+        $otherDevice = UserDeviceSession::query()->create([
+            'user_id' => $admin->id,
+            'session_id_hash' => hash('sha256', 'other-admin-device'),
+            'last_activity_at' => now(),
+        ]);
 
         $this->actingAs($admin)
             ->patch(route('admin.users.update', $admin), [
@@ -253,6 +265,8 @@ class AdminUserManagementTest extends TestCase
 
         self::assertTrue(Hash::check($newPassword, $admin->fresh()->password));
         $this->assertTrue($admin->fresh()->password_change_required);
+        $this->assertDatabaseMissing('user_device_sessions', ['id' => $otherDevice->id]);
+        $this->assertAuthenticatedAs($admin);
     }
 
     public function test_administrators_can_search_and_paginate_accounts(): void

@@ -33,10 +33,7 @@
                     <p class="field-error">{{ $message }}</p>
                 @enderror
 
-                <label class="remember-option">
-                    <input type="checkbox" name="remember" value="1">
-                    <span>{{ __('Keep me signed in') }}</span>
-                </label>
+                <p class="remember-option">{{ __('This device stays signed in across browser restarts. Password changes sign out your other devices.') }}</p>
 
                 <button class="button button-primary button-wide" type="submit">{{ __('Come on in') }} <span aria-hidden="true">→</span></button>
                 <a class="auth-forgot-link" href="{{ route('password.request') }}">{{ __('Forgot your password?') }}</a>

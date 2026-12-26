@@ -5,9 +5,11 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Notifications\AccountWelcome;
+use App\Support\UserDeviceSessions;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
@@ -99,7 +101,7 @@ class UserManagementController extends Controller
             ->with('status', 'The password setup email was sent.');
     }
 
-    public function update(Request $request, User $user): RedirectResponse
+    public function update(Request $request, User $user, UserDeviceSessions $deviceSessions): RedirectResponse
     {
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
@@ -116,7 +118,9 @@ class UserManagementController extends Controller
             'can_add_series' => true,
         ]);
 
-        if (filled($data['password'] ?? null)) {
+        $passwordChanged = filled($data['password'] ?? null);
+
+        if ($passwordChanged) {
             $user->password = $data['password'];
             $user->remember_token = Str::random(60);
             $user->password_change_required = true;
@@ -124,7 +128,36 @@ class UserManagementController extends Controller
 
         $user->save();
 
-        return redirect()->route('admin.users.index')->with('status', 'Account updated.');
+        if ($passwordChanged) {
+            if ($user->is($request->user())) {
+                $oldSessionId = $request->session()->getId();
+                $deviceSessions->removeOtherSessions($user, $oldSessionId);
+                Auth::login($user, true);
+                $newSessionId = $request->session()->getId();
+
+                if (! $deviceSessions->replaceSessionId($user, $oldSessionId, $newSessionId)) {
+                    Auth::logoutCurrentDevice();
+                    $request->session()->invalidate();
+                    $request->session()->regenerateToken();
+
+                    return redirect()->route('login')->withErrors([
+                        'email' => 'The password was changed, but this device could not be kept signed in. Please sign in again.',
+                    ]);
+                }
+
+                $request->session()->put('user_device_session_registered', true);
+                $request->session()->put('user_device_last_activity', now()->timestamp);
+            } else {
+                $deviceSessions->removeAll($user);
+            }
+        }
+
+        return redirect()->route('admin.users.index')->with(
+            'status',
+            $passwordChanged
+                ? 'Account updated. Other signed-in devices were signed out.'
+                : 'Account updated.',
+        );
     }
 
     public function destroy(Request $request, User $user): RedirectResponse

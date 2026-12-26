@@ -31,7 +31,7 @@ class EnsureUserDeviceSession
                 : $this->deviceSessions->register($user, $sessionId);
 
             if (! $allowed) {
-                Auth::logout();
+                Auth::logoutCurrentDevice();
                 $request->session()->invalidate();
                 $request->session()->regenerateToken();
 
