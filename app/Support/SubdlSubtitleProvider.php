@@ -20,6 +20,153 @@ class SubdlSubtitleProvider implements SubtitleProvider
 
     /**
      * @return array{
+     *     status: 'available'|'no_match'|'not_configured'|'unavailable',
+     *     results: list<array{language: string, language_label: string, release_name: string, uploader: ?string, filename: string, url: string}>
+     * }
+     */
+    public function searchCandidates(
+        string $title,
+        ?int $year,
+        ?string $imdbId,
+        ?int $seasonNumber,
+        ?int $episodeNumber,
+        ?string $languageCode,
+    ): array {
+        $apiKey = config('services.subdl.api_key');
+        if (! is_string($apiKey) || trim($apiKey) === '') {
+            return ['status' => 'not_configured', 'results' => []];
+        }
+
+        try {
+            $response = $this->pendingRequest(20)
+                ->get(self::API_URL, [
+                    'api_key' => trim($apiKey),
+                    ...$this->searchParameters($title, $year, $imdbId, $seasonNumber, $episodeNumber, $languageCode),
+                ]);
+        } catch (Throwable $exception) {
+            Log::notice('Subtitle candidate search could not be completed.', [
+                'exception' => $exception::class,
+                'season' => $seasonNumber,
+                'episode' => $episodeNumber,
+            ]);
+
+            return ['status' => 'unavailable', 'results' => []];
+        }
+
+        if (! $response->successful()) {
+            Log::notice('Subtitle candidate search returned a non-success response.', [
+                'http_status' => $response->status(),
+                'season' => $seasonNumber,
+                'episode' => $episodeNumber,
+            ]);
+
+            return ['status' => 'unavailable', 'results' => []];
+        }
+
+        $payload = $response->json();
+        if (! is_array($payload) || ! is_array($payload['subtitles'] ?? null)) {
+            Log::notice('Subtitle candidate search returned an invalid payload.', [
+                'season' => $seasonNumber,
+                'episode' => $episodeNumber,
+            ]);
+
+            return ['status' => 'unavailable', 'results' => []];
+        }
+
+        $candidates = array_values(array_filter(
+            $payload['subtitles'],
+            fn (mixed $candidate): bool => is_array($candidate)
+                && $this->matchesEpisode($candidate, $seasonNumber, $episodeNumber)
+                && $this->languageDetails($candidate['language'] ?? null) !== null
+                && ($languageCode === null
+                    || $this->languageDetails($candidate['language'] ?? null)['code'] === strtolower($languageCode)),
+        ));
+        usort($candidates, fn (array $left, array $right): int => $this->candidateScore($right) <=> $this->candidateScore($left));
+
+        $results = [];
+        foreach (array_slice($candidates, 0, 20) as $candidate) {
+            $language = $this->languageDetails($candidate['language'] ?? null);
+            if ($language === null) {
+                continue;
+            }
+
+            $releaseName = trim((string) ($candidate['release_name'] ?? ''));
+            $uploader = null;
+            foreach (['uploader', 'author'] as $key) {
+                if (is_string($candidate[$key] ?? null) && trim($candidate[$key]) !== '') {
+                    $uploader = mb_substr(trim($candidate[$key]), 0, 100);
+
+                    break;
+                }
+            }
+
+            foreach ($this->candidateFiles($candidate, $seasonNumber, $episodeNumber) as $file) {
+                if (! in_array(strtolower(pathinfo($file['filename'], PATHINFO_EXTENSION)), ['srt', 'vtt'], true)) {
+                    continue;
+                }
+
+                $results[] = [
+                    'provider' => 'SubDL',
+                    'language' => $language['code'],
+                    'language_label' => $language['label'],
+                    'release_name' => mb_substr($releaseName, 0, 180),
+                    'uploader' => $uploader,
+                    'filename' => $file['filename'],
+                    'url' => $file['url'],
+                ];
+
+                if (count($results) >= 40) {
+                    break 2;
+                }
+            }
+        }
+
+        return [
+            'status' => $results === [] ? 'no_match' : 'available',
+            'results' => $results,
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $candidate
+     * @return array{contents: string, extension: 'srt'|'vtt'}|null
+     */
+    public function downloadCandidate(array $candidate, ?int $seasonNumber, ?int $episodeNumber): ?array
+    {
+        $url = is_string($candidate['url'] ?? null) ? $this->approvedDownloadUrl($candidate['url']) : null;
+        $filename = is_string($candidate['filename'] ?? null) ? basename($candidate['filename']) : null;
+        if ($url === null || $filename === null) {
+            return null;
+        }
+
+        $download = $this->downloadFile($url);
+        if ($download === null) {
+            return null;
+        }
+
+        $contents = $download['contents'];
+        $extension = $this->subtitleExtension($filename, $contents);
+        if ($extension === null && str_starts_with($contents, "PK\x03\x04")) {
+            $archiveEntry = $this->subtitleFromArchive($contents, $seasonNumber, $episodeNumber);
+            if ($archiveEntry !== null) {
+                $contents = $archiveEntry['contents'];
+                $extension = $archiveEntry['extension'];
+            }
+        }
+        if ($extension === null || ! in_array($extension, ['srt', 'vtt'], true)) {
+            return null;
+        }
+
+        $contents = SubtitleText::toUtf8($contents, (string) ($candidate['language'] ?? ''));
+        if ($contents === null || ! $this->containsSubtitleCues($contents, $extension)) {
+            return null;
+        }
+
+        return ['contents' => $contents, 'extension' => $extension];
+    }
+
+    /**
+     * @return array{
      *     path: string|null,
      *     status: 'attached'|'no_match'|'not_configured'|'unavailable',
      *     metadata?: array{provider: string, release?: string, uploader?: string}
@@ -168,15 +315,19 @@ class SubdlSubtitleProvider implements SubtitleProvider
         ?string $imdbId,
         ?int $seasonNumber,
         ?int $episodeNumber,
+        ?string $languageCode = 'AR',
     ): array {
         $searchTitle = trim(preg_replace('/\s*\((?:19|20)\d{2}\)\s*$/', '', $title) ?? $title);
         $parameters = [
             'film_name' => $searchTitle,
-            'languages' => 'AR',
             'type' => $seasonNumber === null ? 'movie' : 'tv',
             'subs_per_page' => 30,
             'unpack' => 1,
         ];
+
+        if ($languageCode !== null) {
+            $parameters['languages'] = strtoupper($languageCode);
+        }
 
         if ($year !== null) {
             $parameters['year'] = $year;
@@ -195,14 +346,17 @@ class SubdlSubtitleProvider implements SubtitleProvider
     /** @param array<string, mixed> $candidate */
     private function matchesRequest(array $candidate, ?int $seasonNumber, ?int $episodeNumber): bool
     {
-        $language = mb_strtolower((string) ($candidate['language'] ?? ''));
-        if (! str_contains($language, 'arabic') && ! preg_match('/^(ar|ara)\b/', $language)) {
-            return false;
-        }
-        if (($candidate['hi'] ?? false) === true) {
-            return false;
-        }
+        $language = $this->languageDetails($candidate['language'] ?? null);
 
+        return $language !== null
+            && $language['code'] === 'ar'
+            && ! ($candidate['hi'] ?? false)
+            && $this->matchesEpisode($candidate, $seasonNumber, $episodeNumber);
+    }
+
+    /** @param array<string, mixed> $candidate */
+    private function matchesEpisode(array $candidate, ?int $seasonNumber, ?int $episodeNumber): bool
+    {
         if ($seasonNumber === null) {
             return ! isset($candidate['season']) && ! isset($candidate['episode']);
         }
@@ -216,6 +370,75 @@ class SubdlSubtitleProvider implements SubtitleProvider
         }
 
         return $candidateSeason === $seasonNumber && $candidateEpisode === $episodeNumber;
+    }
+
+    /**
+     * @return array{code: string, label: string}|null
+     */
+    private function languageDetails(mixed $language): ?array
+    {
+        if (! is_string($language) || trim($language) === '') {
+            return null;
+        }
+
+        $normalized = mb_strtolower(trim($language));
+        $languages = [
+            'ar' => ['arabic', 'ara'],
+            'en' => ['english', 'eng'],
+            'fr' => ['french', 'fra', 'fre'],
+            'de' => ['german', 'deu', 'ger'],
+            'es' => ['spanish', 'spa'],
+            'it' => ['italian', 'ita'],
+            'pt' => ['portuguese', 'por'],
+            'ru' => ['russian', 'rus'],
+            'tr' => ['turkish', 'tur'],
+            'hi' => ['hindi', 'hin'],
+            'ja' => ['japanese', 'jpn'],
+            'ko' => ['korean', 'kor'],
+            'zh' => ['chinese', 'zho', 'chi'],
+            'nl' => ['dutch', 'nld', 'dut'],
+            'sv' => ['swedish', 'swe'],
+            'pl' => ['polish', 'pol'],
+            'he' => ['hebrew', 'heb'],
+            'el' => ['greek', 'ell', 'gre'],
+            'id' => ['indonesian', 'ind'],
+            'th' => ['thai', 'tha'],
+            'uk' => ['ukrainian', 'ukr'],
+            'fa' => ['persian', 'fas', 'per'],
+            'ro' => ['romanian', 'ron', 'rum'],
+            'cs' => ['czech', 'ces', 'cze'],
+            'hu' => ['hungarian', 'hun'],
+            'da' => ['danish', 'dan'],
+            'fi' => ['finnish', 'fin'],
+            'no' => ['norwegian', 'nor'],
+            'sr' => ['serbian', 'srp'],
+            'hr' => ['croatian', 'hrv'],
+            'bn' => ['bengali', 'ben'],
+            'ur' => ['urdu', 'urd'],
+            'vi' => ['vietnamese', 'vie'],
+            'ms' => ['malay', 'msa', 'may'],
+        ];
+
+        foreach ($languages as $code => $aliases) {
+            $matchesAlias = false;
+
+            foreach ($aliases as $alias) {
+                if (str_starts_with($normalized, $alias.' ') || str_starts_with($normalized, $alias.'-')) {
+                    $matchesAlias = true;
+                    break;
+                }
+            }
+
+            if ($normalized === $code || in_array($normalized, $aliases, true) || $matchesAlias) {
+                return ['code' => $code, 'label' => ucfirst($aliases[0])];
+            }
+        }
+
+        if (preg_match('/^[a-z]{2,3}$/', $normalized) === 1) {
+            return ['code' => $normalized, 'label' => strtoupper($normalized)];
+        }
+
+        return null;
     }
 
     /** @param array<string, mixed> $candidate */

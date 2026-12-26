@@ -51,6 +51,18 @@ class PrivateMediaLibrary
         return $response;
     }
 
+    public function download(string $relativePath, string $filename, string $contentType): BinaryFileResponse
+    {
+        $path = $this->path($relativePath);
+        abort_unless($path !== null && is_file($path) && is_readable($path), 404);
+
+        return response()->download($path, $filename, [
+            'Cache-Control' => 'private, no-store, max-age=0',
+            'Content-Type' => $contentType,
+            'X-Content-Type-Options' => 'nosniff',
+        ])->setPrivate();
+    }
+
     public function stream(string $relativePath, ?string $rangeHeader, bool $allowRanges = true): StreamedResponse
     {
         $path = $this->path($relativePath);

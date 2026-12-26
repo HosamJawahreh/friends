@@ -16,11 +16,14 @@ use App\Http\Controllers\Admin\UserManagementController;
 use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\Auth\SessionController;
 use App\Http\Controllers\CatalogController;
+use App\Http\Controllers\FavoriteController;
 use App\Http\Controllers\LocaleController;
 use App\Http\Controllers\MovieController;
 use App\Http\Controllers\MovieProgressController;
 use App\Http\Controllers\PlayerController;
 use App\Http\Controllers\SeriesController;
+use App\Http\Controllers\SubtitleSearchController;
+use App\Http\Controllers\SubtitleTrackController;
 use App\Http\Controllers\WatchHistoryController;
 use App\Http\Controllers\WatchProgressController;
 use App\Http\Middleware\EnsurePasswordChanged;
@@ -51,6 +54,11 @@ Route::middleware(['auth', EnsureUserDeviceSession::class, EnsurePasswordChanged
         ->where('season', '([1-9]|10)')
         ->name('seasons.show');
     Route::get('/friends-library', [CatalogController::class, 'index'])->name('friends-library.index');
+    Route::get('/favorites', [FavoriteController::class, 'index'])->name('favorites.index');
+    Route::put('/movies/{movie}/favorite', [FavoriteController::class, 'storeMovie'])->name('movies.favorites.store');
+    Route::delete('/movies/{movie}/favorite', [FavoriteController::class, 'destroyMovie'])->name('movies.favorites.destroy');
+    Route::put('/series/{series}/favorite', [FavoriteController::class, 'storeSeries'])->name('series.favorites.store');
+    Route::delete('/series/{series}/favorite', [FavoriteController::class, 'destroySeries'])->name('series.favorites.destroy');
     Route::get('/friends-library/source-search', [MovieImportController::class, 'search'])
         ->middleware(['can:add-movies', 'throttle:movie-source-search'])
         ->name('friends-library.source-search');
@@ -59,7 +67,19 @@ Route::middleware(['auth', EnsureUserDeviceSession::class, EnsurePasswordChanged
     Route::get('/movies/{movie}', [MovieController::class, 'show'])->name('movies.show');
     Route::get('/movies/{movie}/poster', [MovieController::class, 'poster'])->name('movies.poster');
     Route::get('/movies/{movie}/stream', [MovieController::class, 'stream'])->name('movies.stream');
+    Route::get('/movies/{movie}/download', [MovieController::class, 'download'])->name('movies.download');
     Route::get('/movies/{movie}/subtitles', [MovieController::class, 'subtitle'])->name('movies.subtitle');
+    Route::get('/movies/{movie}/subtitles/download', [MovieController::class, 'downloadSubtitle'])->name('movies.subtitle.download');
+    Route::get('/movies/{movie}/subtitles/search', [SubtitleSearchController::class, 'searchMovie'])
+        ->middleware('throttle:10,1')
+        ->name('movies.subtitle-search');
+    Route::post('/movies/{movie}/subtitles/select', [SubtitleSearchController::class, 'selectMovie'])
+        ->middleware('throttle:10,1')
+        ->name('movies.subtitle-select');
+    Route::get('/movies/{movie}/subtitles/tracks/{subtitleTrack}', [SubtitleTrackController::class, 'showMovie'])
+        ->name('movies.subtitle-tracks.show');
+    Route::get('/movies/{movie}/subtitles/tracks/{subtitleTrack}/download', [SubtitleTrackController::class, 'downloadMovie'])
+        ->name('movies.subtitle-tracks.download');
     Route::post('/movies/{movie}/progress', [MovieProgressController::class, 'store'])->name('movies.progress');
     Route::get('/series/{series}', [SeriesController::class, 'show'])->name('series.show');
     Route::get('/series/{series}/poster', [SeriesController::class, 'poster'])->name('series.poster');
@@ -180,6 +200,18 @@ Route::middleware(['auth', EnsureUserDeviceSession::class, EnsurePasswordChanged
     Route::get('/episodes/{episode}', [PlayerController::class, 'show'])->name('episodes.show');
     Route::get('/episodes/{episode}/poster', [PlayerController::class, 'poster'])->name('episodes.poster');
     Route::get('/episodes/{episode}/stream', [PlayerController::class, 'stream'])->name('episodes.stream');
+    Route::get('/episodes/{episode}/download', [PlayerController::class, 'download'])->name('episodes.download');
     Route::get('/episodes/{episode}/subtitles', [PlayerController::class, 'subtitle'])->name('episodes.subtitle');
+    Route::get('/episodes/{episode}/subtitles/download', [PlayerController::class, 'downloadSubtitle'])->name('episodes.subtitle.download');
+    Route::get('/episodes/{episode}/subtitles/search', [SubtitleSearchController::class, 'searchEpisode'])
+        ->middleware('throttle:10,1')
+        ->name('episodes.subtitle-search');
+    Route::post('/episodes/{episode}/subtitles/select', [SubtitleSearchController::class, 'selectEpisode'])
+        ->middleware('throttle:10,1')
+        ->name('episodes.subtitle-select');
+    Route::get('/episodes/{episode}/subtitles/tracks/{subtitleTrack}', [SubtitleTrackController::class, 'showEpisode'])
+        ->name('episodes.subtitle-tracks.show');
+    Route::get('/episodes/{episode}/subtitles/tracks/{subtitleTrack}/download', [SubtitleTrackController::class, 'downloadEpisode'])
+        ->name('episodes.subtitle-tracks.download');
     Route::post('/episodes/{episode}/progress', [WatchProgressController::class, 'store'])->name('episodes.progress');
 });

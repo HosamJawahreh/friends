@@ -6,6 +6,7 @@ use Database\Factories\SeriesFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable([
@@ -37,6 +38,12 @@ class Series extends Model
     public function imports(): HasMany
     {
         return $this->hasMany(SeriesImport::class);
+    }
+
+    public function favoritedByUsers(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'series_favorites')
+            ->withTimestamps();
     }
 
     public function getRouteKeyName(): string

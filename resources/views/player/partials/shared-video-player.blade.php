@@ -1,4 +1,4 @@
-<div class="video-frame is-loading" id="video-frame" data-subtitle-style="{{ $subtitleStyle ?? 'default' }}" style="--player-poster: url('{{ $posterUrl }}')">
+<div class="video-frame is-paused" id="video-frame" data-subtitle-style="{{ $subtitleStyle ?? 'default' }}" style="--player-poster: url('{{ $posterUrl }}')">
     <video id="episode-player" aria-label="{{ $title }}" playsinline preload="metadata" poster="{{ $posterUrl }}">
         <source src="{{ $streamUrl }}" type="video/mp4">
         @if ($subtitleAvailable && $subtitleUrl)
@@ -6,7 +6,7 @@
         @endif
         Your browser does not support HTML video.
     </video>
-    <div class="video-loading" id="video-loading" role="status" aria-label="Loading video">
+    <div class="video-loading" id="video-loading" role="status" aria-label="Loading video" hidden>
         <span class="video-loading-dots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>
         <span class="video-loading-message" hidden></span>
     </div>
@@ -66,13 +66,6 @@
                     <option value="1.5">1.5×</option>
                     <option value="2">2×</option>
                 </select>
-                <button class="player-icon-button captions-toggle" id="captions-toggle" type="button"
-                        aria-label="{{ $subtitleAvailable && $subtitleUrl ? 'Turn subtitles off' : 'No subtitles available' }}"
-                        aria-pressed="{{ $subtitleAvailable && $subtitleUrl ? 'true' : 'false' }}"
-                        title="{{ $subtitleAvailable && $subtitleUrl ? 'Subtitles on' : 'No subtitle file available' }}"
-                        @disabled(! $subtitleAvailable || ! $subtitleUrl)>
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h16v13H4zM7 10h4m2 0h4M7 14h3m3 0h4"/></svg>
-                </button>
                 <button class="player-icon-button" id="fullscreen-toggle" type="button" aria-label="Enter fullscreen">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4"/></svg>
                 </button>

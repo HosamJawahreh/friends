@@ -4,16 +4,18 @@ namespace App\Http\Controllers;
 
 use App\Models\Episode;
 use App\Support\PrivateMediaLibrary;
+use App\Support\SubtitleSearchService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class PlayerController extends Controller
 {
-    public function show(Request $request, Episode $episode): View
+    public function show(Request $request, Episode $episode, SubtitleSearchService $subtitleSearch): View
     {
         $episode->loadMissing('series');
         abort_unless($episode->is_available && $episode->series?->is_available, 404);
@@ -61,6 +63,9 @@ class PlayerController extends Controller
             'nextEpisode' => $nextEpisode,
             'seasonEpisodes' => $seasonEpisodes,
             'seasonCounts' => $seasonCounts,
+            'isSeriesFavorited' => $request->user()->favoriteSeries()->whereKey($series->getKey())->exists(),
+            'subtitleTracks' => $episode->subtitleTracks()->orderBy('created_at')->get(),
+            'subtitleLanguages' => $subtitleSearch->languageOptions(),
         ]);
     }
 
@@ -104,6 +109,28 @@ class PlayerController extends Controller
         }
 
         return $mediaLibrary->stream($episode->disk_path, $rangeHeader);
+    }
+
+    public function download(Episode $episode, PrivateMediaLibrary $mediaLibrary): BinaryFileResponse
+    {
+        $episode->loadMissing('series');
+        abort_unless($episode->is_available && $episode->series?->is_available, 404);
+        $filename = Str::slug($episode->title);
+        $filename = ($filename === '' ? 'episode-'.$episode->getKey() : $filename).'.mp4';
+
+        return $mediaLibrary->download($episode->disk_path, $filename, 'video/mp4');
+    }
+
+    public function downloadSubtitle(Episode $episode, PrivateMediaLibrary $mediaLibrary): BinaryFileResponse
+    {
+        $episode->loadMissing('series');
+        abort_unless($episode->is_available && $episode->series?->is_available && $episode->subtitle_path, 404);
+        $extension = strtolower(pathinfo($episode->subtitle_path, PATHINFO_EXTENSION));
+        abort_unless(in_array($extension, ['srt', 'vtt'], true), 404);
+        $filename = Str::slug($episode->title);
+        $filename = ($filename === '' ? 'episode-'.$episode->getKey() : $filename).'.'.$extension;
+
+        return $mediaLibrary->download($episode->subtitle_path, $filename, 'text/plain; charset=UTF-8');
     }
 
     public function subtitle(Episode $episode, PrivateMediaLibrary $mediaLibrary)

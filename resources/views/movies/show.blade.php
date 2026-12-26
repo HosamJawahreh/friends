@@ -26,6 +26,21 @@
                         ? 'filmohub'
                         : 'default',
                 ])
+                @include('player.partials.media-actions', [
+                    'favoriteRoutePrefix' => 'movies',
+                    'favoriteModel' => $movie,
+                    'isFavorited' => $isFavorited,
+                    'mediaModel' => $movie,
+                    'mediaRoutePrefix' => 'movies',
+                    'subtitleSearchUrl' => route('movies.subtitle-search', $movie),
+                    'subtitleSelectUrl' => route('movies.subtitle-select', $movie),
+                    'videoDownloadUrl' => route('movies.download', $movie),
+                    'legacySubtitleUrl' => $movie->subtitle_path ? route('movies.subtitle', $movie) : null,
+                    'legacySubtitleDownloadUrl' => $movie->subtitle_path ? route('movies.subtitle.download', $movie) : null,
+                    'legacySubtitleLanguage' => $movie->subtitle_language ?? 'en',
+                    'subtitleTracks' => $subtitleTracks,
+                    'subtitleLanguages' => $subtitleLanguages,
+                ])
 
                 <div class="player-title-block">
                     <div class="eyebrow">YOUR PRIVATE MOVIE NIGHT</div>

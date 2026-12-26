@@ -32,8 +32,7 @@ class MovieTest extends TestCase
             ->assertSee(asset('images/hero/friends-central-perk-cover.jpeg'), false)
             ->assertSee('class="home-cover-welcome"', false)
             ->assertSee('fetchpriority="high"', false)
-            ->assertSee('<div class="eyebrow">FRIENDS LIBRARY</div>', false)
-            ->assertSee('<h2 id="movie-library-heading">Friends Library</h2>', false)
+            ->assertSee('<h2 class="sr-only" id="movie-library-heading">Friends Library</h2>', false)
             ->assertSee('href="'.url('/').'"', false);
 
         $this->get('/movies')->assertRedirect(route('home'));
@@ -306,7 +305,7 @@ class MovieTest extends TestCase
             ->assertOk()
             ->assertSee(route('movies.subtitle', $movie))
             ->assertSee('srclang="ar" label="Arabic" default', false)
-            ->assertSee('aria-label="Turn subtitles off"', false)
+            ->assertSee('data-subtitle-choice="legacy"', false)
             ->assertSee('aria-pressed="true"', false);
     }
 
@@ -476,7 +475,7 @@ class MovieTest extends TestCase
             ->assertSee('playsinline preload="metadata"', false)
             ->assertSee('id="episode-player"', false)
             ->assertDontSee('player-tap-glyph', false)
-            ->assertSee('class="video-frame is-loading"', false)
+            ->assertSee('class="video-frame is-paused"', false)
             ->assertSee('data-subtitle-style="default"', false)
             ->assertSee('class="video-loading-dots"', false)
             ->assertSee('class="video-loading-message" hidden', false)
@@ -610,6 +609,26 @@ class MovieTest extends TestCase
         $this->actingAs(User::factory()->create())
             ->get(route('movies.show', $movie))
             ->assertNotFound();
+    }
+
+    public function test_authenticated_users_can_download_the_original_movie_file(): void
+    {
+        Storage::fake('local');
+        $path = 'movies/a-family-favorite.mp4';
+        Storage::disk('local')->put($path, 'original movie bytes');
+        $movie = $this->createMovie('A Family Favorite', basename($path), true, $path);
+
+        $download = $this->actingAs(User::factory()->create())
+            ->get(route('movies.download', $movie))
+            ->assertOk()
+            ->assertHeader('Content-Type', 'video/mp4');
+
+        $this->assertStringContainsString(
+            'attachment; filename=a-family-favorite.mp4',
+            (string) $download->headers->get('Content-Disposition'),
+        );
+        $this->assertStringContainsString('no-store', (string) $download->headers->get('Cache-Control'));
+        $this->assertStringContainsString('private', (string) $download->headers->get('Cache-Control'));
     }
 
     private function createMovie(

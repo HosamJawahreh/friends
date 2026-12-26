@@ -4,12 +4,14 @@ namespace App\Http\Controllers;
 
 use App\Models\Movie;
 use App\Support\PrivateMediaLibrary;
+use App\Support\SubtitleSearchService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -68,6 +70,14 @@ class MovieController extends Controller
             ->whereIn('movie_id', $movieIds)
             ->get(['id', 'movie_id', 'position_seconds', 'completed_at'])
             ->keyBy('movie_id');
+        $favoriteMovieIds = $request->user()->favoriteMovies()
+            ->whereIn('movies.id', $movieIds)
+            ->pluck('movies.id')
+            ->flip();
+        $favoriteSeriesIds = $request->user()->favoriteSeries()
+            ->whereIn('series.id', $seriesIds->values())
+            ->pluck('series.id')
+            ->flip();
         $seriesProgress = $request->user()->watchProgress()
             ->whereNull('completed_at')
             ->where('position_seconds', '>', 0)
@@ -81,10 +91,11 @@ class MovieController extends Controller
             ->unique(fn ($progress) => $progress->episode->series_id)
             ->keyBy(fn ($progress) => $progress->episode->series_id);
 
-        $items->setCollection($pageItems->map(function (object $item) use ($movieProgress, $seriesIds, $seriesProgress): object {
+        $items->setCollection($pageItems->map(function (object $item) use ($favoriteMovieIds, $favoriteSeriesIds, $movieProgress, $seriesIds, $seriesProgress): object {
             if ($item->media_type === 'movie') {
                 $item->progress = $movieProgress->get($item->id);
                 $item->resume_episode = null;
+                $item->is_favorited = $favoriteMovieIds->has($item->id);
 
                 return $item;
             }
@@ -92,6 +103,7 @@ class MovieController extends Controller
             $seriesId = $seriesIds->get($item->slug);
             $item->progress = $seriesId === null ? null : $seriesProgress->get($seriesId);
             $item->resume_episode = $item->progress?->episode;
+            $item->is_favorited = $favoriteSeriesIds->has($seriesId);
 
             return $item;
         }));
@@ -158,7 +170,7 @@ class MovieController extends Controller
         ]);
     }
 
-    public function show(Request $request, Movie $movie): View
+    public function show(Request $request, Movie $movie, SubtitleSearchService $subtitleSearch): View
     {
         abort_unless($movie->is_available, 404);
 
@@ -169,6 +181,9 @@ class MovieController extends Controller
         return view('movies.show', [
             'movie' => $movie,
             'progress' => $progress,
+            'isFavorited' => $request->user()->favoriteMovies()->whereKey($movie->getKey())->exists(),
+            'subtitleTracks' => $movie->subtitleTracks()->orderBy('created_at')->get(),
+            'subtitleLanguages' => $subtitleSearch->languageOptions(),
         ]);
     }
 
@@ -212,6 +227,26 @@ class MovieController extends Controller
         }
 
         return $mediaLibrary->stream($movie->disk_path, $rangeHeader);
+    }
+
+    public function download(Movie $movie, PrivateMediaLibrary $mediaLibrary): BinaryFileResponse
+    {
+        abort_unless($movie->is_available, 404);
+        $filename = Str::slug($movie->title);
+        $filename = ($filename === '' ? 'movie-'.$movie->getKey() : $filename).'.mp4';
+
+        return $mediaLibrary->download($movie->disk_path, $filename, 'video/mp4');
+    }
+
+    public function downloadSubtitle(Movie $movie, PrivateMediaLibrary $mediaLibrary): BinaryFileResponse
+    {
+        abort_unless($movie->is_available && $movie->subtitle_path, 404);
+        $extension = strtolower(pathinfo($movie->subtitle_path, PATHINFO_EXTENSION));
+        abort_unless(in_array($extension, ['srt', 'vtt'], true), 404);
+        $filename = Str::slug($movie->title);
+        $filename = ($filename === '' ? 'movie-'.$movie->getKey() : $filename).'.'.$extension;
+
+        return $mediaLibrary->download($movie->subtitle_path, $filename, 'text/plain; charset=UTF-8');
     }
 
     public function subtitle(Movie $movie, PrivateMediaLibrary $mediaLibrary): Response

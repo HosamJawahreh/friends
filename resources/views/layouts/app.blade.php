@@ -27,6 +27,7 @@
             <nav class="header-nav" aria-label="Main navigation">
                 <a href="{{ route('home') }}" class="{{ request()->routeIs('home', 'movies.*', 'series.*') ? 'is-active' : '' }}">{{ __('Home') }}</a>
                 <a href="{{ route('friends-library.index') }}" class="{{ request()->routeIs('friends-library.*', 'seasons.*') ? 'is-active' : '' }}">{{ __('Friends Library') }}</a>
+                <a href="{{ route('favorites.index') }}" class="{{ request()->routeIs('favorites.*') ? 'is-active' : '' }}">{{ __('Favorites') }}</a>
                 <a href="{{ route('watch-history.index') }}" class="{{ request()->routeIs('watch-history.*') ? 'is-active' : '' }}">{{ __('Watch history') }}</a>
                 <a href="{{ route('account.edit') }}" class="{{ request()->routeIs('account.*') ? 'is-active' : '' }}">{{ __('My Account') }}</a>
             </nav>
@@ -64,22 +65,25 @@
                     <a href="{{ route('friends-library.index') }}" class="{{ request()->routeIs('friends-library.*', 'seasons.*') ? 'is-active' : '' }}">
                         <span>02</span><strong>{{ __('Friends Library') }}</strong><i aria-hidden="true">→</i>
                     </a>
+                    <a href="{{ route('favorites.index') }}" class="{{ request()->routeIs('favorites.*') ? 'is-active' : '' }}">
+                        <span>03</span><strong>{{ __('Favorites') }}</strong><i aria-hidden="true">→</i>
+                    </a>
                     <a href="{{ route('watch-history.index') }}" class="{{ request()->routeIs('watch-history.*') ? 'is-active' : '' }}">
-                        <span>03</span><strong>{{ __('Watch history') }}</strong><i aria-hidden="true">→</i>
+                        <span>04</span><strong>{{ __('Watch history') }}</strong><i aria-hidden="true">→</i>
                     </a>
                     @can('manage-users')
                         <a href="{{ route('admin.library.index') }}" class="{{ request()->routeIs('admin.library.index', 'admin.library.movies.*') ? 'is-active' : '' }}">
-                            <span>04</span><strong>Admin</strong><i aria-hidden="true">→</i>
+                            <span>05</span><strong>Admin</strong><i aria-hidden="true">→</i>
                         </a>
                         <a href="{{ route('admin.users.index') }}" class="{{ request()->routeIs('admin.users.*') ? 'is-active' : '' }}">
-                            <span>05</span><strong>Accounts</strong><i aria-hidden="true">→</i>
+                            <span>06</span><strong>Accounts</strong><i aria-hidden="true">→</i>
                         </a>
                     @endcan
                     <a href="{{ route('admin.library.movies.create') }}" class="{{ request()->routeIs('admin.library.movies.*') ? 'is-active' : '' }}">
-                        <span>{{ auth()->user()->can('manage-users') ? '06' : '04' }}</span><strong>Find movies</strong><i aria-hidden="true">→</i>
+                        <span>{{ auth()->user()->can('manage-users') ? '07' : '05' }}</span><strong>Find movies</strong><i aria-hidden="true">→</i>
                     </a>
                     <a href="{{ route('admin.library.series.create') }}" class="{{ request()->routeIs('admin.library.series.*') ? 'is-active' : '' }}">
-                        <span>{{ auth()->user()->can('manage-users') ? '07' : '05' }}</span><strong>Find series</strong><i aria-hidden="true">→</i>
+                        <span>{{ auth()->user()->can('manage-users') ? '08' : '06' }}</span><strong>Find series</strong><i aria-hidden="true">→</i>
                     </a>
                 </nav>
                 <form method="POST" action="{{ route('logout') }}" class="mobile-menu-signout">
@@ -97,8 +101,9 @@
                 <svg viewBox="0 0 64 64" aria-hidden="true"><g><rect x="10" y="29" width="44" height="28" rx="3.5"/><path d="M10.5 37.5h43M31.8 46.5v2.3" /><path d="m11 25 40.4-8.5a3.2 3.2 0 0 1 3.8 2.5l1.2 5.7L14 34.2 11 25Z"/><path d="m18.7 23.4 7 8.4m5-10.9 7 8.4m5-10.9 7 8.4"/></g></svg>
                 <small>{{ __('Friends') }}</small>
             </a>
-            <a href="{{ route('home') }}#movie-search" class="mobile-app-add" aria-label="{{ __('Search the library') }}" title="{{ __('Search the library') }}" data-home-search-shortcut>
-                <img src="{{ asset('images/mobile-nav/plus-button.svg') }}" alt="" aria-hidden="true">
+            <a href="{{ route('favorites.index') }}" class="mobile-app-add {{ request()->routeIs('favorites.*') ? 'is-active' : '' }}" aria-label="{{ __('Favorites') }}" title="{{ __('Favorites') }}">
+                <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M53.5 23.1c0 13.8-21.5 27.8-21.5 27.8S10.5 36.9 10.5 23.1a11.5 11.5 0 0 1 21.5-5.8 11.5 11.5 0 0 1 21.5 5.8Z"/></svg>
+                <small>{{ __('Favorites') }}</small>
             </a>
             <a href="{{ route('watch-history.index') }}" class="{{ request()->routeIs('watch-history.*') ? 'is-active' : '' }}" aria-label="Watch history">
                 <svg viewBox="0 0 64 64" aria-hidden="true"><g><path d="M12.6 23.5A23.2 23.2 0 1 1 11 38.8"/><path d="M12 10.5v14.8h14.8"/><path d="M33 19v14l9 5"/></g></svg>

@@ -39,4 +39,9 @@ class Episode extends Model
     {
         return $this->hasMany(WatchProgress::class);
     }
+
+    public function subtitleTracks(): HasMany
+    {
+        return $this->hasMany(SubtitleTrack::class);
+    }
 }

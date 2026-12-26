@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable([
@@ -35,5 +36,16 @@ class Movie extends Model
     public function watchProgress(): HasMany
     {
         return $this->hasMany(MovieWatchProgress::class);
+    }
+
+    public function favoritedByUsers(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'movie_favorites')
+            ->withTimestamps();
+    }
+
+    public function subtitleTracks(): HasMany
+    {
+        return $this->hasMany(SubtitleTrack::class);
     }
 }

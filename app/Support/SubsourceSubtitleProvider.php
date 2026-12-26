@@ -23,11 +23,220 @@ class SubsourceSubtitleProvider implements SubtitleProvider
 
     private const MAX_SUBTITLE_PAGES = 10;
 
+    private const MAX_INTERACTIVE_PAGES = 3;
+
     private const MAX_DOWNLOAD_ATTEMPTS = 10;
 
     private const MAX_API_ATTEMPTS = 3;
 
     public function __construct(private SubtitleReleaseMatcher $releaseMatcher) {}
+
+    /**
+     * @return array{
+     *     status: 'available'|'no_match'|'not_configured'|'unavailable',
+     *     results: list<array<string, mixed>>,
+     *     partial?: bool
+     * }
+     */
+    public function searchCandidates(
+        string $title,
+        ?int $year,
+        ?string $imdbId,
+        ?int $seasonNumber,
+        ?int $episodeNumber,
+        string $languageCode,
+    ): array {
+        $title = trim($title);
+        if ($title === '' || (($seasonNumber === null) !== ($episodeNumber === null))
+            || ($seasonNumber !== null && ($seasonNumber < 0 || $episodeNumber < 1))) {
+            return ['status' => 'no_match', 'results' => []];
+        }
+
+        $apiKey = config('services.subsource.api_key');
+        if (! is_string($apiKey) || trim($apiKey) === '') {
+            return ['status' => 'not_configured', 'results' => []];
+        }
+
+        $languageName = $this->languageName($languageCode);
+        $baseUrl = $this->apiBaseUrl();
+        if ($languageName === null || $baseUrl === null) {
+            return ['status' => 'unavailable', 'results' => []];
+        }
+
+        $searchPayload = $this->searchPayload($baseUrl, $title, $imdbId, false);
+        if ($searchPayload === null) {
+            return ['status' => 'unavailable', 'results' => []];
+        }
+
+        $mediaResults = $this->matchingMediaResults(
+            $searchPayload['data'],
+            $title,
+            $year,
+            $imdbId,
+            $seasonNumber,
+        );
+        if ($mediaResults === [] && $this->validImdbId($imdbId)) {
+            $textSearchPayload = $this->cachedPayload(
+                $baseUrl,
+                '/movies/search',
+                ['searchType' => 'text', 'q' => $this->searchTitle($title)],
+                false,
+            );
+            if ($textSearchPayload === null) {
+                return ['status' => 'unavailable', 'results' => []];
+            }
+
+            $mediaResults = $this->matchingMediaResults(
+                $textSearchPayload['data'],
+                $title,
+                $year,
+                $imdbId,
+                $seasonNumber,
+            );
+        }
+
+        $results = [];
+        $partial = false;
+        foreach ($mediaResults as $mediaResult) {
+            $movieId = filter_var($mediaResult['movieId'] ?? null, FILTER_VALIDATE_INT);
+            if (! is_int($movieId) || $movieId < 1) {
+                continue;
+            }
+
+            $payload = $this->cachedPayload(
+                $baseUrl,
+                '/subtitles',
+                [
+                    'movieId' => $movieId,
+                    'language' => $languageName,
+                    'hearingImpaired' => false,
+                    'page' => 1,
+                ],
+                false,
+            );
+            if ($payload === null) {
+                $partial = true;
+
+                continue;
+            }
+
+            $pagination = is_array($payload['pagination'] ?? null) ? $payload['pagination'] : [];
+            $reportedPages = filter_var($pagination['pages'] ?? 1, FILTER_VALIDATE_INT);
+            $pageCount = min(
+                self::MAX_INTERACTIVE_PAGES,
+                max(1, is_int($reportedPages) ? $reportedPages : 1),
+            );
+
+            for ($page = 2; $page <= $pageCount; $page++) {
+                $pagePayload = $this->cachedPayload(
+                    $baseUrl,
+                    '/subtitles',
+                    [
+                        'movieId' => $movieId,
+                        'language' => $languageName,
+                        'hearingImpaired' => false,
+                        'page' => $page,
+                    ],
+                    false,
+                );
+                if ($pagePayload === null) {
+                    $partial = true;
+
+                    break;
+                }
+
+                $payload['data'] = [...$payload['data'], ...$pagePayload['data']];
+            }
+
+            $candidates = array_values(array_filter(
+                $payload['data'],
+                fn (mixed $candidate): bool => is_array($candidate)
+                    && $this->isLanguageCandidate($candidate, $movieId, $languageCode),
+            ));
+            usort(
+                $candidates,
+                fn (array $left, array $right): int => $this->candidateScore($right, null)
+                    <=> $this->candidateScore($left, null),
+            );
+
+            foreach (array_slice($candidates, 0, 20 - count($results)) as $candidate) {
+                $subtitleId = filter_var($candidate['subtitleId'] ?? null, FILTER_VALIDATE_INT);
+                if (! is_int($subtitleId) || $subtitleId < 1) {
+                    continue;
+                }
+
+                $releaseNames = $this->releaseNames($candidate);
+                $releaseName = $releaseNames[0] ?? '';
+                $filename = $candidate['fileName'] ?? $candidate['filename'] ?? null;
+
+                $results[] = [
+                    'provider' => 'SubSource',
+                    'subtitle_id' => $subtitleId,
+                    'movie_id' => $movieId,
+                    'base_url' => $baseUrl,
+                    'language' => strtolower($languageCode),
+                    'language_label' => ucfirst($languageName),
+                    'release_name' => mb_substr($releaseName, 0, 180),
+                    'filename' => is_string($filename) && trim($filename) !== ''
+                        ? basename(trim($filename))
+                        : ($releaseName !== '' ? mb_substr($releaseName, 0, 180) : 'Subtitle file'),
+                ];
+            }
+
+            if (count($results) >= 20) {
+                break;
+            }
+        }
+
+        return [
+            'status' => $results !== []
+                ? 'available'
+                : ($partial ? 'unavailable' : 'no_match'),
+            'results' => $results,
+            'partial' => $partial,
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $candidate
+     * @return array{contents: string, extension: 'srt'|'vtt'}|null
+     */
+    public function downloadCandidate(array $candidate, ?int $seasonNumber, ?int $episodeNumber): ?array
+    {
+        $subtitleId = filter_var($candidate['subtitle_id'] ?? null, FILTER_VALIDATE_INT);
+        $baseUrl = $this->apiBaseUrl();
+        if (! is_int($subtitleId) || $subtitleId < 1
+            || ! is_string($candidate['base_url'] ?? null)
+            || $baseUrl === null
+            || $candidate['base_url'] !== $baseUrl) {
+            return null;
+        }
+
+        $download = $this->downloadPayload($baseUrl, $subtitleId, false);
+        if ($download === null) {
+            return null;
+        }
+
+        $subtitle = $this->subtitleFromDownload(
+            $download['contents'],
+            $download['filename'],
+            $seasonNumber,
+            $episodeNumber,
+            is_string($candidate['release_name'] ?? null) ? $candidate['release_name'] : null,
+            is_string($candidate['language'] ?? null) ? $candidate['language'] : null,
+            false,
+        );
+
+        if (! is_array($subtitle) || ! is_string($subtitle['contents'] ?? null)
+            || ! is_string($subtitle['extension'] ?? null)) {
+            return null;
+        }
+
+        return [
+            'contents' => $subtitle['contents'],
+            'extension' => $subtitle['extension'],
+        ];
+    }
 
     /**
      * @return array{
@@ -535,6 +744,60 @@ class SubsourceSubtitleProvider implements SubtitleProvider
         return filter_var($candidate['subtitleId'] ?? null, FILTER_VALIDATE_INT) !== false;
     }
 
+    /** @param array<string, mixed> $candidate */
+    private function isLanguageCandidate(array $candidate, int $movieId, string $languageCode): bool
+    {
+        $language = mb_strtolower(trim((string) ($candidate['language'] ?? '')));
+        $languageName = $this->languageName($languageCode);
+
+        return (string) ($candidate['movieId'] ?? '') === (string) $movieId
+            && $languageName !== null
+            && in_array($language, [$languageName, strtolower($languageCode)], true)
+            && ! $this->isTrue($candidate['hearingImpaired'] ?? false)
+            && filter_var($candidate['subtitleId'] ?? null, FILTER_VALIDATE_INT) !== false;
+    }
+
+    private function languageName(string $languageCode): ?string
+    {
+        return match (strtolower($languageCode)) {
+            'ar' => 'arabic',
+            'en' => 'english',
+            'fr' => 'french',
+            'de' => 'german',
+            'es' => 'spanish',
+            'it' => 'italian',
+            'pt' => 'portuguese',
+            'ru' => 'russian',
+            'tr' => 'turkish',
+            'hi' => 'hindi',
+            'ja' => 'japanese',
+            'ko' => 'korean',
+            'zh' => 'chinese',
+            'nl' => 'dutch',
+            'sv' => 'swedish',
+            'pl' => 'polish',
+            'he' => 'hebrew',
+            'el' => 'greek',
+            'id' => 'indonesian',
+            'th' => 'thai',
+            'uk' => 'ukrainian',
+            'fa' => 'persian',
+            'ro' => 'romanian',
+            'cs' => 'czech',
+            'hu' => 'hungarian',
+            'da' => 'danish',
+            'fi' => 'finnish',
+            'no' => 'norwegian',
+            'sr' => 'serbian',
+            'hr' => 'croatian',
+            'bn' => 'bengali',
+            'ur' => 'urdu',
+            'vi' => 'vietnamese',
+            'ms' => 'malay',
+            default => null,
+        };
+    }
+
     private function isTrue(mixed $value): bool
     {
         return $value === true || $value === 1 || $value === '1';
@@ -643,6 +906,8 @@ class SubsourceSubtitleProvider implements SubtitleProvider
         ?int $seasonNumber,
         ?int $episodeNumber,
         ?string $releaseName,
+        ?string $languageCode = 'ar',
+        bool $requireArabic = true,
     ): ?array {
         if (str_starts_with($contents, 'PK')) {
             $entries = $this->archiveEntries(
@@ -671,8 +936,8 @@ class SubsourceSubtitleProvider implements SubtitleProvider
                 continue;
             }
 
-            $utf8 = SubtitleText::toUtf8($entry['contents']);
-            if ($utf8 === null || ! SubtitleText::containsArabic($utf8)
+            $utf8 = SubtitleText::toUtf8($entry['contents'], $languageCode);
+            if ($utf8 === null || ($requireArabic && ! SubtitleText::containsArabic($utf8))
                 || ! $this->containsSubtitleCues($utf8, $extension)) {
                 continue;
             }

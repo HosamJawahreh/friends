@@ -37,10 +37,7 @@
         </section>
         <section class="content-section movie-library" aria-labelledby="movie-library-heading">
             <div class="section-heading library-heading">
-                <div>
-                    <div class="eyebrow">FRIENDS LIBRARY</div>
-                    <h2 id="movie-library-heading">{{ $type === 'all' ? __('Friends Library') : ($type === 'movies' ? __('Movies') : __('Series')) }}</h2>
-                </div>
+                <h2 class="sr-only" id="movie-library-heading">{{ $type === 'all' ? __('Friends Library') : ($type === 'movies' ? __('Movies') : __('Series')) }}</h2>
                 <form class="search-form home-library-search" method="GET" action="{{ route('home') }}" role="search"
                       data-live-search data-current-query="{{ $search }}">
                     <input type="hidden" name="type" value="{{ $type }}">

@@ -13,7 +13,7 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class SeriesController extends Controller
 {
-    public function show(Series $series): View|RedirectResponse
+    public function show(Request $request, Series $series): View|RedirectResponse
     {
         abort_unless($series->is_available, 404);
 
@@ -26,6 +26,7 @@ class SeriesController extends Controller
         return view('series.show', [
             'series' => $series,
             'seasonCounts' => $seasonCounts,
+            'isFavorited' => $request->user()->favoriteSeries()->whereKey($series->getKey())->exists(),
         ]);
     }
 

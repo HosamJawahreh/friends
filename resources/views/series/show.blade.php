@@ -12,6 +12,25 @@
                 @if ($series->description)
                     <p>{{ $series->description }}</p>
                 @endif
+                <form class="series-favorite-toggle"
+                      method="POST"
+                      action="{{ $isFavorited ? route('series.favorites.destroy', $series) : route('series.favorites.store', $series) }}"
+                      data-favorite-form
+                      data-add-url="{{ route('series.favorites.store', $series) }}"
+                      data-remove-url="{{ route('series.favorites.destroy', $series) }}"
+                      data-add-label="{{ __('Add to favorites') }}"
+                      data-remove-label="{{ __('Remove from favorites') }}">
+                    @csrf
+                    <input type="hidden" name="_method" value="{{ $isFavorited ? 'DELETE' : 'PUT' }}">
+                    <button class="favorite-toggle-button{{ $isFavorited ? ' is-favorited' : '' }}"
+                            type="submit"
+                            aria-label="{{ $isFavorited ? __('Remove from favorites') : __('Add to favorites') }}"
+                            aria-pressed="{{ $isFavorited ? 'true' : 'false' }}">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 8.7c0 5.2-8.8 10-8.8 10s-8.8-4.8-8.8-10A4.7 4.7 0 0 1 12 6.3a4.7 4.7 0 0 1 8.8 2.4Z"/></svg>
+                        {{ $isFavorited ? __('Saved for later') : __('Add to favorites') }}
+                    </button>
+                    <span class="sr-only" data-favorite-status role="status" aria-live="polite"></span>
+                </form>
             </div>
         </section>
 

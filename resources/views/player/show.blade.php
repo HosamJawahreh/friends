@@ -21,7 +21,7 @@
         <a class="back-link" href="{{ $series->slug === 'friends' ? route('friends-library.index') : route('series.show', $series) }}"><span aria-hidden="true">←</span> Back to {{ $series->slug === 'friends' ? 'Friends episodes' : $series->title }}</a>
         <div class="player-layout">
             <section class="watch-column">
-                <div class="video-frame is-loading" id="video-frame" data-subtitle-style="{{ $isFilmohubSeries ? 'filmohub' : 'default' }}" style="--player-poster: url('{{ $episodePosterUrl }}')">
+                <div class="video-frame is-paused" id="video-frame" data-subtitle-style="{{ $isFilmohubSeries ? 'filmohub' : 'default' }}" style="--player-poster: url('{{ $episodePosterUrl }}')">
                     <video id="episode-player" aria-label="{{ $episode->title }}" playsinline preload="metadata" poster="{{ $episodePosterUrl }}">
                         <source src="{{ route('episodes.stream', $episode) }}" type="video/mp4">
                         @if ($episode->subtitle_path)
@@ -29,7 +29,7 @@
                         @endif
                         Your browser does not support HTML video.
                     </video>
-                    <div class="video-loading" id="video-loading" role="status" aria-label="Loading video">
+                    <div class="video-loading" id="video-loading" role="status" aria-label="Loading video" hidden>
                         <span class="video-loading-dots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>
                         <span class="video-loading-message" hidden></span>
                     </div>
@@ -89,13 +89,6 @@
                                     <option value="1.5">1.5×</option>
                                     <option value="2">2×</option>
                                 </select>
-                                <button class="player-icon-button captions-toggle" id="captions-toggle" type="button"
-                                        aria-label="{{ $episode->subtitle_path ? 'Turn subtitles off' : 'No subtitles available for this episode' }}"
-                                        aria-pressed="{{ $episode->subtitle_path ? 'true' : 'false' }}"
-                                        title="{{ $episode->subtitle_path ? 'Subtitles on' : 'No subtitle file available' }}"
-                                        @disabled(! $episode->subtitle_path)>
-                                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h16v13H4zM7 10h4m2 0h4M7 14h3m3 0h4"/></svg>
-                                </button>
                                 <button class="player-icon-button" id="fullscreen-toggle" type="button" aria-label="Enter fullscreen">
                                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4"/></svg>
                                 </button>
@@ -138,6 +131,21 @@
                     @endif
                     <span class="progress-status" id="progress-status" aria-live="polite"></span>
                 </div>
+                @include('player.partials.media-actions', [
+                    'favoriteRoutePrefix' => 'series',
+                    'favoriteModel' => $series,
+                    'isFavorited' => $isSeriesFavorited,
+                    'mediaModel' => $episode,
+                    'mediaRoutePrefix' => 'episodes',
+                    'subtitleSearchUrl' => route('episodes.subtitle-search', $episode),
+                    'subtitleSelectUrl' => route('episodes.subtitle-select', $episode),
+                    'videoDownloadUrl' => route('episodes.download', $episode),
+                    'legacySubtitleUrl' => $episode->subtitle_path ? route('episodes.subtitle', $episode) : null,
+                    'legacySubtitleDownloadUrl' => $episode->subtitle_path ? route('episodes.subtitle.download', $episode) : null,
+                    'legacySubtitleLanguage' => $episode->subtitle_language ?? 'en',
+                    'subtitleTracks' => $subtitleTracks,
+                    'subtitleLanguages' => $subtitleLanguages,
+                ])
                 <div class="player-title-block">
                     <div class="eyebrow">THE ONE WHERE YOU PICKED UP AGAIN</div>
                     <h1>{{ $episode->title }}</h1>

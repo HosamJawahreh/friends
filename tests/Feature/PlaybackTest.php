@@ -71,6 +71,23 @@ class PlaybackTest extends TestCase
             ->assertRedirect(route('login'));
     }
 
+    public function test_authenticated_users_can_download_the_original_episode_file(): void
+    {
+        $episode = $this->episodeWithFile('original episode bytes');
+
+        $download = $this->actingAs(User::factory()->create())
+            ->get(route('episodes.download', $episode))
+            ->assertOk()
+            ->assertHeader('Content-Type', 'video/mp4');
+
+        $this->assertStringContainsString(
+            'attachment; filename=episode-1.mp4',
+            (string) $download->headers->get('Content-Disposition'),
+        );
+        $this->assertStringContainsString('no-store', (string) $download->headers->get('Cache-Control'));
+        $this->assertStringContainsString('private', (string) $download->headers->get('Cache-Control'));
+    }
+
     public function test_authenticated_users_receive_private_episode_posters(): void
     {
         $episode = $this->episodeWithFile('0123456789');
@@ -216,8 +233,10 @@ class PlaybackTest extends TestCase
             ->assertSee('id="tap-forward"', false)
             ->assertDontSee('id="skip-backward"', false)
             ->assertDontSee('id="skip-forward"', false)
-            ->assertSee('class="video-frame is-loading"', false)
+            ->assertSee('class="video-frame is-paused"', false)
+            ->assertSee('id="center-play"', false)
             ->assertSee('class="video-loading-dots"', false)
+            ->assertSee('id="video-loading" role="status" aria-label="Loading video" hidden', false)
             ->assertSee('class="video-loading-message" hidden', false)
             ->assertDontSee('Getting your episode ready')
             ->assertSee('id="video-seek"', false)
@@ -226,9 +245,9 @@ class PlaybackTest extends TestCase
             ->assertDontSee('up-next-panel', false)
             ->assertDontSee('id="up-next-overlay"', false)
             ->assertDontSee('id="episode-player" controls', false)
-            ->assertSee('id="captions-toggle"', false)
-            ->assertSee('No subtitles available for this episode', false)
-            ->assertSee('disabled', false)
+            ->assertDontSee('id="captions-toggle"', false)
+            ->assertSee('data-subtitle-choice="off"', false)
+            ->assertSee('Find another subtitle language')
             ->assertSee('Episode 1');
     }
 
@@ -346,15 +365,15 @@ class PlaybackTest extends TestCase
             ->assertDontSee('season-episode-heading', false);
     }
 
-    public function test_the_player_shows_a_caption_toggle_when_a_subtitle_is_available(): void
+    public function test_the_player_lists_an_existing_subtitle_track_below_the_video(): void
     {
         $episode = $this->episodeWithFile('0123456789', 'friends/Season 01/Friends.S01E01.sample.srt');
 
         $this->actingAs(User::factory()->create())
             ->get(route('episodes.show', $episode))
             ->assertOk()
-            ->assertSee('id="captions-toggle"', false)
-            ->assertSee('aria-label="Turn subtitles off"', false)
+            ->assertSee('data-subtitle-choice="legacy"', false)
+            ->assertSee('data-subtitle-url="'.route('episodes.subtitle', $episode).'"', false)
             ->assertSee('aria-pressed="true"', false)
             ->assertSee('default', false)
             ->assertSee(route('episodes.subtitle', $episode));
