@@ -221,7 +221,7 @@ if (playerPage && video) {
     const initiallySelectedSubtitle = subtitleOptions?.selectedOptions?.[0];
     let activeSubtitleChoice = initiallySelectedSubtitle?.dataset.subtitleChoice || 'off';
     let selectedSubtitleChoice = activeSubtitleChoice;
-    let captionsEnabled = activeSubtitleChoice !== 'off';
+    let captionsEnabled = !['off', 'burned-in', 'unknown'].includes(activeSubtitleChoice);
     const adjustedSubtitleCues = new WeakSet();
     const filmohubSubtitleAdvanceSeconds = 1.45;
 
@@ -544,12 +544,20 @@ if (playerPage && video) {
     const updateCaptions = () => {
         const captionTracks = Array.from(video.textTracks).filter((track) => ['captions', 'subtitles'].includes(track.kind));
         for (const track of captionTracks) {
-            track.mode = captionsEnabled ? 'showing' : 'hidden';
+            track.mode = 'disabled';
+        }
+
+        if (captionsEnabled) {
+            const selectedTrackElement = Array.from(video.querySelectorAll('track[kind="subtitles"]'))
+                .find((track) => track.dataset.subtitleChoice === activeSubtitleChoice);
+            if (selectedTrackElement?.track) {
+                selectedTrackElement.track.mode = 'showing';
+            }
         }
 
         updateSubtitleSelection();
 
-        if (captionTracks.length > 0) {
+        if (captionTracks.length > 0 && captionsEnabled) {
             updateCaptionPosition();
         }
     };
@@ -634,20 +642,25 @@ if (playerPage && video) {
         }
 
         activeSubtitleChoice = choice;
-        captionsEnabled = choice !== 'off';
+        captionsEnabled = !['off', 'burned-in', 'unknown'].includes(choice);
+        for (const track of Array.from(video.textTracks)) {
+            if (['captions', 'subtitles'].includes(track.kind)) {
+                track.mode = 'disabled';
+            }
+        }
         video.querySelectorAll('track[kind="subtitles"]').forEach((track) => track.remove());
 
-        if (choice !== 'off' && button.dataset.subtitleUrl) {
+        if (captionsEnabled && button.dataset.subtitleUrl) {
             const track = document.createElement('track');
             track.kind = 'subtitles';
             track.src = button.dataset.subtitleUrl;
+            track.dataset.subtitleChoice = choice;
             track.srclang = button.dataset.subtitleLanguage || 'en';
             track.label = button.dataset.subtitleLabel || 'Subtitles';
             track.default = true;
             track.addEventListener('load', () => {
                 if (activeSubtitleChoice === choice && captionsEnabled) {
-                    track.track.mode = 'showing';
-                    updateCaptionPosition();
+                    updateCaptions();
                 }
             }, { once: true });
             track.addEventListener('error', () => {
@@ -656,7 +669,6 @@ if (playerPage && video) {
                 }
             }, { once: true });
             video.append(track);
-            track.track.mode = 'showing';
         }
 
         updateCaptions();

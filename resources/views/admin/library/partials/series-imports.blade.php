@@ -67,7 +67,7 @@
                                                 'not_configured' => 'Subtitle provider not configured',
                                                 'unavailable' => 'Subtitle provider unavailable',
                                                 'dismissed' => 'Subtitle issue marked complete',
-                                                'skipped_arabic_source' => 'Original Arabic audio',
+                                                'skipped_arabic_source' => 'Arabic source; subtitle search skipped',
                                                 default => null,
                                             };
                                         @endphp

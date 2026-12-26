@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Episode;
 use App\Models\SubtitleTrack;
+use App\Support\MediaSubtitleInspector;
 use App\Support\PrivateMediaLibrary;
 use App\Support\SubtitleAwareMediaDownload;
 use App\Support\SubtitleChoiceResolver;
@@ -25,6 +26,7 @@ class PlayerController extends Controller
         Episode $episode,
         SubtitleSearchService $subtitleSearch,
         PrivateMediaLibrary $mediaLibrary,
+        MediaSubtitleInspector $subtitleInspector,
         SubtitleChoiceResolver $subtitleChoiceResolver,
     ): View {
         $episode->loadMissing('series');
@@ -86,40 +88,82 @@ class PlayerController extends Controller
             && is_file($legacySubtitlePath)
             && is_readable($legacySubtitlePath)
             && in_array(strtolower(pathinfo($legacySubtitlePath, PATHINFO_EXTENSION)), ['srt', 'vtt'], true);
-        $originalSubtitleLanguage = $legacySubtitleAvailable
+        $legacySubtitleLanguage = $legacySubtitleAvailable
             ? SubtitleLanguage::normalize($episode->subtitle_language)
             : null;
-        if ($originalSubtitleLanguage !== null) {
-            $subtitleTracks = $subtitleTracks
-                ->reject(fn (SubtitleTrack $track): bool => SubtitleLanguage::normalize($track->language) === $originalSubtitleLanguage)
-                ->values();
+        $legacySubtitleIsOriginal = ! $isFilmohubSeries;
+        $inspection = $subtitleInspector->inspect($episode);
+        $embeddedSubtitleStreams = array_values(array_filter(
+            $inspection['streams'],
+            static fn (array $stream): bool => $stream['playable'] && $stream['language'] !== null,
+        ));
+        $burnedInLanguage = $inspection['burned_in_language'];
+        if ($legacySubtitleLanguage !== null && in_array(
+            $legacySubtitleLanguage,
+            [...array_column($embeddedSubtitleStreams, 'language'), $burnedInLanguage],
+            true,
+        )) {
+            $legacySubtitleLanguage = null;
         }
-        $legacySubtitleUrl = $originalSubtitleLanguage !== null ? route('episodes.subtitle', $episode) : null;
+        $legacySubtitleIsOriginal = $legacySubtitleLanguage !== null && $legacySubtitleIsOriginal;
+        $originalSubtitleLanguage = $legacySubtitleIsOriginal ? $legacySubtitleLanguage : null;
+        $originalLanguages = collect($embeddedSubtitleStreams)
+            ->pluck('language')
+            ->push($burnedInLanguage)
+            ->push($originalSubtitleLanguage)
+            ->push($legacySubtitleLanguage)
+            ->filter()
+            ->unique()
+            ->all();
+        $subtitleTracks = $subtitleTracks
+            ->reject(fn (SubtitleTrack $track): bool => in_array(
+                SubtitleLanguage::normalize($track->language),
+                $originalLanguages,
+                true,
+            ))
+            ->values();
+        $legacySubtitleUrl = $legacySubtitleLanguage !== null ? route('episodes.subtitle', $episode) : null;
+        $subtitleInspectionAvailable = $inspection['status'] === 'available'
+            && ($inspection['streams'] === []
+                || $embeddedSubtitleStreams !== []
+                || $burnedInLanguage !== null);
         $requestedSubtitleChoice = $request->session()->get('selected_subtitle_choice');
         $selectedSubtitleChoice = $subtitleChoiceResolver->resolve(
             $request->user()->preferred_subtitle_language,
             $subtitleTracks,
             $originalSubtitleLanguage,
+            $legacySubtitleLanguage,
+            $legacySubtitleIsOriginal,
+            $embeddedSubtitleStreams,
+            $burnedInLanguage,
             is_string($requestedSubtitleChoice) ? $requestedSubtitleChoice : null,
+            $subtitleInspectionAvailable,
         );
         $selectedTrack = preg_match('/\Atrack-([1-9][0-9]*)\z/', $selectedSubtitleChoice, $matches) === 1
             ? $subtitleTracks->first(
                 fn (SubtitleTrack $track): bool => (int) $track->getKey() === (int) $matches[1],
             )
             : null;
+        $selectedEmbeddedStream = preg_match('/\Aembedded-(\d+)\z/', $selectedSubtitleChoice, $embeddedMatch) === 1
+            ? collect($embeddedSubtitleStreams)->firstWhere('index', (int) $embeddedMatch[1])
+            : null;
         $subtitleUrl = match (true) {
             $selectedSubtitleChoice === 'legacy' => $legacySubtitleUrl,
+            is_array($selectedEmbeddedStream) => route('episodes.embedded-subtitles.show', [$episode, $selectedEmbeddedStream['index']]),
             $selectedTrack instanceof SubtitleTrack => route('episodes.subtitle-tracks.show', [$episode, $selectedTrack]),
             default => null,
         };
         $subtitleLanguages = $subtitleSearch->languageOptions();
         $subtitleLanguage = $selectedTrack instanceof SubtitleTrack
             ? (SubtitleLanguage::normalize($selectedTrack->language) ?? strtolower($selectedTrack->language))
-            : ($selectedSubtitleChoice === 'legacy' ? $originalSubtitleLanguage : 'en');
+            : ($selectedSubtitleChoice === 'legacy'
+                ? $legacySubtitleLanguage
+                : ($selectedEmbeddedStream['language'] ?? ($selectedSubtitleChoice === 'burned-in' ? $burnedInLanguage : 'en')));
         $subtitleLabel = $selectedTrack instanceof SubtitleTrack
             ? ($selectedTrack->label ?: ($selectedTrack->language_name ?: strtoupper($subtitleLanguage)))
-            : ($selectedSubtitleChoice === 'legacy'
-                ? ($subtitleLanguages[$subtitleLanguage] ?? strtoupper($subtitleLanguage))
+            : (in_array($selectedSubtitleChoice, ['legacy', 'burned-in'], true)
+                || str_starts_with($selectedSubtitleChoice, 'embedded-')
+                ? ($subtitleLanguages[$subtitleLanguage] ?? strtoupper((string) $subtitleLanguage))
                 : 'Subtitles');
 
         return view('player.show', [
@@ -137,7 +181,12 @@ class PlayerController extends Controller
             'subtitleLanguage' => $subtitleLanguage,
             'subtitleLabel' => $subtitleLabel,
             'legacySubtitleUrl' => $legacySubtitleUrl,
-            'legacySubtitleLanguage' => $originalSubtitleLanguage,
+            'legacySubtitleLanguage' => $legacySubtitleLanguage,
+            'legacySubtitleIsOriginal' => $legacySubtitleIsOriginal,
+            'embeddedSubtitleStreams' => $embeddedSubtitleStreams,
+            'burnedInLanguage' => $burnedInLanguage,
+            'subtitleInspectionAvailable' => $subtitleInspectionAvailable,
+            'originalSubtitleLanguages' => $originalLanguages,
             'subtitleLanguages' => $subtitleLanguages,
         ]);
     }
@@ -192,7 +241,7 @@ class PlayerController extends Controller
         $episode->loadMissing('series');
         abort_unless($episode->is_available && $episode->series?->is_available, 404);
         $selection = $request->validate([
-            'subtitle' => ['sometimes', 'string', 'regex:/\A(?:off|legacy|track-[1-9][0-9]*)\z/'],
+            'subtitle' => ['sometimes', 'string', 'regex:/\A(?:off|legacy|burned-in|unknown|embedded-[0-9]+|track-[1-9][0-9]*)\z/'],
         ])['subtitle'] ?? 'off';
         $seriesTitle = Str::slug($episode->series->title);
         $seriesTitle = $seriesTitle === '' ? 'series-'.$episode->series_id : $seriesTitle;

@@ -6,6 +6,7 @@ use App\Models\Movie;
 use App\Models\User;
 use App\Notifications\NewMovieAvailable;
 use Illuminate\Support\Facades\Log;
+use Throwable;
 
 class MovieLibraryWriter
 {
@@ -54,7 +55,15 @@ class MovieLibraryWriter
         }
 
         User::query()->whereNotNull('email')->each(function (User $user) use ($movie): void {
-            $user->notify((new NewMovieAvailable($movie))->afterCommit());
+            try {
+                $user->notify(new NewMovieAvailable($movie));
+            } catch (Throwable $exception) {
+                Log::error('A new-movie notification could not be sent.', [
+                    'movie_id' => $movie->getKey(),
+                    'user_id' => $user->getKey(),
+                    'exception' => $exception::class,
+                ]);
+            }
         });
 
         return [

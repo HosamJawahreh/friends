@@ -7,6 +7,7 @@ use App\Models\Movie;
 use App\Models\MovieWatchProgress;
 use App\Models\Series;
 use App\Models\User;
+use App\Support\MediaSubtitleInspector;
 use App\Support\MovieSourceAggregator;
 use App\Support\PrivateMediaLibrary;
 use App\Support\SubtitleAwareMediaDownload;
@@ -329,6 +330,15 @@ class MovieTest extends TestCase
     public function test_movie_player_exposes_arabic_subtitles_when_imported(): void
     {
         Storage::fake('local');
+        $this->mock(MediaSubtitleInspector::class)
+            ->shouldReceive('inspect')
+            ->once()
+            ->andReturn([
+                'status' => 'available',
+                'format' => 'mov,mp4',
+                'streams' => [],
+                'burned_in_language' => 'ar',
+            ]);
         $subtitlePath = 'movies/Sample.Movie.ar.srt';
         Storage::disk('local')->put($subtitlePath, "1\n00:00:01,000 --> 00:00:02,000\nمرحبا\n");
         $movie = $this->createMovie('Sample Movie', 'Sample.Movie.mp4');
@@ -341,10 +351,11 @@ class MovieTest extends TestCase
         $this->actingAs(User::factory()->create())
             ->get(route('movies.show', $movie))
             ->assertOk()
-            ->assertSee(route('movies.subtitle', $movie))
-            ->assertSee('srclang="ar" label="Arabic" default', false)
-            ->assertSee('<option value="legacy"', false)
-            ->assertSee('data-subtitle-choice="legacy"', false);
+            ->assertSee('Original (AR — Burned-in)')
+            ->assertSee('<option value="burned-in"', false)
+            ->assertDontSee('data-subtitle-url="'.route('movies.subtitle', $movie).'"', false)
+            ->assertDontSee('<track kind="subtitles"', false)
+            ->assertDontSee('<option value="legacy"', false);
     }
 
     public function test_movie_subtitle_endpoint_serves_srt_as_private_webvtt(): void

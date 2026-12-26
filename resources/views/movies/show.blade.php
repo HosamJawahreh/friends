@@ -22,6 +22,7 @@
                     'subtitleAvailable' => $subtitleUrl !== null,
                     'subtitleLanguage' => $subtitleLanguage,
                     'subtitleLabel' => $subtitleLabel,
+                    'subtitleChoice' => $selectedSubtitleChoice,
                     'subtitleStyle' => ($movie->source_metadata['selected_provider'] ?? $movie->source_metadata['provider'] ?? null) === 'Filmohub'
                         ? 'filmohub'
                         : 'default',
@@ -37,6 +38,10 @@
                     'videoDownloadUrl' => route('movies.download', $movie),
                     'legacySubtitleUrl' => $legacySubtitleUrl,
                     'legacySubtitleLanguage' => $legacySubtitleLanguage,
+                    'legacySubtitleIsOriginal' => $legacySubtitleIsOriginal,
+                    'embeddedSubtitleStreams' => $embeddedSubtitleStreams,
+                    'burnedInLanguage' => $burnedInLanguage,
+                    'subtitleInspectionAvailable' => $subtitleInspectionAvailable,
                     'subtitleTracks' => $subtitleTracks,
                     'selectedSubtitleChoice' => $selectedSubtitleChoice,
                     'subtitleLanguages' => $subtitleLanguages,

@@ -19,6 +19,7 @@ class SubtitleAwareMediaDownload
     public function __construct(
         private ExecutableFinder $executableFinder,
         private PrivateMediaLibrary $mediaLibrary,
+        private MediaSubtitleInspector $subtitleInspector,
     ) {}
 
     public function download(
@@ -35,12 +36,38 @@ class SubtitleAwareMediaDownload
             set_time_limit(180);
         }
 
-        $subtitle = $this->selectedSubtitle($media, $selection);
-        $sourceInfo = $this->probe($sourcePath);
+        if (preg_match('/\Atrack-([1-9][0-9]*)\z/', $selection, $matches) === 1) {
+            $media->subtitleTracks()
+                ->where('validation_status', 'validated')
+                ->findOrFail((int) $matches[1]);
+        }
+
+        $inspection = $this->subtitleInspector->inspect($media);
+        if ($inspection['status'] !== 'available' || $inspection['format'] === null) {
+            throw new SubtitleDownloadException(
+                'This video could not be checked for subtitle tracks. No download was generated.',
+            );
+        }
+        $sourceInfo = [
+            'format' => $inspection['format'],
+            'streams' => array_map(
+                static fn (array $stream): array => [
+                    'index' => $stream['index'],
+                    'codec_type' => 'subtitle',
+                    'codec_name' => $stream['codec'],
+                    'tags' => [
+                        'language' => SubtitleLanguage::iso639Tag($stream['language']),
+                        'title' => $stream['title'],
+                    ],
+                ],
+                $inspection['streams'],
+            ),
+        ];
+        $subtitle = $this->selectedSubtitle($media, $selection, $inspection);
         $hasEmbeddedSubtitles = collect($sourceInfo['streams'])
             ->contains(fn (array $stream): bool => ($stream['codec_type'] ?? null) === 'subtitle');
 
-        if ($subtitle === null && ! $hasEmbeddedSubtitles) {
+        if (($subtitle === null || $subtitle['type'] === 'burned_in') && ! $hasEmbeddedSubtitles) {
             return $this->mediaLibrary->download(
                 $media->disk_path,
                 $filename.'.mp4',
@@ -61,7 +88,7 @@ class SubtitleAwareMediaDownload
             $sourcePath,
         ];
 
-        if ($subtitle !== null) {
+        if ($subtitle !== null && $subtitle['type'] === 'external') {
             $arguments = [...$arguments, '-i', $subtitle['path']];
         }
 
@@ -81,11 +108,23 @@ class SubtitleAwareMediaDownload
             'copy',
         ];
 
-        if ($subtitle !== null) {
+        if ($subtitle !== null && $subtitle['type'] === 'external') {
             $arguments = [
                 ...$arguments,
                 '-map',
                 '1:0',
+                '-c:s',
+                'mov_text',
+                '-metadata:s:s:0',
+                'language='.$subtitle['language_tag'],
+                '-metadata:s:s:0',
+                'title='.$subtitle['name'],
+            ];
+        } elseif ($subtitle !== null && $subtitle['type'] === 'embedded') {
+            $arguments = [
+                ...$arguments,
+                '-map',
+                '0:'.$subtitle['index'],
                 '-c:s',
                 'mov_text',
                 '-metadata:s:s:0',
@@ -174,7 +213,7 @@ class SubtitleAwareMediaDownload
                 'exception' => $exception::class,
             ]);
 
-            throw $this->remuxFailure($subtitle !== null);
+            throw $this->remuxFailure($subtitle !== null && $subtitle['type'] !== 'burned_in');
         }
 
         if (! $producedOutput
@@ -185,11 +224,11 @@ class SubtitleAwareMediaDownload
                 'exit_code' => $process->getExitCode(),
             ]);
 
-            throw $this->remuxFailure($subtitle !== null);
+            throw $this->remuxFailure($subtitle !== null && $subtitle['type'] !== 'burned_in');
         }
 
         $process->setTimeout(21600);
-        $downloadFilename = $subtitle === null
+        $downloadFilename = $subtitle === null || $subtitle['type'] === 'burned_in'
             ? $filename.'.mp4'
             : $filename.'-'.$subtitle['language'].'.mp4';
 
@@ -245,12 +284,63 @@ class SubtitleAwareMediaDownload
     }
 
     /**
-     * @return array{path: string, language: string, language_tag: string, name: string}|null
+     * @param  array{
+     *     status: 'available'|'unavailable',
+     *     format: ?string,
+     *     streams: list<array{index: int, language: ?string, codec: string, title: ?string, playable: bool}>,
+     *     burned_in_language: ?string
+     * }  $inspection
+     * @return array{type: 'external', path: string, language: string, language_tag: string, name: string}
+     *                                                                                                     |array{type: 'embedded', index: int, language: string, language_tag: string, name: string}
+     *                                                                                                     |array{type: 'burned_in', language: string}
+     *                                                                                                     |null
      */
-    private function selectedSubtitle(Movie|Episode $media, string $selection): ?array
+    private function selectedSubtitle(Movie|Episode $media, string $selection, array $inspection): ?array
     {
+        if ($selection === 'unknown') {
+            $hasUnsupportedEmbeddedTracks = collect($inspection['streams'])->contains(
+                fn (array $stream): bool => ! $stream['playable'],
+            );
+            throw new SubtitleDownloadException(
+                $hasUnsupportedEmbeddedTracks
+                    ? 'This embedded subtitle format cannot be selected safely. No download was generated.'
+                    : 'Subtitle tracks could not be verified for this video. No download was generated.',
+            );
+        }
+
         if ($selection === 'off') {
+            if ($inspection['burned_in_language'] !== null) {
+                throw new SubtitleDownloadException(
+                    'Burned-in subtitles are part of the video image and cannot be removed.',
+                );
+            }
+
             return null;
+        }
+
+        if ($selection === 'burned-in') {
+            $language = $inspection['burned_in_language'];
+            abort_unless($language !== null, 404);
+
+            return ['type' => 'burned_in', 'language' => $language];
+        }
+
+        if (preg_match('/\Aembedded-(\d+)\z/', $selection, $matches) === 1) {
+            $stream = collect($inspection['streams'])->first(
+                fn (array $stream): bool => $stream['index'] === (int) $matches[1]
+                    && $stream['playable'],
+            );
+            abort_unless(is_array($stream), 404);
+            $language = $stream['language'];
+            abort_unless($language !== null, 404);
+
+            return [
+                'type' => 'embedded',
+                'index' => $stream['index'],
+                'language' => $language,
+                'language_tag' => SubtitleLanguage::iso639Tag($language) ?? 'und',
+                'name' => $stream['title'] ?: SubtitleLanguage::LANGUAGE_NAMES[$language],
+            ];
         }
 
         if ($selection === 'legacy') {
@@ -289,56 +379,11 @@ class SubtitleAwareMediaDownload
         abort_unless($absolutePath !== null && is_file($absolutePath) && is_readable($absolutePath), 404);
 
         return [
+            'type' => 'external',
             'path' => $absolutePath,
             'language' => $language,
             'language_tag' => $languageTag,
             'name' => $name,
-        ];
-    }
-
-    /**
-     * @return array{format: string, streams: list<array<string, mixed>>}
-     */
-    private function probe(string $sourcePath): array
-    {
-        $process = new Process([
-            $this->binary('ffprobe'),
-            '-v',
-            'error',
-            '-show_entries',
-            'format=format_name:stream=codec_type',
-            '-of',
-            'json',
-            $sourcePath,
-        ]);
-        $process->setTimeout(120);
-
-        try {
-            $process->run();
-        } catch (ProcessStartFailedException|ProcessSignaledException|ProcessTimedOutException $exception) {
-            Log::warning('FFprobe could not inspect a selected media download.', [
-                'exception' => $exception::class,
-            ]);
-
-            throw new SubtitleDownloadException(
-                'This video could not be checked for subtitle tracks. No download was generated.',
-            );
-        }
-
-        $data = json_decode($process->getOutput(), true);
-        if (! $process->isSuccessful()
-            || ! is_array($data)
-            || ! is_string($data['format']['format_name'] ?? null)
-            || ! is_array($data['streams'] ?? null)
-            || ! collect($data['streams'])->contains(fn (array $stream): bool => ($stream['codec_type'] ?? null) === 'video')) {
-            throw new SubtitleDownloadException(
-                'This video could not be checked for subtitle tracks. No download was generated.',
-            );
-        }
-
-        return [
-            'format' => $data['format']['format_name'],
-            'streams' => $data['streams'],
         ];
     }
 

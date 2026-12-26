@@ -3,15 +3,11 @@
 namespace App\Notifications;
 
 use App\Models\Movie;
-use Illuminate\Bus\Queueable;
-use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
-class NewMovieAvailable extends Notification implements ShouldQueue
+class NewMovieAvailable extends Notification
 {
-    use Queueable;
-
     /**
      * Create a new notification instance.
      */

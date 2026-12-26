@@ -243,26 +243,19 @@ class ImportFilmohubSeries
             throw new RuntimeException('The verified episode could not be saved to the library. Check private storage permissions and free disk space.');
         }
 
-        $originalLanguage = is_string($import->source_metadata['original_language'] ?? null)
-            ? strtolower($import->source_metadata['original_language'])
-            : null;
         $subtitle = ['path' => null, 'status' => 'unavailable'];
         try {
-            if (in_array($originalLanguage, ['ar', 'ara'], true)) {
-                $subtitle = ['path' => null, 'status' => 'skipped_arabic_source'];
-            } else {
-                $subtitle = $subtitles->downloadBestMatch(
-                    $import->title,
-                    is_int($import->source_metadata['year'] ?? null) ? $import->source_metadata['year'] : null,
-                    is_string($import->source_metadata['imdb_id'] ?? null) ? $import->source_metadata['imdb_id'] : null,
-                    $item->season_number,
-                    $item->episode_number,
-                    $subtitleTarget,
-                    is_string($item->source_metadata['selected_filename'] ?? null)
-                        ? $item->source_metadata['selected_filename']
-                        : null,
-                );
-            }
+            $subtitle = $subtitles->downloadBestMatch(
+                $import->title,
+                is_int($import->source_metadata['year'] ?? null) ? $import->source_metadata['year'] : null,
+                is_string($import->source_metadata['imdb_id'] ?? null) ? $import->source_metadata['imdb_id'] : null,
+                $item->season_number,
+                $item->episode_number,
+                $subtitleTarget,
+                is_string($item->source_metadata['selected_filename'] ?? null)
+                    ? $item->source_metadata['selected_filename']
+                    : null,
+            );
             $this->ensureImportIsRunning();
             $episode = $import->series->episodes()->updateOrCreate(
                 ['season_number' => $item->season_number, 'episode_number' => $item->episode_number],
@@ -338,23 +331,18 @@ class ImportFilmohubSeries
             'current_episode_number' => $item->episode_number,
         ]);
 
-        $originalLanguage = is_string($import->source_metadata['original_language'] ?? null)
-            ? strtolower($import->source_metadata['original_language'])
-            : null;
-        $subtitle = in_array($originalLanguage, ['ar', 'ara'], true)
-            ? ['path' => null, 'status' => 'skipped_arabic_source']
-            : $subtitles->downloadBestMatch(
-                $import->title,
-                is_int($import->source_metadata['year'] ?? null) ? $import->source_metadata['year'] : null,
-                is_string($import->source_metadata['imdb_id'] ?? null) ? $import->source_metadata['imdb_id'] : null,
-                $item->season_number,
-                $item->episode_number,
-                dirname($episode->disk_path).'/'.pathinfo($episode->disk_path, PATHINFO_FILENAME),
-                is_string($item->source_metadata['selected_filename'] ?? null)
-                    ? $item->source_metadata['selected_filename']
-                    : null,
-                true,
-            );
+        $subtitle = $subtitles->downloadBestMatch(
+            $import->title,
+            is_int($import->source_metadata['year'] ?? null) ? $import->source_metadata['year'] : null,
+            is_string($import->source_metadata['imdb_id'] ?? null) ? $import->source_metadata['imdb_id'] : null,
+            $item->season_number,
+            $item->episode_number,
+            dirname($episode->disk_path).'/'.pathinfo($episode->disk_path, PATHINFO_FILENAME),
+            is_string($item->source_metadata['selected_filename'] ?? null)
+                ? $item->source_metadata['selected_filename']
+                : null,
+            true,
+        );
 
         $this->ensureImportIsRunning();
         if ($subtitle['path'] !== null) {
@@ -641,9 +629,9 @@ class ImportFilmohubSeries
         if ($shouldNotifyUsers) {
             User::query()->whereNotNull('email')->each(function (User $user) use ($import): void {
                 try {
-                    $user->notify((new NewSeriesAvailable($import->series))->afterCommit());
+                    $user->notify(new NewSeriesAvailable($import->series));
                 } catch (Throwable $exception) {
-                    Log::error('A new-series notification could not be queued.', [
+                    Log::error('A new-series notification could not be sent.', [
                         'import_id' => $import->getKey(),
                         'series_id' => $import->series_id,
                         'user_id' => $user->getKey(),

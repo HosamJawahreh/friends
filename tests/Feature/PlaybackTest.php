@@ -6,6 +6,7 @@ use App\Models\Episode;
 use App\Models\Series;
 use App\Models\SeriesImport;
 use App\Models\User;
+use App\Support\MediaSubtitleInspector;
 use App\Support\PrivateMediaLibrary;
 use App\Support\SubtitleAwareMediaDownload;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -22,6 +23,15 @@ class PlaybackTest extends TestCase
         parent::setUp();
 
         Storage::fake('local');
+        $this->mock(MediaSubtitleInspector::class)
+            ->shouldReceive('inspect')
+            ->zeroOrMoreTimes()
+            ->andReturn([
+                'status' => 'available',
+                'format' => 'mov,mp4',
+                'streams' => [],
+                'burned_in_language' => null,
+            ]);
     }
 
     public function test_authenticated_users_can_request_a_video_byte_range(): void
@@ -223,14 +233,17 @@ class PlaybackTest extends TestCase
             'is_available' => true,
         ]);
 
-        $this->actingAs(User::factory()->create())
+        $player = $this->actingAs(User::factory()->create())
             ->get(route('episodes.show', $episode))
             ->assertOk()
             ->assertSee('data-subtitle-style="filmohub"', false)
             ->assertSee('<option value="legacy"', false)
-            ->assertSee('Original (AR)')
-            ->assertSee('No Subtitles')
-            ->assertSee('<track kind="subtitles" src="'.route('episodes.subtitle', $episode).'" srclang="ar" label="Arabic" default>', false);
+            ->assertSee('Arabic')
+            ->assertDontSee('Original (AR)')
+            ->assertSee('Original (No Subtitle)')
+            ->assertSee('<option value="legacy"', false)
+            ->assertDontSee('<track kind="subtitles"', false);
+        $this->assertSame(1, preg_match('/<option value="off"[^>]*selected/', $player->getContent()));
     }
 
     public function test_unavailable_episode_posters_return_not_found(): void
@@ -404,7 +417,7 @@ class PlaybackTest extends TestCase
             ->assertSee('Original (AR)')
             ->assertSee('data-subtitle-url="'.route('episodes.subtitle', $episode).'"', false)
             ->assertSee('No Subtitles')
-            ->assertSee('<track kind="subtitles" src="'.route('episodes.subtitle', $episode).'" srclang="ar" label="Arabic" default>', false);
+            ->assertSee('<track kind="subtitles" src="'.route('episodes.subtitle', $episode).'" srclang="ar" label="Arabic" data-subtitle-choice="legacy" default>', false);
     }
 
     public function test_the_player_does_not_auto_select_an_additional_subtitle_track(): void

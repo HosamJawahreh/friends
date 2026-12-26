@@ -3,6 +3,13 @@
     $favoriteDestroyUrl = route($favoriteRoutePrefix.'.favorites.destroy', $favoriteModel);
     $selectedSubtitleChoice = $selectedSubtitleChoice ?? 'off';
     $legacySubtitleLanguageCode = \App\Support\SubtitleLanguage::normalize($legacySubtitleLanguage ?? 'ar') ?? 'ar';
+    $legacySubtitleIsOriginal = $legacySubtitleIsOriginal ?? true;
+    $embeddedSubtitleStreams = $embeddedSubtitleStreams ?? [];
+    $burnedInLanguage = \App\Support\SubtitleLanguage::normalize($burnedInLanguage ?? null);
+    $subtitleInspectionAvailable = $subtitleInspectionAvailable ?? true;
+    $hasOriginalSubtitle = ($legacySubtitleIsOriginal && $legacySubtitleUrl)
+        || $embeddedSubtitleStreams !== []
+        || $burnedInLanguage !== null;
 @endphp
 
 <section class="media-actions"
@@ -23,12 +30,28 @@
         <label class="subtitle-selection-control" for="subtitle-options">
             <span>{{ __('Subtitles') }}</span>
             <select id="subtitle-options" data-subtitle-options>
-                <option value="off"
-                        data-subtitle-choice="off"
-                        data-subtitle-preference-language="off"
-                        @selected($selectedSubtitleChoice === 'off')>
-                {{ $legacySubtitleUrl ? __('No Subtitles') : __('Original (No Subtitle)') }}
-                </option>
+                @if ($burnedInLanguage)
+                    <option value="burned-in"
+                            data-subtitle-choice="burned-in"
+                            data-subtitle-preference-language="{{ $burnedInLanguage }}"
+                            @selected($selectedSubtitleChoice === 'burned-in')>
+                        {{ __('Original (:language — Burned-in)', ['language' => strtoupper($burnedInLanguage)]) }}
+                    </option>
+                @elseif ($subtitleInspectionAvailable)
+                    <option value="off"
+                            data-subtitle-choice="off"
+                            data-subtitle-preference-language="off"
+                            @selected($selectedSubtitleChoice === 'off')>
+                        {{ $hasOriginalSubtitle ? __('No Subtitles') : __('Original (No Subtitle)') }}
+                    </option>
+                @else
+                    <option value="unknown"
+                            data-subtitle-choice="unknown"
+                            data-subtitle-preference-language="off"
+                            @selected($selectedSubtitleChoice === 'unknown')>
+                        {{ __('Original (Subtitle Status Unknown)') }}
+                    </option>
+                @endif
                 @if ($legacySubtitleUrl)
                     <option value="legacy"
                             data-subtitle-choice="legacy"
@@ -38,9 +61,30 @@
                             data-subtitle-name="{{ $subtitleLanguages[$legacySubtitleLanguageCode] ?? strtoupper($legacySubtitleLanguageCode) }}"
                             data-subtitle-label="{{ $subtitleLanguages[$legacySubtitleLanguageCode] ?? strtoupper($legacySubtitleLanguageCode) }}"
                             @selected($selectedSubtitleChoice === 'legacy')>
-                        {{ __('Original (:language)', ['language' => strtoupper($legacySubtitleLanguageCode)]) }}
+                        @if ($legacySubtitleIsOriginal)
+                            {{ __('Original (:language)', ['language' => strtoupper($legacySubtitleLanguageCode)]) }}
+                        @else
+                            {{ ($subtitleLanguages[$legacySubtitleLanguageCode] ?? strtoupper($legacySubtitleLanguageCode)).' ('.strtoupper($legacySubtitleLanguageCode).')' }}
+                        @endif
                     </option>
                 @endif
+                @foreach ($embeddedSubtitleStreams as $embeddedSubtitleStream)
+                    @php
+                        $embeddedLanguageCode = $embeddedSubtitleStream['language'];
+                        $embeddedChoice = 'embedded-'.$embeddedSubtitleStream['index'];
+                        $embeddedLanguageName = $subtitleLanguages[$embeddedLanguageCode] ?? strtoupper($embeddedLanguageCode);
+                    @endphp
+                    <option value="{{ $embeddedChoice }}"
+                            data-subtitle-choice="{{ $embeddedChoice }}"
+                            data-subtitle-url="{{ route($mediaRoutePrefix.'.embedded-subtitles.show', [$mediaModel, $embeddedSubtitleStream['index']]) }}"
+                            data-subtitle-language="{{ $embeddedLanguageCode }}"
+                            data-subtitle-preference-language="{{ $embeddedLanguageCode }}"
+                            data-subtitle-name="{{ $embeddedLanguageName }}"
+                            data-subtitle-label="{{ $embeddedLanguageName }}"
+                            @selected($selectedSubtitleChoice === $embeddedChoice)>
+                        {{ __('Original (:language)', ['language' => strtoupper($embeddedLanguageCode)]) }}
+                    </option>
+                @endforeach
                 @foreach ($subtitleTracks as $subtitleTrack)
                     @php
                         $languageCode = \App\Support\SubtitleLanguage::normalize($subtitleTrack->language)

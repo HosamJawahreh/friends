@@ -8,7 +8,6 @@ use App\Models\Series;
 use App\Models\SeriesImport;
 use App\Models\SeriesImportItem;
 use App\Models\User;
-use App\Notifications\NewSeriesAvailable;
 use App\Support\PrivatePosterManager;
 use App\Support\SeriesImportProcessLauncher;
 use GuzzleHttp\Promise\PromiseInterface;
@@ -16,10 +15,13 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Component\Mailer\SentMessage;
 use Tests\TestCase;
 
 class SeriesImportWorkflowTest extends TestCase
@@ -652,13 +654,17 @@ class SeriesImportWorkflowTest extends TestCase
     }
 
     #[DataProvider('subtitleCases')]
-    public function test_import_respects_original_language_when_handling_subtitles(
+    public function test_filmohub_import_does_not_infer_subtitle_availability_from_audio_language(
         string $originalLanguage,
         string $expectedSubtitleStatus,
         ?string $expectedSubtitlePath,
     ): void {
         $this->travelTo('2026-01-01 00:00:00');
-        Notification::fake();
+        config([
+            'mail.default' => 'array',
+            'queue.default' => 'database',
+        ]);
+        Queue::fake();
         Storage::fake('local');
         Process::preventStrayProcesses();
         config([
@@ -679,45 +685,43 @@ class SeriesImportWorkflowTest extends TestCase
                 'Accept-Ranges' => 'bytes',
             ]),
         ];
-        if ($originalLanguage !== 'ar') {
-            $responses['api.subsource.net/api/v1/movies/search*'] = Http::response([
+        $responses['api.subsource.net/api/v1/movies/search*'] = Http::response([
+            'success' => true,
+            'data' => [[
+                'movieId' => 80279,
+                'title' => 'Sherlock',
+                'type' => 'tvseries',
+                'releaseYear' => 2010,
+                'imdbId' => 'tt1475582',
+                'season' => 1,
+            ]],
+        ], 200);
+        $responses['api.subsource.net/api/v1/subtitles?*'] = $expectedSubtitleStatus === 'no_match'
+            ? Http::response([
+                'success' => true,
+                'data' => [],
+                'pagination' => ['page' => 1, 'pages' => 1],
+            ], 200)
+            : Http::response([
                 'success' => true,
                 'data' => [[
+                    'subtitleId' => 2826627,
                     'movieId' => 80279,
-                    'title' => 'Sherlock',
-                    'type' => 'tvseries',
-                    'releaseYear' => 2010,
-                    'imdbId' => 'tt1475582',
-                    'season' => 1,
+                    'language' => 'arabic',
+                    'releaseInfo' => ['Sherlock.S01E01.720p.BluRay.ar.srt'],
+                    'hearingImpaired' => false,
                 ]],
+                'pagination' => ['page' => 1, 'pages' => 1],
             ], 200);
-            $responses['api.subsource.net/api/v1/subtitles?*'] = $expectedSubtitleStatus === 'no_match'
-                ? Http::response([
-                    'success' => true,
-                    'data' => [],
-                    'pagination' => ['page' => 1, 'pages' => 1],
-                ], 200)
-                : Http::response([
-                    'success' => true,
-                    'data' => [[
-                        'subtitleId' => 2826627,
-                        'movieId' => 80279,
-                        'language' => 'arabic',
-                        'releaseInfo' => ['Sherlock.S01E01.720p.BluRay.ar.srt'],
-                        'hearingImpaired' => false,
-                    ]],
-                    'pagination' => ['page' => 1, 'pages' => 1],
-                ], 200);
-            if ($expectedSubtitleStatus === 'attached') {
-                $responses['api.subsource.net/api/v1/subtitles/2826627/download'] = Http::response(
-                    "1\n00:00:01,000 --> 00:00:02,000\nمرحبا\n",
-                    200,
-                    [
-                        'Content-Type' => 'text/plain; charset=UTF-8',
-                        'Content-Disposition' => 'attachment; filename="Sherlock.S01E01.720p.BluRay.ar.srt"',
-                    ],
-                );
-            }
+        if ($expectedSubtitleStatus === 'attached') {
+            $responses['api.subsource.net/api/v1/subtitles/2826627/download'] = Http::response(
+                "1\n00:00:01,000 --> 00:00:02,000\nمرحبا\n",
+                200,
+                [
+                    'Content-Type' => 'text/plain; charset=UTF-8',
+                    'Content-Disposition' => 'attachment; filename="Sherlock.S01E01.720p.BluRay.ar.srt"',
+                ],
+            );
         }
         Http::fake($responses);
         Http::preventStrayRequests();
@@ -807,8 +811,14 @@ class SeriesImportWorkflowTest extends TestCase
         if ($expectedSubtitleStatus === 'no_match') {
             $this->assertSame('2026-01-01T06:00:00+00:00', $item->fresh()->source_metadata['subtitle_auto_retry_after']);
         }
-        Notification::assertSentTo($admin, NewSeriesAvailable::class);
-        Notification::assertSentTo($member, NewSeriesAvailable::class);
+        $notificationRecipients = Mail::mailer()->getSymfonyTransport()->messages()
+            ->map(fn (SentMessage $message): string => $message->getEnvelope()->getRecipients()[0]->getAddress())
+            ->all();
+        sort($notificationRecipients);
+        $expectedNotificationRecipients = [$admin->email, $member->email];
+        sort($expectedNotificationRecipients);
+        $this->assertSame($expectedNotificationRecipients, $notificationRecipients);
+        Queue::assertNothingPushed();
         Http::assertSentCount(match ($expectedSubtitleStatus) {
             'attached' => 5,
             'no_match' => 4,
@@ -1088,7 +1098,7 @@ class SeriesImportWorkflowTest extends TestCase
         return [
             'non-Arabic source downloads a matching Arabic subtitle' => ['en', 'attached', 'arabic-subtitle'],
             'non-Arabic source schedules one cached-search recheck after a no-match' => ['en', 'no_match', null],
-            'Arabic source skips external subtitle lookup' => ['ar', 'skipped_arabic_source', null],
+            'Arabic audio still searches for an Arabic subtitle' => ['ar', 'attached', 'arabic-subtitle'],
         ];
     }
 

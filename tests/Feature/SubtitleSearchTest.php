@@ -7,6 +7,7 @@ use App\Models\Series;
 use App\Models\SeriesImport;
 use App\Models\SubtitleTrack;
 use App\Models\User;
+use App\Support\MediaSubtitleInspector;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
@@ -16,6 +17,21 @@ use Tests\TestCase;
 class SubtitleSearchTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->mock(MediaSubtitleInspector::class)
+            ->shouldReceive('inspect')
+            ->zeroOrMoreTimes()
+            ->andReturn([
+                'status' => 'available',
+                'format' => 'mov,mp4',
+                'streams' => [],
+                'burned_in_language' => null,
+            ]);
+    }
 
     public function test_users_can_search_select_and_download_the_selected_language(): void
     {
@@ -177,10 +193,10 @@ class SubtitleSearchTest extends TestCase
         $html = $page->getContent();
         $russianTrack = $movie->subtitleTracks()->where('language', 'ru')->firstOrFail();
         $englishTrack = $movie->subtitleTracks()->where('language', 'en')->firstOrFail();
-        $withoutSubtitlePosition = strpos($html, 'data-subtitle-choice="off"');
-        $originalArabicPosition = strpos($html, 'data-subtitle-choice="legacy"');
-        $russianPosition = strpos($html, 'data-subtitle-choice="track-'.$russianTrack->id.'"');
-        $englishPosition = strpos($html, 'data-subtitle-choice="track-'.$englishTrack->id.'"');
+        $withoutSubtitlePosition = strpos($html, '<option value="off"');
+        $originalArabicPosition = strpos($html, '<option value="legacy"');
+        $russianPosition = strpos($html, '<option value="track-'.$russianTrack->id.'"');
+        $englishPosition = strpos($html, '<option value="track-'.$englishTrack->id.'"');
         $findSubtitlePosition = strpos($html, 'data-subtitle-search-toggle');
 
         $this->assertIsInt($withoutSubtitlePosition);
@@ -420,7 +436,7 @@ class SubtitleSearchTest extends TestCase
         $this->assertSame(1, preg_match('/<option value="legacy"[^>]*selected/', $movieHtml));
         $this->assertStringContainsString('Original (EN)', $movieHtml);
         $this->assertStringContainsString(
-            '<track kind="subtitles" src="'.route('movies.subtitle', $movie).'" srclang="en" label="English" default>',
+            '<track kind="subtitles" src="'.route('movies.subtitle', $movie).'" srclang="en" label="English" data-subtitle-choice="legacy" default>',
             $movieHtml,
         );
 
@@ -448,7 +464,7 @@ class SubtitleSearchTest extends TestCase
         $this->assertSame(1, preg_match('/<option value="legacy"[^>]*selected/', $episodeHtml));
         $this->assertStringContainsString('Original (EN)', $episodeHtml);
         $this->assertStringContainsString(
-            '<track kind="subtitles" src="'.route('episodes.subtitle', $episode).'" srclang="en" label="English" default>',
+            '<track kind="subtitles" src="'.route('episodes.subtitle', $episode).'" srclang="en" label="English" data-subtitle-choice="legacy" default>',
             $episodeHtml,
         );
     }
@@ -793,6 +809,55 @@ class SubtitleSearchTest extends TestCase
             ->assertOk()
             ->assertSee('MACHINE TRANSLATED');
         Http::assertSentCount(3);
+    }
+
+    public function test_selecting_an_arabic_subtitle_does_not_add_a_duplicate_overlay_for_burned_in_arabic(): void
+    {
+        config(['services.subdl.api_key' => 'test-subdl-key']);
+        Storage::fake('local');
+        Http::fake([
+            'api.subdl.com/api/v1/subtitles*' => Http::response([
+                'subtitles' => [[
+                    'language' => 'Arabic',
+                    'release_name' => 'Burned.In.Movie.1080p',
+                    'files' => [[
+                        'file_name' => 'Burned.In.Movie.ar.srt',
+                        'url' => 'https://dl.subdl.com/subtitle/arabic/overlay',
+                    ]],
+                ]],
+            ]),
+        ]);
+        Http::preventStrayRequests();
+        $this->mock(MediaSubtitleInspector::class)
+            ->shouldReceive('inspect')
+            ->once()
+            ->andReturn([
+                'status' => 'available',
+                'format' => 'mov,mp4',
+                'streams' => [],
+                'burned_in_language' => 'ar',
+            ]);
+
+        $movie = $this->createMovie('Burned In Movie');
+        $user = User::factory()->create();
+        $search = $this->actingAs($user)
+            ->getJson(route('movies.subtitle-search', $movie).'?language=ar')
+            ->assertOk()
+            ->assertJsonPath('status', 'available')
+            ->assertJsonPath('results.0.language_code', 'ar');
+
+        $this->postJson(route('movies.subtitle-select', $movie), [
+            'search_id' => $search->json('search_id'),
+            'candidate_index' => 0,
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors('candidate')
+            ->assertJsonPath(
+                'errors.candidate.0',
+                'The Arabic subtitle is burned into the video image and cannot be safely overlaid again.',
+            );
+
+        $this->assertDatabaseCount('subtitle_tracks', 0);
+        $this->assertSame([], Storage::disk('local')->allFiles());
     }
 
     private function createMovie(string $title): Movie

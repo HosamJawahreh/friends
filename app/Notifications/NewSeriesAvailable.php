@@ -3,15 +3,11 @@
 namespace App\Notifications;
 
 use App\Models\Series;
-use Illuminate\Bus\Queueable;
-use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
-class NewSeriesAvailable extends Notification implements ShouldQueue
+class NewSeriesAvailable extends Notification
 {
-    use Queueable;
-
     /**
      * Create a new notification instance.
      */

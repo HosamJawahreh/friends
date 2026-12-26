@@ -72,7 +72,7 @@ class AkwamImportWorkflowTest extends TestCase
         );
     }
 
-    public function test_import_falls_back_to_akwam_and_attaches_the_best_matching_arabic_subtitle(): void
+    public function test_import_falls_back_to_akwam_without_downloading_a_duplicate_arabic_subtitle(): void
     {
         Storage::fake('local');
         Process::preventStrayProcesses();
@@ -183,11 +183,10 @@ class AkwamImportWorkflowTest extends TestCase
         $this->assertSame('480p', $import->fresh()->source_metadata['selected_quality']);
         $this->assertSame(self::MEDIA_HOST, $import->fresh()->source_metadata['selected_server']);
         $movie = Movie::query()->sole();
-        $this->assertSame('ar', $movie->subtitle_language, json_encode($movie->source_metadata));
-        $this->assertSame('attached', $movie->source_metadata['subtitle_status'], json_encode($movie->source_metadata));
-        $this->assertSame('SubDL', $movie->source_metadata['subtitle_metadata']['provider']);
-        Storage::disk('local')->assertExists($movie->subtitle_path);
-        Http::assertSent(fn (Request $request): bool => str_starts_with(
+        $this->assertNull($movie->subtitle_language);
+        $this->assertNull($movie->subtitle_path);
+        $this->assertSame('skipped_source_arabic_subtitles', $movie->source_metadata['subtitle_status']);
+        Http::assertNotSent(fn (Request $request): bool => str_starts_with(
             $request->url(),
             'https://api.subsource.net/api/v1/movies/search',
         ));

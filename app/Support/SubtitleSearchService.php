@@ -24,6 +24,8 @@ class SubtitleSearchService
         private SubsourceSubtitleProvider $subsourceProvider,
         private SubdlSubtitleProvider $subdlProvider,
         private SubtitlecatSubtitleProvider $subtitlecatProvider,
+        private MediaSubtitleInspector $subtitleInspector,
+        private PrivateMediaLibrary $mediaLibrary,
     ) {}
 
     /** @return array<string, string> */
@@ -492,9 +494,10 @@ class SubtitleSearchService
             : '';
         abort_unless(array_key_exists($languageCode, self::LANGUAGES), 404);
 
-        if ($this->hasLegacySubtitle($media, $languageCode)) {
+        $inspection = $this->subtitleInspector->inspect($media);
+        if ($inspection['burned_in_language'] === $languageCode) {
             throw ValidationException::withMessages([
-                'candidate' => 'The original '.self::LANGUAGES[$languageCode].' subtitle is already available.',
+                'candidate' => 'The '.self::LANGUAGES[$languageCode].' subtitle is burned into the video image and cannot be safely overlaid again.',
             ]);
         }
 
@@ -539,6 +542,23 @@ class SubtitleSearchService
         }
 
         $contentHash = hash('sha256', $subtitle['contents']);
+        $legacyPath = $this->legacySubtitlePath($media, $languageCode);
+        if ($legacyPath !== null) {
+            $legacyHash = hash_file('sha256', $legacyPath);
+            if (is_string($legacyHash) && hash_equals($legacyHash, $contentHash)) {
+                throw ValidationException::withMessages([
+                    'candidate' => 'This subtitle is already available with the selected language.',
+                ]);
+            }
+
+            if ($legacyHash === false) {
+                Log::notice('An associated subtitle file could not be fingerprinted for duplicate detection.', [
+                    'media_type' => $mediaType,
+                    'media_id' => $media->getKey(),
+                ]);
+            }
+        }
+
         $existingContentTrack = $this->findExistingContentTrack($media, $languageCode, $contentHash);
         if ($existingContentTrack instanceof SubtitleTrack) {
             return $existingContentTrack;
@@ -663,20 +683,21 @@ class SubtitleSearchService
         return null;
     }
 
-    private function hasLegacySubtitle(Movie|Episode $media, string $language): bool
-    {
-        if (SubtitleLanguage::normalize($media->subtitle_language) !== $language
-            || ! is_string($media->subtitle_path)
-            || $media->subtitle_path === ''
-            || ! in_array(strtolower(pathinfo($media->subtitle_path, PATHINFO_EXTENSION)), ['srt', 'vtt'], true)) {
-            return false;
-        }
-
-        return Storage::disk('local')->exists($media->subtitle_path);
-    }
-
     private function cacheKey(User $user, string $mediaType, int $mediaId, string $searchId): string
     {
         return "subtitle-search:{$user->getKey()}:{$mediaType}:{$mediaId}:{$searchId}";
+    }
+
+    private function legacySubtitlePath(Movie|Episode $media, string $language): ?string
+    {
+        if (SubtitleLanguage::normalize($media->subtitle_language) !== $language
+            || ! is_string($media->subtitle_path)
+            || ! in_array(strtolower(pathinfo($media->subtitle_path, PATHINFO_EXTENSION)), ['srt', 'vtt'], true)) {
+            return null;
+        }
+
+        $path = $this->mediaLibrary->path($media->subtitle_path);
+
+        return $path !== null && is_file($path) && is_readable($path) ? $path : null;
     }
 }

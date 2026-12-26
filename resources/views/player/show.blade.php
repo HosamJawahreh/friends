@@ -25,7 +25,7 @@
                     <video id="episode-player" aria-label="{{ $episode->title }}" playsinline preload="metadata" poster="{{ $episodePosterUrl }}">
                         <source src="{{ route('episodes.stream', $episode) }}" type="video/mp4">
                         @if ($subtitleUrl)
-                            <track kind="subtitles" src="{{ $subtitleUrl }}" srclang="{{ $subtitleLanguage }}" label="{{ $subtitleLabel }}" default>
+                            <track kind="subtitles" src="{{ $subtitleUrl }}" srclang="{{ $subtitleLanguage }}" label="{{ $subtitleLabel }}" data-subtitle-choice="{{ $selectedSubtitleChoice }}" default>
                         @endif
                         Your browser does not support HTML video.
                     </video>
@@ -142,6 +142,10 @@
                     'videoDownloadUrl' => route('episodes.download', $episode),
                     'legacySubtitleUrl' => $legacySubtitleUrl,
                     'legacySubtitleLanguage' => $legacySubtitleLanguage,
+                    'legacySubtitleIsOriginal' => $legacySubtitleIsOriginal,
+                    'embeddedSubtitleStreams' => $embeddedSubtitleStreams,
+                    'burnedInLanguage' => $burnedInLanguage,
+                    'subtitleInspectionAvailable' => $subtitleInspectionAvailable,
                     'subtitleTracks' => $subtitleTracks,
                     'selectedSubtitleChoice' => $selectedSubtitleChoice,
                     'subtitleLanguages' => $subtitleLanguages,

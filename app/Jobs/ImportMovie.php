@@ -188,12 +188,9 @@ class ImportMovie
             $year = is_numeric($subtitleMetadata['year'] ?? null)
                 ? (int) $subtitleMetadata['year']
                 : (preg_match('/\b((?:19|20)\d{2})\b/', $import->title, $yearMatch) === 1 ? (int) $yearMatch[1] : null);
-            $originalLanguage = is_string($import->source_metadata['original_language'] ?? null)
-                ? strtolower($import->source_metadata['original_language'])
-                : null;
-            $isFilmohubSource = $import->source === 'Filmohub';
-            $subtitle = ! $isFilmohubSource && in_array($originalLanguage, ['ar', 'ara'], true)
-                ? ['path' => null, 'status' => 'skipped_arabic_source']
+            $sourceHasArabicSubtitles = in_array(strtolower($import->source), ['qfilm', 'akwam'], true);
+            $subtitle = $sourceHasArabicSubtitles
+                ? ['path' => null, 'status' => 'skipped_source_arabic_subtitles']
                 : $filmohubSubtitles->downloadBestMatch(
                     is_string($subtitleMetadata['original_title'] ?? null) ? $subtitleMetadata['original_title'] : $import->title,
                     $year,

@@ -16,6 +16,7 @@ use App\Http\Controllers\Admin\UserManagementController;
 use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\Auth\SessionController;
 use App\Http\Controllers\CatalogController;
+use App\Http\Controllers\EmbeddedSubtitleController;
 use App\Http\Controllers\FavoriteController;
 use App\Http\Controllers\LocaleController;
 use App\Http\Controllers\MovieController;
@@ -78,6 +79,9 @@ Route::middleware(['auth', EnsureUserDeviceSession::class, EnsurePasswordChanged
     Route::post('/movies/{movie}/subtitles/select', [SubtitleSearchController::class, 'selectMovie'])
         ->middleware('throttle:10,1')
         ->name('movies.subtitle-select');
+    Route::get('/movies/{movie}/subtitles/embedded/{streamIndex}', [EmbeddedSubtitleController::class, 'showMovie'])
+        ->whereNumber('streamIndex')
+        ->name('movies.embedded-subtitles.show');
     Route::get('/movies/{movie}/subtitles/tracks/{subtitleTrack}', [SubtitleTrackController::class, 'showMovie'])
         ->name('movies.subtitle-tracks.show');
     Route::post('/movies/{movie}/progress', [MovieProgressController::class, 'store'])->name('movies.progress');
@@ -208,6 +212,9 @@ Route::middleware(['auth', EnsureUserDeviceSession::class, EnsurePasswordChanged
     Route::post('/episodes/{episode}/subtitles/select', [SubtitleSearchController::class, 'selectEpisode'])
         ->middleware('throttle:10,1')
         ->name('episodes.subtitle-select');
+    Route::get('/episodes/{episode}/subtitles/embedded/{streamIndex}', [EmbeddedSubtitleController::class, 'showEpisode'])
+        ->whereNumber('streamIndex')
+        ->name('episodes.embedded-subtitles.show');
     Route::get('/episodes/{episode}/subtitles/tracks/{subtitleTrack}', [SubtitleTrackController::class, 'showEpisode'])
         ->name('episodes.subtitle-tracks.show');
     Route::post('/episodes/{episode}/progress', [WatchProgressController::class, 'store'])->name('episodes.progress');
