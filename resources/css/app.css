@@ -359,9 +359,9 @@ html.smart-screen-mode .player-page { padding-inline: clamp(32px, 5vw, 88px); }
 .movies-heading h1 { margin: 14px 0 8px; font-family: Georgia, serif; font-size: clamp(42px, 5vw, 68px); font-weight: 400; letter-spacing: -.05em; }
 .movies-heading h1 em { color: var(--orange-light); font-weight: 400; }
 .movies-heading p { margin: 0; color: #b7afa7; font-size: 12px; }
-.home-cover { position: relative; isolation: isolate; display: flex; min-height: clamp(320px, 34vw, 440px); align-items: flex-end; overflow: hidden; margin: 20px 0 26px; padding: clamp(16px, 3vw, 36px); border: 1px solid rgba(255,255,255,.11); border-radius: 7px; background: #17120f; }
+.home-cover { position: relative; isolation: isolate; display: flex; min-height: clamp(190px, 17vw, 220px); align-items: flex-end; overflow: hidden; margin: 20px 0 26px; padding: clamp(16px, 3vw, 36px); border: 1px solid rgba(255,255,255,.11); border-radius: 7px; background: #17120f; }
 .home-cover-image { position: absolute; z-index: -2; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 54%; }
-.home-cover::before { position: absolute; z-index: -1; inset: 0; background: linear-gradient(90deg, rgba(7,7,7,.92) 0%, rgba(7,7,7,.75) 34%, rgba(7,7,7,.28) 70%, rgba(7,7,7,.2) 100%), linear-gradient(0deg, rgba(7,7,7,.82) 0%, rgba(7,7,7,.12) 68%); content: ""; pointer-events: none; }
+.home-cover::before { position: absolute; z-index: -1; inset: 0; background: linear-gradient(90deg, rgba(7,7,7,.96) 0%, rgba(7,7,7,.84) 34%, rgba(7,7,7,.58) 70%, rgba(7,7,7,.48) 100%), linear-gradient(0deg, rgba(7,7,7,.88) 0%, rgba(7,7,7,.28) 68%); content: ""; pointer-events: none; }
 .home-cover-content { position: relative; z-index: 1; width: 100%; }
 .home-cover-welcome { display: grid; width: min(540px, 100%); gap: 11px; }
 .home-cover-welcome h1 { margin: 0; color: #f5eee6; font-family: Georgia,serif; font-size: clamp(36px, 5vw, 58px); font-weight: 400; letter-spacing: -.04em; line-height: 1.03; }
@@ -382,6 +382,24 @@ html.smart-screen-mode .player-page { padding-inline: clamp(32px, 5vw, 88px); }
 .home-library-import-actions { display: flex; align-items: center; justify-content: flex-end; gap: 12px; }
 .home-library-import-actions .text-button { min-height: 34px; color: var(--orange-light); font-size: 9px; white-space: nowrap; }
 .home-library-import-actions--empty { justify-content: center; flex-wrap: wrap; margin-top: 8px; }
+.home-library-import-actions button:disabled { cursor: progress; opacity: .68; }
+.home-source-search-area { display: grid; gap: 14px; }
+.home-source-search-feedback, .home-download-error { margin: 0; padding: 11px 13px; border: 1px solid rgba(226,111,99,.28); border-radius: 4px; background: rgba(110,40,35,.12); color: #e7aaa1; font-size: 10px; line-height: 1.5; }
+.home-source-search-feedback[hidden], .home-download-error[hidden], .home-download-progress[hidden] { display: none; }
+.home-source-search-area .source-search-inline-results { margin-top: 0; }
+.home-download-progress { margin-top: 8px; }
+.home-download-list { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.home-download-item { display: grid; gap: 8px; padding: 14px; border: 1px solid rgba(255,255,255,.08); border-radius: 4px; background: rgba(8,8,8,.35); }
+.home-download-item-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.home-download-item-title { display: grid; min-width: 0; gap: 4px; }
+.home-download-item-title strong { overflow: hidden; color: #eee7df; font-size: 11px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.home-download-item-title small, .home-download-item-detail { color: #aaa197; font-size: 9px; line-height: 1.45; }
+.home-download-item-status { flex: 0 0 auto; color: var(--orange-light); font-size: 9px; }
+.home-download-item-track { height: 6px; overflow: hidden; background: rgba(255,255,255,.12); }
+.home-download-item-track > span { display: block; height: 100%; background: linear-gradient(90deg, #ba8428, #f8d45f); transition: width .25s ease; }
+.home-download-item-track.is-indeterminate > span { width: 34% !important; animation: movie-import-indeterminate 1.35s ease-in-out infinite; }
+.home-download-empty { margin: 0; color: #aaa197; font-size: 10px; }
+.home-download-empty[hidden] { display: none; }
 .movie-grid { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); width: 100%; gap: 14px 10px; }
 .library-pagination { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 28px; padding-top: 16px; border-top: 1px solid var(--line); color: #aaa39b; font-size: 10px; }
 .library-pagination-controls { display: flex; align-items: center; gap: 8px; }
@@ -1296,9 +1314,9 @@ body:has(.player-page) .video-seek { height: 3px; }
     .friends-home-continue-copy strong { font-size: 15px; }
     .friends-home-continue-action { grid-column: 1 / -1; min-height: 36px; }
     .friends-recent-grid { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px 8px; }
-    .home-cover { min-height: clamp(330px, 92vw, 410px); margin: 14px 0 20px; padding: 13px; }
+    .home-cover { min-height: clamp(190px, 46vw, 205px); margin: 14px 0 20px; padding: 13px; }
     .home-cover-image { object-position: center 54%; }
-    .home-cover::before { background: linear-gradient(0deg, rgba(7,7,7,.94) 0%, rgba(7,7,7,.76) 44%, rgba(7,7,7,.25) 100%); }
+    .home-cover::before { background: linear-gradient(0deg, rgba(7,7,7,.96) 0%, rgba(7,7,7,.84) 44%, rgba(7,7,7,.48) 100%); }
     .home-cover-welcome { gap: 8px; }
     .home-cover-welcome h1 { font-size: clamp(32px, 9vw, 42px); }
     .home-cover-welcome p { font-size: 10px; }

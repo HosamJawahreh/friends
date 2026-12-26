@@ -3056,6 +3056,305 @@ const renderInlineMovieSearchResults = (html) => {
     return true;
 };
 
+const homeDownloadProgress = document.querySelector('[data-home-download-progress]');
+const homeDownloadList = homeDownloadProgress?.querySelector('[data-home-download-list]');
+const homeDownloadEmpty = homeDownloadProgress?.querySelector('[data-home-download-empty]');
+const homeDownloadError = homeDownloadProgress?.querySelector('[data-home-download-error]');
+const homeDownloadProgressData = { movie: [], series: [] };
+let homeDownloadTimer;
+let isRefreshingHomeDownloads = false;
+
+const formatHomeTransferSize = (bytes) => {
+    const megabytes = Math.max(0, Number(bytes) || 0) / 1048576;
+
+    return megabytes >= 1024 ? `${(megabytes / 1024).toFixed(2)} GB` : `${megabytes.toFixed(1)} MB`;
+};
+
+const renderHomeDownloadProgress = () => {
+    if (!homeDownloadList || !homeDownloadEmpty) return;
+
+    const entries = [
+        ...homeDownloadProgressData.movie.map((item) => ({ ...item, mediaType: 'Movie' })),
+        ...homeDownloadProgressData.series.map((item) => ({ ...item, mediaType: 'Series' })),
+    ];
+    homeDownloadList.replaceChildren();
+    homeDownloadEmpty.hidden = entries.length > 0;
+    homeDownloadEmpty.textContent = entries.length > 0
+        ? ''
+        : 'Your download is being prepared. Progress will appear here shortly.';
+
+    for (const item of entries) {
+        const status = item.status || 'queued';
+        const phase = item.phase || status;
+        const progress = Math.min(100, Math.max(0, Number(item.progress_percent) || 0));
+        const activeStatuses = item.mediaType === 'Movie'
+            ? ['queued', 'starting', 'running', 'publishing']
+            : ['queued', 'starting', 'running', 'finalizing'];
+        const isActive = activeStatuses.includes(status);
+        const downloadedBytes = Math.max(0, Number(item.downloaded_bytes) || 0);
+        const totalBytes = Math.max(0, Number(item.total_bytes) || 0);
+        const isDeterminate = status === 'complete' || status === 'publishing'
+            || totalBytes > 0 || progress > 0;
+        const row = document.createElement('li');
+        row.className = 'home-download-item';
+        row.dataset.importStatus = status;
+
+        const heading = document.createElement('div');
+        heading.className = 'home-download-item-heading';
+        const titleGroup = document.createElement('div');
+        titleGroup.className = 'home-download-item-title';
+        const title = document.createElement('strong');
+        title.textContent = item.title || `${item.mediaType} download`;
+        const summary = document.createElement('small');
+        if (item.mediaType === 'Movie') {
+            summary.textContent = item.quality ? `Movie · ${item.quality}` : 'Movie';
+        } else {
+            const completed = Math.max(0, Number(item.completed_episodes) || 0);
+            const total = Math.max(0, Number(item.total_episodes) || 0);
+            const currentEpisode = item.current_season_number && item.current_episode_number
+                ? ` · S${String(item.current_season_number).padStart(2, '0')}E${String(item.current_episode_number).padStart(2, '0')}`
+                : '';
+            summary.textContent = `${completed} of ${total} episodes complete${currentEpisode}`;
+        }
+        titleGroup.append(title, summary);
+        const statusLabel = document.createElement('span');
+        statusLabel.className = 'home-download-item-status';
+        statusLabel.textContent = phase;
+        heading.append(titleGroup, statusLabel);
+
+        const progressHeading = document.createElement('div');
+        progressHeading.className = 'movie-import-progress-heading';
+        const transfer = document.createElement('span');
+        transfer.textContent = downloadedBytes > 0
+            ? totalBytes > 0
+                ? `${formatHomeTransferSize(downloadedBytes)} of ${formatHomeTransferSize(totalBytes)} transferred`
+                : `${formatHomeTransferSize(downloadedBytes)} transferred`
+            : status === 'queued'
+                ? 'Waiting for a download slot'
+                : phase;
+        const percent = document.createElement('strong');
+        percent.textContent = status === 'complete' ? '100%' : isDeterminate ? `${progress}%` : phase;
+        progressHeading.append(transfer, percent);
+
+        const track = document.createElement('div');
+        track.className = 'home-download-item-track';
+        track.classList.toggle('is-indeterminate', isActive && !isDeterminate);
+        track.setAttribute('role', 'progressbar');
+        track.setAttribute('aria-label', `${item.mediaType} download progress for ${item.title || 'selected title'}`);
+        track.setAttribute('aria-valuemin', '0');
+        track.setAttribute('aria-valuemax', '100');
+        track.setAttribute('aria-valuenow', String(status === 'complete' ? 100 : isDeterminate ? progress : 0));
+        const bar = document.createElement('span');
+        bar.style.width = `${status === 'complete' ? 100 : isDeterminate ? progress : 0}%`;
+        track.append(bar);
+
+        const detail = document.createElement('small');
+        detail.className = 'home-download-item-detail';
+        detail.textContent = item.error || (status === 'complete'
+            ? 'Ready in Friends Library.'
+            : item.mediaType === 'Series'
+                ? `${item.completed_episodes || 0} of ${item.total_episodes || 0} episodes complete.`
+                : downloadedBytes > 0 && totalBytes > 0
+                    ? `${formatHomeTransferSize(Math.max(0, totalBytes - downloadedBytes))} remaining.`
+                    : '');
+        detail.hidden = detail.textContent === '';
+
+        row.append(heading, progressHeading, track, detail);
+        homeDownloadList.append(row);
+    }
+};
+
+const refreshHomeDownloadProgress = async () => {
+    if (!homeDownloadProgress || isRefreshingHomeDownloads || document.hidden) return;
+
+    const endpoints = [
+        ['movie', homeDownloadProgress.dataset.movieStatusUrl],
+        ['series', homeDownloadProgress.dataset.seriesStatusUrl],
+    ].filter(([, url]) => url);
+
+    if (endpoints.length === 0) {
+        homeDownloadProgress.hidden = false;
+        if (homeDownloadError) {
+            homeDownloadError.textContent = 'Download status is unavailable for this account.';
+            homeDownloadError.hidden = false;
+        }
+
+        return;
+    }
+
+    isRefreshingHomeDownloads = true;
+    homeDownloadProgress.hidden = false;
+    const results = await Promise.allSettled(endpoints.map(async ([mediaType, url]) => {
+        const response = await fetch(url, {
+            headers: { Accept: 'application/json' },
+            credentials: 'same-origin',
+        });
+        if (!response.ok) {
+            throw new Error(`Could not refresh ${mediaType} download status (HTTP ${response.status}).`);
+        }
+
+        const data = await response.json();
+
+        return { mediaType, imports: Array.isArray(data.imports) ? data.imports : [] };
+    }));
+
+    const errors = [];
+    for (const result of results) {
+        if (result.status === 'rejected') {
+            errors.push(result.reason);
+            continue;
+        }
+
+        homeDownloadProgressData[result.value.mediaType] = result.value.imports;
+    }
+
+    renderHomeDownloadProgress();
+    if (homeDownloadError) {
+        homeDownloadError.textContent = errors.map((error) => error.message).join(' ');
+        homeDownloadError.hidden = errors.length === 0;
+    }
+    const allImports = [...homeDownloadProgressData.movie, ...homeDownloadProgressData.series];
+    const hasActiveImport = allImports.some((item) => ['queued', 'starting', 'running', 'publishing', 'finalizing'].includes(item.status));
+
+    if ((hasActiveImport || errors.length > 0) && !homeDownloadTimer) {
+        homeDownloadTimer = window.setInterval(refreshHomeDownloadProgress, 3000);
+    } else if (!hasActiveImport && errors.length === 0 && homeDownloadTimer) {
+        window.clearInterval(homeDownloadTimer);
+        homeDownloadTimer = undefined;
+    }
+
+    isRefreshingHomeDownloads = false;
+};
+
+homeDownloadProgress?.querySelector('[data-home-download-refresh]')?.addEventListener('click', refreshHomeDownloadProgress);
+
+const homeSourceSearchButtons = document.querySelectorAll('[data-home-source-search]');
+const homeSourceSearchLoading = document.querySelector('[data-home-source-search-loading]');
+const homeSourceSearchTitle = homeSourceSearchLoading?.querySelector('[data-home-source-search-title]');
+const homeSourceSearchDetail = homeSourceSearchLoading?.querySelector('[data-home-source-search-detail]');
+const homeSourceSearchFeedback = document.querySelector('[data-home-source-search-feedback]');
+const homeSeriesResults = document.querySelector('[data-home-series-results]');
+
+for (const button of homeSourceSearchButtons) {
+    button.addEventListener('click', async () => {
+        if (!(button instanceof HTMLButtonElement) || button.disabled) return;
+
+        const mediaType = button.dataset.homeSourceSearch;
+        const query = button.dataset.searchQuery || '';
+        if (!['movie', 'series'].includes(mediaType) || !query) return;
+
+        button.disabled = true;
+        if (homeSourceSearchFeedback) {
+            homeSourceSearchFeedback.textContent = '';
+            homeSourceSearchFeedback.hidden = true;
+        }
+        if (homeSourceSearchLoading) homeSourceSearchLoading.hidden = false;
+        if (homeSourceSearchTitle) homeSourceSearchTitle.textContent = `Searching ${mediaType} sources`;
+        if (homeSourceSearchDetail) homeSourceSearchDetail.textContent = `Finding matches for “${query}”.`;
+
+        try {
+            const searchUrl = new URL(button.dataset.searchUrl, window.location.href);
+            searchUrl.searchParams.set(mediaType === 'movie' ? 'title' : 'query', query);
+            searchUrl.searchParams.set('inline', '1');
+            const response = await fetch(searchUrl, {
+                headers: { Accept: 'text/html, application/json' },
+                credentials: 'same-origin',
+            });
+            const contentType = response.headers.get('content-type') || '';
+            if (contentType.includes('application/json')) {
+                const data = await response.json();
+                if (!response.ok) {
+                    const validationMessage = Object.values(data.errors || {}).flat()[0];
+                    throw new Error(data.message || validationMessage || `Search failed (HTTP ${response.status}).`);
+                }
+            }
+
+            const html = contentType.includes('application/json') ? '' : await response.text();
+            if (!response.ok) {
+                const responseDocument = new DOMParser().parseFromString(html, 'text/html');
+                const serverMessage = responseDocument.querySelector('[role="alert"]')?.textContent.trim();
+                throw new Error(serverMessage || `Search failed (HTTP ${response.status}).`);
+            }
+
+            if (mediaType === 'movie') {
+                if (!renderInlineMovieSearchResults(html)) {
+                    throw new Error('Movie results could not be displayed. Please try the search again.');
+                }
+                document.querySelector('[data-source-search-results]')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            } else {
+                const resultDocument = new DOMParser().parseFromString(html, 'text/html');
+                const resultPage = resultDocument.querySelector('.source-results-page');
+                const resultSections = resultDocument.querySelectorAll('.source-results-section, .library-studio-empty, .source-results-error');
+                if (!resultPage || resultSections.length === 0 || !homeSeriesResults) {
+                    const message = resultDocument.querySelector('.library-studio-status[role="alert"]')?.textContent.trim();
+                    throw new Error(message || 'Series results could not be displayed. Please try the search again.');
+                }
+
+                const queryLabel = document.createElement('p');
+                queryLabel.className = 'source-results-query home-source-results-query';
+                queryLabel.textContent = `Series matches for “${query}”`;
+                homeSeriesResults.replaceChildren(queryLabel);
+                resultSections.forEach((section) => homeSeriesResults.append(document.importNode(section, true)));
+                homeSeriesResults.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+        } catch (error) {
+            console.error('Friends Library source search failed', error);
+            if (homeSourceSearchFeedback) {
+                homeSourceSearchFeedback.textContent = error.message || 'Search could not be completed. Please try again.';
+                homeSourceSearchFeedback.hidden = false;
+            }
+        } finally {
+            button.disabled = false;
+            if (homeSourceSearchLoading) homeSourceSearchLoading.hidden = true;
+        }
+    });
+}
+
+document.addEventListener('submit', async (event) => {
+    const form = event.target;
+    if (!(form instanceof HTMLFormElement) || !form.matches('[data-series-home-import]')) return;
+
+    event.preventDefault();
+    const button = form.querySelector('button[type="submit"]');
+    if (button) {
+        button.disabled = true;
+        button.textContent = 'Starting download…';
+    }
+
+    try {
+        const response = await fetch(form.action, {
+            method: 'POST',
+            body: new FormData(form),
+            headers: { Accept: 'application/json' },
+            credentials: 'same-origin',
+        });
+        const result = await response.json();
+        if (!response.ok) {
+            if (result.import_id) await refreshHomeDownloadProgress();
+            throw new Error(result.message || `Could not start the series download (HTTP ${response.status}).`);
+        }
+        if (!result.import_id) {
+            throw new Error('The series download was not confirmed. Please try again.');
+        }
+
+        await refreshHomeDownloadProgress();
+        if (button) {
+            button.textContent = 'Download started';
+            button.disabled = true;
+        }
+    } catch (error) {
+        console.error('Series import start failed', error);
+        if (homeSourceSearchFeedback) {
+            homeSourceSearchFeedback.textContent = error.message || 'The series download could not be started.';
+            homeSourceSearchFeedback.hidden = false;
+        }
+        if (button) {
+            button.textContent = 'Download this series ↓';
+            button.disabled = false;
+        }
+    }
+});
+
 document.addEventListener('submit', async (event) => {
     const form = event.target;
     if (!(form instanceof HTMLFormElement) || !form.matches('[data-movie-import-form]')) {

@@ -45,6 +45,7 @@ class SeriesImportController extends Controller
         return view('admin.library.series-import-search-results', [
             'query' => $validated['query'],
             'results' => $results,
+            'inlineSearch' => $request->boolean('inline'),
         ]);
     }
 
@@ -84,12 +85,16 @@ class SeriesImportController extends Controller
         FilmohubSeriesProvider $provider,
         MovieImportIdentity $identity,
         SeriesImportProcessLauncher $launcher,
-    ): RedirectResponse {
+    ): RedirectResponse|JsonResponse {
         $validated = $request->validate([
             'candidate' => ['required', 'string', 'max:20000'],
         ]);
         $candidate = $this->candidateFromToken($validated['candidate']);
         if ($candidate === null) {
+            if ($request->expectsJson()) {
+                return response()->json(['message' => 'This series result has expired. Search again.'], 422);
+            }
+
             return redirect()->route('admin.library.series.create')
                 ->withErrors(['query' => 'This series result has expired. Search again.']);
         }
@@ -97,11 +102,21 @@ class SeriesImportController extends Controller
         try {
             $catalog = $provider->inspect($candidate['source_url']);
         } catch (RuntimeException $exception) {
+            if ($request->expectsJson()) {
+                return response()->json(['message' => $exception->getMessage()], 502);
+            }
+
             return redirect()->route('admin.library.series.create')
                 ->withErrors(['query' => $exception->getMessage()]);
         }
 
         if ($identity->normalize($catalog['title']) !== $identity->normalize($candidate['title'])) {
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'message' => 'The selected series result no longer matches. Search again.',
+                ], 409);
+            }
+
             return redirect()->route('admin.library.series.create')
                 ->withErrors(['query' => 'The selected Filmohub page no longer matches this result. Search again.']);
         }
@@ -207,15 +222,32 @@ class SeriesImportController extends Controller
                     'error' => $exception->getMessage(),
                 ]);
 
-                return redirect()->route('admin.library.series.create')
-                    ->with('error', 'The series import could not start. '.$exception->getMessage());
+                $message = 'The series import could not start. '.$exception->getMessage();
+                if ($request->expectsJson()) {
+                    return response()->json([
+                        'message' => $message,
+                        'import_id' => (int) $import->getKey(),
+                    ], 500);
+                }
+
+                return redirect()->route('admin.library.series.create')->with('error', $message);
             }
         }
 
-        return redirect()->route('admin.library.series.create')
-            ->with('status', $import->wasRecentlyCreated
-                ? 'Series import queued. Progress will update below.'
-                : 'This series already has an active import.');
+        $message = $import->wasRecentlyCreated
+            ? 'Series import queued. Progress will update below.'
+            : 'This series already has an active import.';
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'import_id' => (int) $import->getKey(),
+                'title' => $import->title,
+                'status' => $import->status,
+                'message' => $message,
+            ], 202);
+        }
+
+        return redirect()->route('admin.library.series.create')->with('status', $message);
     }
 
     /** @param array<string, mixed> $candidate */

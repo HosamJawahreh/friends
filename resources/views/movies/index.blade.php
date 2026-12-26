@@ -128,14 +128,20 @@
                             <div class="home-library-import-actions home-library-import-actions--empty">
                                 @can('add-movies')
                                     @if ($type !== 'series' && mb_strlen($search) >= 3)
-                                        <a class="button button-primary" href="{{ route('admin.library.movies.create', ['source_title' => $search]) }}">Download this movie <span aria-hidden="true">↓</span></a>
+                                        <button class="button button-primary" type="button"
+                                                data-home-source-search="movie"
+                                                data-search-url="{{ route('admin.library.movies.source-search') }}"
+                                                data-search-query="{{ $search }}">Download this movie <span aria-hidden="true">↓</span></button>
                                     @elseif ($type !== 'series')
                                         <span class="home-library-import-hint">Movie searches need at least 3 characters.</span>
                                     @endif
                                 @endcan
                                 @can('add-series')
                                     @if ($type !== 'movies' && mb_strlen($search) >= 2)
-                                        <a class="button button-secondary" href="{{ route('admin.library.series.create', ['import_query' => $search]) }}">Download this series <span aria-hidden="true">↓</span></a>
+                                        <button class="button button-secondary" type="button"
+                                                data-home-source-search="series"
+                                                data-search-url="{{ route('admin.library.series.import.search') }}"
+                                                data-search-query="{{ $search }}">Download this series <span aria-hidden="true">↓</span></button>
                                     @elseif ($type !== 'movies')
                                         <span class="home-library-import-hint">Series searches need at least 2 characters.</span>
                                     @endif
@@ -144,6 +150,33 @@
                         @endif
                     </div>
                 @endif
+            </div>
+            <div class="home-source-search-area">
+                <div class="movie-search-loading" data-home-source-search-loading role="status" aria-live="polite" aria-atomic="true" hidden>
+                    <span class="video-loading-dots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>
+                    <span class="movie-search-loading-copy">
+                        <strong data-home-source-search-title>Searching movie sources</strong>
+                        <small data-home-source-search-detail>Checking available matches.</small>
+                    </span>
+                </div>
+                <p class="home-source-search-feedback" data-home-source-search-feedback role="alert" hidden></p>
+                <div class="source-search-inline-results" data-source-search-results aria-live="polite"></div>
+                <div class="source-search-inline-results" data-home-series-results aria-live="polite"></div>
+                <section class="admin-panel library-managed-panel home-download-progress" data-home-download-progress
+                         data-movie-status-url="@can('add-movies'){{ route('admin.library.movies.imports.status') }}@endcan"
+                         data-series-status-url="@can('add-series'){{ route('admin.library.series.imports.status') }}@endcan"
+                         aria-labelledby="home-download-progress-title" hidden>
+                    <div class="library-managed-toolbar">
+                        <div>
+                            <div class="eyebrow">FRIENDS LIBRARY</div>
+                            <h2 id="home-download-progress-title">Download progress</h2>
+                        </div>
+                        <button class="text-button" type="button" data-home-download-refresh>Refresh <span aria-hidden="true">↻</span></button>
+                    </div>
+                    <p class="home-download-error" data-home-download-error role="status" hidden></p>
+                    <p class="home-download-empty" data-home-download-empty>Your download is being prepared.</p>
+                    <ul class="home-download-list" data-home-download-list></ul>
+                </section>
             </div>
         </section>
     </div>

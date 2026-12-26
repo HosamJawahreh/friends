@@ -12,6 +12,7 @@ use App\Support\MovieSourceAggregator;
 use App\Support\MovieSourceRegistry;
 use App\Support\OfficialMovieMetadataResolver;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
@@ -119,7 +120,7 @@ class MovieImportController extends Controller
         MovieImportIdentity $identity,
         MovieSourceRegistry $registry,
         OfficialMovieMetadataResolver $metadataResolver,
-    ): View|RedirectResponse {
+    ): View|RedirectResponse|JsonResponse {
         $data = $request->validate([
             'candidate' => ['required', 'string', 'max:20000'],
             'variant' => ['required', 'integer', 'min:0', 'max:20'],
@@ -128,7 +129,7 @@ class MovieImportController extends Controller
         try {
             $movie = json_decode(Crypt::decryptString($data['candidate']), true, 512, JSON_THROW_ON_ERROR);
         } catch (Throwable) {
-            return back()->withErrors(['candidate' => 'This movie preview has expired. Search again.']);
+            return $this->importError($request, 'candidate', 'This movie preview has expired. Search again.');
         }
 
         $variant = is_array($movie['quality_options'] ?? null)
@@ -139,7 +140,7 @@ class MovieImportController extends Controller
             || ! is_string($movie['title'] ?? null) || ! is_string($movie['source_url'] ?? null)
             || ! is_array($variant) || ! is_string($variant['quality'] ?? null)
             || preg_match('/^\d{3,4}p$/', $variant['quality']) !== 1) {
-            return back()->withErrors(['variant' => 'This download choice has expired. Select the movie again.']);
+            return $this->importError($request, 'variant', 'This download choice has expired. Select the movie again.');
         }
         $movie = $metadataResolver->enrich($movie);
 
@@ -174,7 +175,7 @@ class MovieImportController extends Controller
                 && preg_match('/^\d{3,4}p$/', $candidate['quality']) === 1;
         }));
         if ($candidates === []) {
-            return back()->withErrors(['variant' => 'This download choice has expired. Select the movie again.']);
+            return $this->importError($request, 'variant', 'This download choice has expired. Select the movie again.');
         }
         $primaryCandidate = $candidates[0];
 
@@ -183,15 +184,14 @@ class MovieImportController extends Controller
         $existingImport = MovieImport::query()->where('idempotency_key', $idempotencyKey)->first();
         if ($existingImport !== null) {
             if ($request->boolean('inline')) {
-                return redirect()->route('home')
-                    ->with('status', 'Movie import queued. The library will make it playable after FFprobe and FFmpeg verify the downloaded file.');
+                return $this->inlineImportQueued($request, $existingImport);
             }
 
             return $this->redirectAfterImport($movie)
                 ->with('status', 'Movie import queued. The library will make it playable after FFprobe and FFmpeg verify the downloaded file.');
         }
         if ($title === '' || mb_strlen($title) > 255 || $identity->exists($title)) {
-            return back()->withErrors(['candidate' => 'This movie is already in the library or cannot be imported.']);
+            return $this->importError($request, 'candidate', 'This movie is already in the library or cannot be imported.');
         }
 
         $displayTitle = $title;
@@ -248,18 +248,53 @@ class MovieImportController extends Controller
                     'error' => 'The independent movie import process could not be started.',
                 ]);
 
-                return $this->redirectAfterImport($movie)
-                    ->withErrors(['import' => 'The movie download could not be started. Check Recent downloads for the failed import and retry it.']);
+                $message = 'The movie download could not be started. Check Recent downloads for the failed import and retry it.';
+
+                if ($request->expectsJson()) {
+                    return response()->json([
+                        'message' => $message,
+                        'import_id' => (int) $import->getKey(),
+                    ], 500);
+                }
+
+                return $this->redirectAfterImport($movie)->withErrors(['import' => $message]);
             }
         }
 
         if ($request->boolean('inline')) {
-            return redirect()->route('home')
-                ->with('status', 'Movie import queued. The library will make it playable after FFprobe and FFmpeg verify the downloaded file.');
+            return $this->inlineImportQueued($request, $import);
         }
 
         return $this->redirectAfterImport($movie)
             ->with('status', 'Movie import queued. The library will make it playable after FFprobe and FFmpeg verify the downloaded file.');
+    }
+
+    private function inlineImportQueued(Request $request, MovieImport $import): JsonResponse|RedirectResponse
+    {
+        $message = 'Movie import queued. The library will make it playable after FFprobe and FFmpeg verify the downloaded file.';
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'import_id' => (int) $import->getKey(),
+                'title' => $import->title,
+                'status' => $import->status,
+                'message' => $message,
+            ], 202);
+        }
+
+        return redirect()->route('home')->with('status', $message);
+    }
+
+    private function importError(Request $request, string $field, string $message): JsonResponse|RedirectResponse
+    {
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => $message,
+                'errors' => [$field => [$message]],
+            ], 422);
+        }
+
+        return back()->withErrors([$field => $message]);
     }
 
     /** @param list<array<string, mixed>> $matches */
