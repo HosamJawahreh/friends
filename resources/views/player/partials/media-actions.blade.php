@@ -12,6 +12,9 @@
          data-media-actions
          data-subtitle-search-url="{{ $subtitleSearchUrl }}"
          data-subtitle-select-url="{{ $subtitleSelectUrl }}"
+         data-subtitle-preference-url="{{ route('account.subtitle-preference.update') }}"
+         data-subtitle-preference-saved="{{ __('Subtitle preference saved.') }}"
+         data-subtitle-preference-error="{{ __('Your subtitle preference could not be saved.') }}"
          data-video-download-url="{{ $videoDownloadUrl }}"
          data-csrf-token="{{ csrf_token() }}">
     @if (session('subtitle_download_error'))
@@ -24,6 +27,7 @@
             <select id="subtitle-options" data-subtitle-options>
                 <option value="off"
                         data-subtitle-choice="off"
+                        data-subtitle-preference-language="off"
                         @selected($selectedSubtitleChoice === 'off')>
                     {{ __('No Subtitles') }}
                 </option>
@@ -32,6 +36,7 @@
                             data-subtitle-choice="legacy"
                             data-subtitle-url="{{ $legacySubtitleUrl }}"
                             data-subtitle-language="{{ $legacySubtitleLanguageCode }}"
+                            data-subtitle-preference-language="{{ $legacySubtitleLanguageCode }}"
                             data-subtitle-name="{{ $subtitleLanguages[$legacySubtitleLanguageCode] ?? strtoupper($legacySubtitleLanguageCode) }}"
                             data-subtitle-label="{{ $subtitleLanguages[$legacySubtitleLanguageCode] ?? strtoupper($legacySubtitleLanguageCode) }}"
                             @selected($selectedSubtitleChoice === 'legacy')>
@@ -49,8 +54,10 @@
                             data-subtitle-choice="{{ $subtitleChoice }}"
                             data-subtitle-url="{{ route($mediaRoutePrefix.'.subtitle-tracks.show', [$mediaModel, $subtitleTrack]) }}"
                             data-subtitle-language="{{ $languageCode }}"
+                            data-subtitle-preference-language="{{ $languageCode }}"
                             data-subtitle-name="{{ $languageName }}"
-                            data-subtitle-label="{{ $subtitleTrack->label }}">
+                            data-subtitle-label="{{ $subtitleTrack->label }}"
+                            @selected($selectedSubtitleChoice === $subtitleChoice)>
                         {{ $languageName }} ({{ strtoupper($languageCode) }})
                     </option>
                 @endforeach

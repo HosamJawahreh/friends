@@ -47,6 +47,9 @@ Route::middleware(['auth', EnsureUserDeviceSession::class, EnsurePasswordChanged
     Route::post('/logout', [SessionController::class, 'destroy'])->name('logout');
     Route::get('/account', [AccountController::class, 'edit'])->name('account.edit');
     Route::patch('/account', [AccountController::class, 'update'])->name('account.update');
+    Route::patch('/account/subtitle-preference', [AccountController::class, 'updateSubtitlePreference'])
+        ->middleware('throttle:30,1')
+        ->name('account.subtitle-preference.update');
     Route::delete('/account/devices/{device}', [AccountController::class, 'destroyDevice'])
         ->name('account.devices.destroy');
     Route::get('/', [MovieController::class, 'index'])->name('home');

@@ -8,7 +8,9 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
-use Symfony\Component\Process\Exception\ProcessException;
+use Symfony\Component\Process\Exception\ProcessSignaledException;
+use Symfony\Component\Process\Exception\ProcessStartFailedException;
+use Symfony\Component\Process\Exception\ProcessTimedOutException;
 use Symfony\Component\Process\ExecutableFinder;
 use Symfony\Component\Process\Process;
 
@@ -66,6 +68,10 @@ class SubtitleAwareMediaDownload
         $sourcePath = $this->mediaLibrary->path($media->disk_path);
         abort_unless($sourcePath !== null && is_file($sourcePath) && is_readable($sourcePath), 404);
 
+        if (function_exists('set_time_limit')) {
+            set_time_limit(180);
+        }
+
         $subtitle = $this->selectedSubtitle($media, $selection);
         $sourceInfo = $this->probe($sourcePath);
         $hasEmbeddedSubtitles = collect($sourceInfo['streams'])
@@ -81,7 +87,6 @@ class SubtitleAwareMediaDownload
 
         $this->ensureMp4Container($sourceInfo, $subtitle !== null);
         $ffmpeg = $this->binary('ffmpeg');
-        $temporaryPath = $this->temporaryMp4Path();
         $arguments = [
             $ffmpeg,
             '-hide_banner',
@@ -132,20 +137,76 @@ class SubtitleAwareMediaDownload
         $arguments = [
             ...$arguments,
             '-movflags',
-            '+faststart',
+            '+frag_keyframe+empty_moov+default_base_moof',
             '-f',
             'mp4',
-            $temporaryPath,
+            'pipe:1',
         ];
 
         $process = new Process($arguments);
-        $process->setTimeout(21600);
+        $process->setTimeout(120);
+        $process->disableOutput();
+        if (function_exists('set_time_limit')) {
+            set_time_limit(180);
+        }
+        $initialOutput = '';
+        $pendingOutput = '';
+        $preflightComplete = false;
+        $streaming = false;
 
         try {
-            $process->run();
-        } catch (ProcessException $exception) {
-            $this->removeTemporaryFile($temporaryPath);
-            Log::warning('FFmpeg could not prepare the selected media download.', [
+            $process->start(function (string $type, string $buffer) use (
+                &$initialOutput,
+                &$pendingOutput,
+                &$preflightComplete,
+                &$streaming,
+                $process,
+            ): void {
+                if ($type !== Process::OUT || ! $preflightComplete) {
+                    return;
+                }
+
+                if ($streaming) {
+                    $this->writeDownloadChunk($buffer);
+
+                    if (connection_aborted() && $process->isRunning()) {
+                        $process->stop(1);
+                    }
+
+                    return;
+                }
+
+                if ($initialOutput === '') {
+                    $initialOutput = $buffer;
+
+                    return;
+                }
+
+                $pendingOutput .= $buffer;
+            });
+            $producedOutput = $process->waitUntil(function (string $type, string $buffer) use (
+                &$initialOutput,
+                &$pendingOutput,
+            ): bool {
+                if ($type !== Process::OUT) {
+                    return false;
+                }
+
+                if ($initialOutput === '') {
+                    $initialOutput = $buffer;
+                } else {
+                    $pendingOutput .= $buffer;
+                }
+
+                return true;
+            });
+            $preflightComplete = true;
+        } catch (ProcessStartFailedException|ProcessSignaledException|ProcessTimedOutException $exception) {
+            if ($process->isRunning()) {
+                $process->stop(1);
+            }
+
+            Log::warning('FFmpeg could not start a selected media download.', [
                 'media_type' => $media instanceof Movie ? 'movie' : 'episode',
                 'exception' => $exception::class,
             ]);
@@ -153,8 +214,9 @@ class SubtitleAwareMediaDownload
             throw $this->remuxFailure($subtitle !== null);
         }
 
-        if (! $process->isSuccessful() || ! is_file($temporaryPath) || filesize($temporaryPath) === 0) {
-            $this->removeTemporaryFile($temporaryPath);
+        if (! $producedOutput
+            || $initialOutput === ''
+            || (! $process->isRunning() && ! $process->isSuccessful())) {
             Log::warning('FFmpeg returned an invalid selected media download.', [
                 'media_type' => $media instanceof Movie ? 'movie' : 'episode',
                 'exit_code' => $process->getExitCode(),
@@ -163,16 +225,60 @@ class SubtitleAwareMediaDownload
             throw $this->remuxFailure($subtitle !== null);
         }
 
+        $process->setTimeout(21600);
         $downloadFilename = $subtitle === null
             ? $filename.'.mp4'
             : $filename.'-'.$subtitle['language'].'.mp4';
-        $response = response()->download($temporaryPath, $downloadFilename, [
+
+        return response()->streamDownload(function () use (
+            $process,
+            &$initialOutput,
+            &$pendingOutput,
+            &$streaming,
+        ): void {
+            if (function_exists('set_time_limit')) {
+                set_time_limit(0);
+            }
+            $this->writeDownloadChunk($initialOutput.$pendingOutput);
+            $initialOutput = '';
+            $pendingOutput = '';
+            $streaming = true;
+
+            try {
+                $process->wait(function (string $type, string $buffer) use ($process): void {
+                    if ($type !== Process::OUT) {
+                        return;
+                    }
+
+                    $this->writeDownloadChunk($buffer);
+
+                    if (connection_aborted() && $process->isRunning()) {
+                        $process->stop(1);
+                    }
+                });
+            } catch (ProcessSignaledException|ProcessStartFailedException|ProcessTimedOutException $exception) {
+                if ($process->isRunning()) {
+                    $process->stop(1);
+                }
+
+                Log::warning('FFmpeg stopped while streaming a selected media download.', [
+                    'exception' => $exception::class,
+                ]);
+
+                return;
+            }
+
+            if (! $process->isSuccessful()) {
+                Log::warning('FFmpeg returned an incomplete selected media download.', [
+                    'exit_code' => $process->getExitCode(),
+                ]);
+            }
+        }, $downloadFilename, [
             'Cache-Control' => 'private, no-store, max-age=0',
+            'Content-Type' => 'video/mp4',
+            'X-Accel-Buffering' => 'no',
             'X-Content-Type-Options' => 'nosniff',
         ]);
-        $response->deleteFileAfterSend(true);
-
-        return $response;
     }
 
     /**
@@ -243,7 +349,7 @@ class SubtitleAwareMediaDownload
 
         try {
             $process->run();
-        } catch (ProcessException $exception) {
+        } catch (ProcessStartFailedException|ProcessSignaledException|ProcessTimedOutException $exception) {
             Log::warning('FFprobe could not inspect a selected media download.', [
                 'exception' => $exception::class,
             ]);
@@ -305,32 +411,19 @@ class SubtitleAwareMediaDownload
         return $binary;
     }
 
-    private function temporaryMp4Path(): string
+    private function writeDownloadChunk(string $chunk): void
     {
-        $stagingPath = tempnam(sys_get_temp_dir(), 'friends-media-download-');
-
-        if ($stagingPath === false) {
-            throw new SubtitleDownloadException('A temporary media download could not be created.');
+        if ($chunk === '') {
+            return;
         }
 
-        $temporaryPath = $stagingPath.'.mp4';
+        echo $chunk;
 
-        if (! rename($stagingPath, $temporaryPath)) {
-            $this->removeTemporaryFile($stagingPath);
-
-            throw new SubtitleDownloadException('A temporary media download could not be created.');
+        if (ob_get_level() > 0) {
+            ob_flush();
         }
 
-        return $temporaryPath;
-    }
-
-    private function removeTemporaryFile(string $path): void
-    {
-        if (is_file($path) && ! unlink($path)) {
-            Log::error('A temporary subtitle-aware media download could not be removed.', [
-                'path' => $path,
-            ]);
-        }
+        flush();
     }
 
     private function remuxFailure(bool $embeddingSubtitle): SubtitleDownloadException

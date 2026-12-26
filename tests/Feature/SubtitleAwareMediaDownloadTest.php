@@ -61,13 +61,24 @@ class SubtitleAwareMediaDownloadTest extends TestCase
             $response = $this->actingAs($user)
                 ->get(route('movies.download', $movie).'?subtitle='.$subtitle['choice'])
                 ->assertOk()
-                ->assertHeader('Content-Type', 'video/mp4');
+                ->assertHeader('Content-Type', 'video/mp4')
+                ->assertStreamed();
             $this->assertStringContainsString(
                 'filename='.$subtitle['filename'],
                 (string) $response->headers->get('Content-Disposition'),
             );
-            $temporaryPath = $response->baseResponse->getFile()->getPathname();
-            $downloadStreams = $this->probe($ffprobe, $temporaryPath)['streams'];
+
+            $downloadedBytes = $response->streamedContent();
+            $this->assertNotSame('', $downloadedBytes);
+            $downloadPath = tempnam(sys_get_temp_dir(), 'friends-test-download-');
+            $this->assertNotFalse($downloadPath);
+            file_put_contents($downloadPath, $downloadedBytes);
+
+            try {
+                $downloadStreams = $this->probe($ffprobe, $downloadPath)['streams'];
+            } finally {
+                unlink($downloadPath);
+            }
             $originalAudioVideoStreams = array_values(array_map(
                 static fn (array $stream): array => [
                     'codec_type' => $stream['codec_type'],
@@ -98,14 +109,6 @@ class SubtitleAwareMediaDownloadTest extends TestCase
             $this->assertSame('mov_text', $subtitleStreams[0]['codec_name']);
             $this->assertSame($subtitle['language'], $subtitleStreams[0]['tags']['language'] ?? null);
             $this->assertSame($sourceHash, hash_file('sha256', $absoluteSourcePath));
-
-            ob_start();
-            $response->baseResponse->sendContent();
-            $downloadedBytes = ob_get_clean();
-
-            $this->assertIsString($downloadedBytes);
-            $this->assertNotSame('', $downloadedBytes);
-            $this->assertFileDoesNotExist($temporaryPath);
         }
 
         $this->assertEqualsCanonicalizing(
@@ -187,6 +190,49 @@ class SubtitleAwareMediaDownloadTest extends TestCase
         $this->assertSame(1, preg_match('/<option value="legacy"[^>]*selected/', $failurePage->getContent()));
 
         $this->assertSame($sourceContents, file_get_contents($absoluteSourcePath));
+        $this->assertEqualsCanonicalizing(
+            [$sourcePath, 'movies/test-movie.ar.srt'],
+            Storage::disk('local')->allFiles(),
+        );
+    }
+
+    public function test_ffmpeg_start_failure_returns_a_friendly_error_without_creating_a_video_copy(): void
+    {
+        Storage::fake('local');
+        [$ffmpeg, $ffprobe] = $this->mediaBinaries();
+        config([
+            'services.ffmpeg_binary' => '/usr/bin/false',
+            'services.ffprobe_binary' => $ffprobe,
+        ]);
+
+        $sourcePath = 'movies/test-movie.mp4';
+        $absoluteSourcePath = Storage::disk('local')->path($sourcePath);
+        Storage::disk('local')->makeDirectory('movies');
+        $this->createSampleVideo($ffmpeg, $absoluteSourcePath);
+        $sourceHash = hash_file('sha256', $absoluteSourcePath);
+        $movie = Movie::query()->create([
+            'title' => 'Test Movie',
+            'filename' => 'test-movie.mp4',
+            'disk_path' => $sourcePath,
+            'file_size_bytes' => filesize($absoluteSourcePath),
+            'subtitle_path' => 'movies/test-movie.ar.srt',
+            'subtitle_language' => 'ar',
+            'is_available' => true,
+        ]);
+        Storage::disk('local')->put(
+            'movies/test-movie.ar.srt',
+            "1\n00:00:00,200 --> 00:00:00,800\nمرحبا\n",
+        );
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('movies.download', $movie).'?subtitle=legacy')
+            ->assertRedirect(route('movies.show', $movie))
+            ->assertSessionHas(
+                'subtitle_download_error',
+                'The selected subtitle could not be embedded while preserving the original audio and video. No alternate version was downloaded.',
+            );
+
+        $this->assertSame($sourceHash, hash_file('sha256', $absoluteSourcePath));
         $this->assertEqualsCanonicalizing(
             [$sourcePath, 'movies/test-movie.ar.srt'],
             Storage::disk('local')->allFiles(),

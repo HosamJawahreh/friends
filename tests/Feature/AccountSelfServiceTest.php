@@ -109,6 +109,40 @@ class AccountSelfServiceTest extends TestCase
         self::assertTrue(Hash::check($newPassword, $user->password));
     }
 
+    public function test_users_can_save_only_supported_subtitle_language_preferences(): void
+    {
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->patchJson(route('account.subtitle-preference.update'), ['language' => 'ru'])
+            ->assertOk()
+            ->assertJson([
+                'status' => 'saved',
+                'preferred_subtitle_language' => 'ru',
+            ]);
+
+        $this->assertDatabaseHas('users', [
+            'id' => $user->id,
+            'preferred_subtitle_language' => 'ru',
+        ]);
+
+        $this->actingAs($user)
+            ->patchJson(route('account.subtitle-preference.update'), ['language' => 'xx'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('language');
+
+        $this->assertDatabaseHas('users', [
+            'id' => $user->id,
+            'preferred_subtitle_language' => 'ru',
+        ]);
+    }
+
+    public function test_guests_cannot_update_subtitle_language_preferences(): void
+    {
+        $this->patch(route('account.subtitle-preference.update'), ['language' => 'ru'])
+            ->assertRedirect(route('login'));
+    }
+
     public function test_new_accounts_must_set_a_new_password_before_accessing_the_library(): void
     {
         $user = User::factory()->create([

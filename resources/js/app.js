@@ -167,6 +167,7 @@ if (playerPage && video) {
     const mediaActions = document.querySelector('[data-media-actions]');
     const subtitleOptions = document.querySelector('[data-subtitle-options]');
     const subtitleDownload = document.querySelector('[data-subtitle-download]');
+    let subtitlePreferenceSave = Promise.resolve();
     const subtitleSearchToggle = document.querySelector('[data-subtitle-search-toggle]');
     const subtitleSearchPanel = document.querySelector('[data-subtitle-search-panel]');
     const subtitleSearchForm = document.querySelector('[data-subtitle-search-form]');
@@ -454,6 +455,43 @@ if (playerPage && video) {
         }
     };
 
+    const persistSubtitlePreference = (choice) => {
+        const option = getSubtitleChoice(choice);
+        const language = option?.dataset.subtitlePreferenceLanguage;
+        const preferenceUrl = mediaActions?.dataset.subtitlePreferenceUrl;
+        if (!language || !preferenceUrl) {
+            return;
+        }
+
+        subtitlePreferenceSave = subtitlePreferenceSave
+            .then(async () => {
+                const response = await fetch(preferenceUrl, {
+                    method: 'PATCH',
+                    credentials: 'same-origin',
+                    headers: {
+                        Accept: 'application/json',
+                        'Content-Type': 'application/json',
+                        'X-CSRF-TOKEN': mediaActions.dataset.csrfToken || '',
+                    },
+                    body: JSON.stringify({ language }),
+                });
+                if (!response.ok) {
+                    throw new Error(`Subtitle preference update failed (${response.status}).`);
+                }
+
+                if (selectedSubtitleChoice === choice && status) {
+                    status.textContent = mediaActions.dataset.subtitlePreferenceSaved || 'Subtitle preference saved.';
+                }
+            })
+            .catch((error) => {
+                console.error(error);
+                if (selectedSubtitleChoice === choice && status) {
+                    status.textContent = mediaActions.dataset.subtitlePreferenceError
+                        || 'Your subtitle preference could not be saved.';
+                }
+            });
+    };
+
     const updateCaptions = () => {
         const captionTracks = Array.from(video.textTracks).filter((track) => ['captions', 'subtitles'].includes(track.kind));
         for (const track of captionTracks) {
@@ -581,6 +619,7 @@ if (playerPage && video) {
         option.dataset.subtitleChoice = option.value;
         option.dataset.subtitleUrl = track.playback_url;
         option.dataset.subtitleLanguage = String(track.language || '').toLowerCase();
+        option.dataset.subtitlePreferenceLanguage = option.dataset.subtitleLanguage;
         option.dataset.subtitleName = track.language_name || track.language;
         option.dataset.subtitleLabel = track.label || track.language_name || track.language;
         option.textContent = `${option.dataset.subtitleName} (${option.dataset.subtitleLanguage.toUpperCase()})`;
@@ -760,6 +799,7 @@ if (playerPage && video) {
             selectedSubtitleChoice = choice;
             updateSubtitleSelection();
             selectSubtitleChoice(trackButton);
+            persistSubtitlePreference(choice);
             button.remove();
             setSubtitleSearchMessage(
                 `${track.language_name || track.language} subtitle found, validated, and added.`,
@@ -912,6 +952,7 @@ if (playerPage && video) {
         selectedSubtitleChoice = button.dataset.subtitleChoice;
         updateSubtitleSelection();
         selectSubtitleChoice(button);
+        persistSubtitlePreference(selectedSubtitleChoice);
         showControls();
     });
     video.textTracks?.addEventListener('addtrack', updateCaptions);

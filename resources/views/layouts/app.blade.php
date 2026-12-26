@@ -160,6 +160,11 @@
                     <div class="site-footer-brand">
                         <span>{{ __('Made for the people who know every line.') }}</span>
                         <span>{{ __('FRIENDS TV · YOUR PRIVATE LIBRARY') }}</span>
+                        <a class="site-footer-support-link" href="mailto:support@friendstv.online">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.5h18v13H3z"/><path d="m3.5 6 8.5 7 8.5-7"/></svg>
+                            <span>{{ __('Support') }}</span>
+                            <strong>support@friendstv.online</strong>
+                        </a>
                     </div>
                 </div>
                 <div class="footer-app-downloads" hidden>

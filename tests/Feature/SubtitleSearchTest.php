@@ -232,6 +232,100 @@ class SubtitleSearchTest extends TestCase
         }
     }
 
+    public function test_saved_subtitle_language_is_used_across_movies_and_episodes_with_provider_fallbacks(): void
+    {
+        Storage::fake('local');
+        $user = User::factory()->create();
+        $this->actingAs($user)
+            ->patchJson(route('account.subtitle-preference.update'), ['language' => 'ru'])
+            ->assertOk();
+
+        $movie = $this->createMovie('Preferred Movie');
+        $movieSubtitlePath = 'user-subtitles/movie/'.$movie->id.'/preferred.ru.srt';
+        Storage::disk('local')->put(
+            $movieSubtitlePath,
+            "1\n00:00:01,000 --> 00:00:02,000\nПривет\n",
+        );
+        $movieTrack = $movie->subtitleTracks()->create([
+            'language' => 'ru',
+            'language_name' => 'Russian',
+            'label' => 'Russian subtitles',
+            'disk_path' => $movieSubtitlePath,
+            'subtitle_format' => 'srt',
+            'validation_status' => 'validated',
+            'content_hash' => hash('sha256', "1\n00:00:01,000 --> 00:00:02,000\nПривет\n"),
+        ]);
+
+        $series = Series::factory()->create([
+            'title' => 'Preferred Series',
+            'slug' => 'preferred-series',
+        ]);
+        $episode = $series->episodes()->create([
+            'season_number' => 1,
+            'episode_number' => 1,
+            'title' => 'Preferred Episode',
+            'filename' => 'Preferred.Series.S01E01.mp4',
+            'disk_path' => 'series/preferred-series/Preferred.Series.S01E01.mp4',
+            'is_available' => true,
+        ]);
+        $episodeSubtitlePath = 'user-subtitles/episode/'.$episode->id.'/preferred.ru.srt';
+        Storage::disk('local')->put(
+            $episodeSubtitlePath,
+            "1\n00:00:01,000 --> 00:00:02,000\nПривет\n",
+        );
+        $episodeTrack = $episode->subtitleTracks()->create([
+            'language' => 'ru',
+            'language_name' => 'Russian',
+            'label' => 'Russian subtitles',
+            'disk_path' => $episodeSubtitlePath,
+            'subtitle_format' => 'srt',
+            'validation_status' => 'validated',
+            'content_hash' => hash('sha256', "1\n00:00:01,000 --> 00:00:02,000\nПривет\n"),
+        ]);
+
+        $this->get(route('movies.show', $movie))
+            ->assertOk()
+            ->assertSee('value="track-'.$movieTrack->id.'"', false)
+            ->assertSee('<option value="track-'.$movieTrack->id.'"', false)
+            ->assertSee('selected', false)
+            ->assertSee('<track kind="subtitles" src="'.route('movies.subtitle-tracks.show', [$movie, $movieTrack]).'" srclang="ru"', false);
+
+        $this->get(route('episodes.show', $episode))
+            ->assertOk()
+            ->assertSee('<option value="track-'.$episodeTrack->id.'"', false)
+            ->assertSee('<track kind="subtitles" src="'.route('episodes.subtitle-tracks.show', [$episode, $episodeTrack]).'" srclang="ru"', false);
+
+        $fallbackMovie = $this->createMovie('Preferred QFilm Movie');
+        $arabicSubtitlePath = 'movies/preferred-qfilm.ar.srt';
+        Storage::disk('local')->put(
+            $arabicSubtitlePath,
+            "1\n00:00:01,000 --> 00:00:02,000\nمرحبا\n",
+        );
+        $fallbackMovie->update([
+            'subtitle_path' => $arabicSubtitlePath,
+            'subtitle_language' => 'ar',
+            'source_metadata' => ['selected_provider' => 'QFilm'],
+        ]);
+
+        $this->get(route('movies.show', $fallbackMovie))
+            ->assertOk()
+            ->assertSee('<option value="legacy"', false)
+            ->assertSee('<track kind="subtitles" src="'.route('movies.subtitle', $fallbackMovie).'" srclang="ar"', false);
+
+        $filmohubMovie = $this->createMovie('Preferred Filmohub Movie');
+        $filmohubMovie->update([
+            'subtitle_path' => $arabicSubtitlePath,
+            'subtitle_language' => 'ar',
+            'source_metadata' => ['selected_provider' => 'Filmohub'],
+        ]);
+
+        $filmohubHtml = $this->get(route('movies.show', $filmohubMovie))
+            ->assertOk()
+            ->getContent();
+        $this->assertSame(1, preg_match('/<option value="off"[^>]*selected/', $filmohubHtml));
+        $this->assertStringNotContainsString('<track kind="subtitles"', $filmohubHtml);
+    }
+
     public function test_filmohub_and_audio_metadata_do_not_auto_select_an_arabic_subtitle(): void
     {
         Storage::fake('local');

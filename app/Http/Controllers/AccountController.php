@@ -3,7 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Models\UserDeviceSession;
+use App\Support\SubtitleSearchService;
 use App\Support\UserDeviceSessions;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -62,6 +64,22 @@ class AccountController extends Controller
         $user->save();
 
         return redirect()->route('account.edit')->with('status', 'Your account details were updated.');
+    }
+
+    public function updateSubtitlePreference(Request $request, SubtitleSearchService $subtitleSearch): JsonResponse
+    {
+        $data = $request->validate([
+            'language' => ['required', 'string', Rule::in(['off', ...array_keys($subtitleSearch->languageOptions())])],
+        ]);
+
+        $user = $request->user();
+        $user->preferred_subtitle_language = $data['language'];
+        $user->save();
+
+        return response()->json([
+            'status' => 'saved',
+            'preferred_subtitle_language' => $user->preferred_subtitle_language,
+        ]);
     }
 
     public function destroyDevice(Request $request, UserDeviceSession $device, UserDeviceSessions $deviceSessions): RedirectResponse

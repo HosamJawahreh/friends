@@ -6,6 +6,7 @@ use App\Models\Movie;
 use App\Models\SubtitleTrack;
 use App\Support\PrivateMediaLibrary;
 use App\Support\SubtitleAwareMediaDownload;
+use App\Support\SubtitleChoiceResolver;
 use App\Support\SubtitleDownloadException;
 use App\Support\SubtitleSearchService;
 use Illuminate\Database\Eloquent\Builder;
@@ -178,6 +179,7 @@ class MovieController extends Controller
         Movie $movie,
         SubtitleSearchService $subtitleSearch,
         PrivateMediaLibrary $mediaLibrary,
+        SubtitleChoiceResolver $subtitleChoiceResolver,
     ): View {
         abort_unless($movie->is_available, 404);
 
@@ -219,22 +221,31 @@ class MovieController extends Controller
                 ?? $movie->source_metadata['provider']
                 ?? ''
         )));
-        $selectedSubtitleChoice = $legacyArabicSubtitleAvailable
-            && in_array($provider, ['qfilm', 'akwam'], true)
-                ? 'legacy'
-                : 'off';
         $requestedSubtitleChoice = $request->session()->get('selected_subtitle_choice');
-        if ($requestedSubtitleChoice === 'off'
-            || ($requestedSubtitleChoice === 'legacy' && $legacyArabicSubtitleAvailable)
-            || (is_string($requestedSubtitleChoice)
-                && preg_match('/\Atrack-([1-9][0-9]*)\z/', $requestedSubtitleChoice, $matches) === 1
-                && $subtitleTracks->contains(
-                    fn (SubtitleTrack $track): bool => (int) $track->getKey() === (int) $matches[1],
-                ))) {
-            $selectedSubtitleChoice = $requestedSubtitleChoice;
-        }
-        $subtitleUrl = $selectedSubtitleChoice === 'legacy' ? $legacySubtitleUrl : null;
-        $subtitleLanguage = $selectedSubtitleChoice === 'legacy' ? 'ar' : 'en';
+        $selectedSubtitleChoice = $subtitleChoiceResolver->resolve(
+            $request->user()->preferred_subtitle_language,
+            $subtitleTracks,
+            $legacyArabicSubtitleAvailable,
+            in_array($provider, ['qfilm', 'akwam'], true),
+            is_string($requestedSubtitleChoice) ? $requestedSubtitleChoice : null,
+        );
+        $selectedTrack = preg_match('/\Atrack-([1-9][0-9]*)\z/', $selectedSubtitleChoice, $matches) === 1
+            ? $subtitleTracks->first(
+                fn (SubtitleTrack $track): bool => (int) $track->getKey() === (int) $matches[1],
+            )
+            : null;
+        $subtitleUrl = match (true) {
+            $selectedSubtitleChoice === 'legacy' => $legacySubtitleUrl,
+            $selectedTrack instanceof SubtitleTrack => route('movies.subtitle-tracks.show', [$movie, $selectedTrack]),
+            default => null,
+        };
+        $subtitleLanguages = $subtitleSearch->languageOptions();
+        $subtitleLanguage = $selectedTrack instanceof SubtitleTrack
+            ? strtolower($selectedTrack->language)
+            : ($selectedSubtitleChoice === 'legacy' ? 'ar' : 'en');
+        $subtitleLabel = $selectedTrack instanceof SubtitleTrack
+            ? ($selectedTrack->label ?: ($selectedTrack->language_name ?: strtoupper($subtitleLanguage)))
+            : ($subtitleLanguages[$subtitleLanguage] ?? 'Subtitles');
 
         return view('movies.show', [
             'movie' => $movie,
@@ -244,9 +255,9 @@ class MovieController extends Controller
             'selectedSubtitleChoice' => $selectedSubtitleChoice,
             'subtitleUrl' => $subtitleUrl,
             'subtitleLanguage' => $subtitleLanguage,
-            'subtitleLabel' => $subtitleSearch->languageOptions()[$subtitleLanguage] ?? 'Subtitles',
+            'subtitleLabel' => $subtitleLabel,
             'legacySubtitleUrl' => $legacySubtitleUrl,
-            'subtitleLanguages' => $subtitleSearch->languageOptions(),
+            'subtitleLanguages' => $subtitleLanguages,
         ]);
     }
 

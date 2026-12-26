@@ -33,7 +33,9 @@ class CatalogTest extends TestCase
             ->assertSee('href="'.asset('downloads/friends-tv.apk').'"', false)
             ->assertSee('download="friends-tv.apk"', false)
             ->assertSee('href="'.asset('downloads/friends-tv-smart-screen.apk').'"', false)
-            ->assertSee('download="friends-tv-smart-screen.apk"', false);
+            ->assertSee('download="friends-tv-smart-screen.apk"', false)
+            ->assertSee('href="mailto:support@friendstv.online"', false)
+            ->assertSeeText('support@friendstv.online');
     }
 
     public function test_home_offers_a_friends_library_button_without_resume_progress(): void

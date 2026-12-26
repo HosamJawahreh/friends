@@ -59,6 +59,10 @@ class PrivateMediaLibrary
         abort_if($handle === false, 404);
 
         return response()->streamDownload(function () use ($handle): void {
+            if (function_exists('set_time_limit')) {
+                set_time_limit(0);
+            }
+
             $this->streamFile($handle, 0, null);
         }, $filename, [
             'Cache-Control' => 'private, no-store, max-age=0',
