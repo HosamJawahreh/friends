@@ -185,7 +185,7 @@
                         <div class="eyebrow">NO MATCHES FOUND</div>
                         <h2>No matches for this title</h2>
                         <p>Try adding the release year or searching with an alternate title.</p>
-                        <a href="{{ route('admin.library.movies.create') }}">Search another title <span aria-hidden="true">→</span></a>
+                        <a href="{{ route('home') }}#movie-search">Search another title <span aria-hidden="true">→</span></a>
                     @endif
                 </div>
             </section>

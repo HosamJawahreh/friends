@@ -3234,16 +3234,20 @@ const homeSourceSearchTitle = homeSourceSearchLoading?.querySelector('[data-home
 const homeSourceSearchDetail = homeSourceSearchLoading?.querySelector('[data-home-source-search-detail]');
 const homeSourceSearchFeedback = document.querySelector('[data-home-source-search-feedback]');
 const homeSeriesResults = document.querySelector('[data-home-series-results]');
+let isHomeSourceSearchPending = false;
 
 for (const button of homeSourceSearchButtons) {
     button.addEventListener('click', async () => {
-        if (!(button instanceof HTMLButtonElement) || button.disabled) return;
+        if (!(button instanceof HTMLButtonElement) || isHomeSourceSearchPending) return;
 
         const mediaType = button.dataset.homeSourceSearch;
         const query = button.dataset.searchQuery || '';
         if (!['movie', 'series'].includes(mediaType) || !query) return;
 
-        button.disabled = true;
+        isHomeSourceSearchPending = true;
+        homeSourceSearchButtons.forEach((searchButton) => {
+            searchButton.disabled = true;
+        });
         if (homeSourceSearchFeedback) {
             homeSourceSearchFeedback.textContent = '';
             homeSourceSearchFeedback.hidden = true;
@@ -3304,7 +3308,10 @@ for (const button of homeSourceSearchButtons) {
                 homeSourceSearchFeedback.hidden = false;
             }
         } finally {
-            button.disabled = false;
+            isHomeSourceSearchPending = false;
+            homeSourceSearchButtons.forEach((searchButton) => {
+                searchButton.disabled = false;
+            });
             if (homeSourceSearchLoading) homeSourceSearchLoading.hidden = true;
         }
     });
@@ -3338,6 +3345,7 @@ document.addEventListener('submit', async (event) => {
         }
 
         await refreshHomeDownloadProgress();
+        homeDownloadProgress?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
         if (button) {
             button.textContent = 'Download started';
             button.disabled = true;
@@ -3394,6 +3402,7 @@ document.addEventListener('submit', async (event) => {
             }
 
             await refreshHomeDownloadProgress();
+            homeDownloadProgress?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
             if (button) {
                 button.textContent = 'Download started';
                 button.disabled = true;
