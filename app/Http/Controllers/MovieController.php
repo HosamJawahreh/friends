@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Movie;
+use App\Models\SubtitleTrack;
 use App\Support\PrivateMediaLibrary;
 use App\Support\SubtitleSearchService;
 use Illuminate\Database\Eloquent\Builder;
@@ -170,18 +171,46 @@ class MovieController extends Controller
         ]);
     }
 
-    public function show(Request $request, Movie $movie, SubtitleSearchService $subtitleSearch): View
-    {
+    public function show(
+        Request $request,
+        Movie $movie,
+        SubtitleSearchService $subtitleSearch,
+        PrivateMediaLibrary $mediaLibrary,
+    ): View {
         abort_unless($movie->is_available, 404);
 
         $progress = $request->user()->movieWatchProgress()
             ->where('movie_id', $movie->id)
             ->first();
-        $subtitleTracks = $movie->subtitleTracks()->orderByDesc('created_at')->orderByDesc('id')->get();
-        $selectedSubtitleTrack = $movie->subtitle_path ? null : $subtitleTracks->first();
+        $subtitleTracks = $movie->subtitleTracks()
+            ->where('validation_status', 'validated')
+            ->orderBy('created_at')
+            ->orderBy('id')
+            ->get()
+            ->filter(function (SubtitleTrack $track) use ($mediaLibrary): bool {
+                $path = $mediaLibrary->path($track->disk_path);
+
+                return $path !== null
+                    && is_file($path)
+                    && is_readable($path)
+                    && in_array(strtolower(pathinfo($path, PATHINFO_EXTENSION)), ['srt', 'vtt'], true);
+            })
+            ->values();
+        $legacySubtitlePath = $movie->subtitle_path
+            ? $mediaLibrary->path($movie->subtitle_path)
+            : null;
+        $legacySubtitleAvailable = $legacySubtitlePath !== null
+            && is_file($legacySubtitlePath)
+            && is_readable($legacySubtitlePath)
+            && in_array(strtolower(pathinfo($legacySubtitlePath, PATHINFO_EXTENSION)), ['srt', 'vtt'], true);
+        $legacySubtitleUrl = $legacySubtitleAvailable ? route('movies.subtitle', $movie) : null;
+        $legacySubtitleDownloadUrl = $legacySubtitleAvailable ? route('movies.subtitle.download', $movie) : null;
+        $selectedSubtitleTrack = $legacySubtitleAvailable ? null : $subtitleTracks->last();
         $subtitleUrl = $selectedSubtitleTrack !== null
             ? route('movies.subtitle-tracks.show', [$movie, $selectedSubtitleTrack])
-            : ($movie->subtitle_path ? route('movies.subtitle', $movie) : null);
+            : $legacySubtitleUrl;
+        $subtitleLanguage = $selectedSubtitleTrack?->language
+            ?? ($legacySubtitleAvailable ? strtolower($movie->subtitle_language ?: 'en') : 'en');
 
         return view('movies.show', [
             'movie' => $movie,
@@ -190,9 +219,13 @@ class MovieController extends Controller
             'subtitleTracks' => $subtitleTracks,
             'selectedSubtitleTrack' => $selectedSubtitleTrack,
             'subtitleUrl' => $subtitleUrl,
-            'subtitleLanguage' => $selectedSubtitleTrack?->language ?? $movie->subtitle_language ?? 'en',
+            'subtitleLanguage' => $subtitleLanguage,
             'subtitleLabel' => $selectedSubtitleTrack?->label
-                ?? ($movie->subtitle_language === 'ar' ? 'Arabic' : 'Subtitles'),
+                ?? ($legacySubtitleAvailable
+                    ? ($subtitleSearch->languageOptions()[$subtitleLanguage] ?? strtoupper($subtitleLanguage))
+                    : 'Subtitles'),
+            'legacySubtitleUrl' => $legacySubtitleUrl,
+            'legacySubtitleDownloadUrl' => $legacySubtitleDownloadUrl,
             'subtitleLanguages' => $subtitleSearch->languageOptions(),
         ]);
     }

@@ -252,7 +252,7 @@ class PlaybackTest extends TestCase
             ->assertDontSee('id="captions-toggle"', false)
             ->assertSee('data-subtitle-choice="off"', false)
             ->assertSee('Find another subtitle language')
-            ->assertSee('aria-label="Download video"', false)
+            ->assertSee('aria-label="Download original video"', false)
             ->assertSee('Episode 1');
     }
 

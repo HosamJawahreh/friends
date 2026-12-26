@@ -26,6 +26,13 @@ class SubtitleReleaseMatcher
         ],
     ];
 
+    public function hasFeatures(?string $release): bool
+    {
+        return is_string($release)
+            && trim($release) !== ''
+            && $this->features($release) !== [];
+    }
+
     public function matches(?string $videoRelease, ?string $subtitleRelease): bool
     {
         if (! is_string($videoRelease) || trim($videoRelease) === ''

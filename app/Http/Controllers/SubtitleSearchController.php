@@ -40,6 +40,7 @@ class SubtitleSearchController extends Controller
             $track,
             route('movies.subtitle-tracks.show', [$movie, $track]),
             route('movies.subtitle-tracks.download', [$movie, $track]),
+            $search,
         ));
     }
 
@@ -73,6 +74,7 @@ class SubtitleSearchController extends Controller
             $track,
             route('episodes.subtitle-tracks.show', [$episode, $track]),
             route('episodes.subtitle-tracks.download', [$episode, $track]),
+            $search,
         ));
     }
 
@@ -81,7 +83,7 @@ class SubtitleSearchController extends Controller
      *     status: 'available'|'no_match'|'not_configured'|'unavailable',
      *     search_id: string|null,
      *     partial: bool,
-     *     results: list<array{index: int, language: string, label: string, filename: string}>
+     *     results: list<array{index: int, language: string, language_code: string, label: string, filename: string, provider: string, release_name: string, uploader: ?string}>
      * } $result
      */
     private function searchResponse(array $result): JsonResponse
@@ -90,7 +92,7 @@ class SubtitleSearchController extends Controller
             return response()->json([
                 'status' => $result['status'],
                 'message' => $result['status'] === 'not_configured'
-                    ? 'Alternate subtitle search is not configured.'
+                    ? 'Subtitle providers are not configured.'
                     : 'Subtitle search is temporarily unavailable. Try again later.',
             ], 503);
         }
@@ -98,13 +100,26 @@ class SubtitleSearchController extends Controller
         return response()->json($result);
     }
 
-    private function trackPayload(SubtitleTrack $track, string $playbackUrl, string $downloadUrl): array
-    {
+    private function trackPayload(
+        SubtitleTrack $track,
+        string $playbackUrl,
+        string $downloadUrl,
+        SubtitleSearchService $search,
+    ): array {
+        $languageCode = strtolower($track->language);
+        $languageName = $track->language_name
+            ?: ($search->languageOptions()[$languageCode] ?? strtoupper($languageCode));
+
         return [
             'track' => [
                 'id' => $track->getKey(),
-                'language' => $track->language,
+                'language' => $languageCode,
+                'language_name' => $languageName,
                 'label' => $track->label,
+                'release_name' => $track->release_name,
+                'uploader' => $track->uploader,
+                'format' => strtoupper($track->subtitle_format ?: pathinfo($track->disk_path, PATHINFO_EXTENSION)),
+                'validation_status' => $track->validation_status,
                 'playback_url' => $playbackUrl,
                 'download_url' => $downloadUrl,
             ],

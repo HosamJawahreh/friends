@@ -49,6 +49,7 @@ class SubtitleTrackController extends Controller
 
     private function playbackResponse(SubtitleTrack $track, PrivateMediaLibrary $mediaLibrary): Response
     {
+        abort_unless($track->validation_status === 'validated', 404);
         $path = $mediaLibrary->path($track->disk_path);
         abort_unless(
             $path !== null
@@ -73,6 +74,7 @@ class SubtitleTrackController extends Controller
 
     private function downloadResponse(SubtitleTrack $track, string $mediaTitle, PrivateMediaLibrary $mediaLibrary): StreamedResponse
     {
+        abort_unless($track->validation_status === 'validated', 404);
         $extension = strtolower(pathinfo($track->disk_path, PATHINFO_EXTENSION));
         abort_unless(in_array($extension, ['srt', 'vtt'], true), 404);
         $filename = Str::slug($mediaTitle.'-'.$track->language);

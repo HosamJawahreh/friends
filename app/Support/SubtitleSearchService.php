@@ -69,7 +69,7 @@ class SubtitleSearchService
      *     status: 'available'|'no_match'|'not_configured'|'unavailable',
      *     search_id: string|null,
      *     partial: bool,
-     *     results: list<array{index: int, language: string, label: string, filename: string}>
+     *     results: list<array{index: int, language: string, language_code: string, label: string, filename: string, provider: string, release_name: string, uploader: ?string}>
      * }
      */
     public function searchMovie(User $user, Movie $movie, ?string $language): array
@@ -77,6 +77,7 @@ class SubtitleSearchService
         $metadata = $movie->source_metadata ?? [];
         $year = is_numeric($metadata['year'] ?? null) ? (int) $metadata['year'] : null;
         $imdbId = $metadata['imdb_id'] ?? $metadata['imdb'] ?? null;
+        $releaseName = trim($movie->filename);
 
         return $this->search(
             $user,
@@ -88,6 +89,7 @@ class SubtitleSearchService
             null,
             null,
             $language,
+            $releaseName === '' ? null : $releaseName,
         );
     }
 
@@ -96,7 +98,7 @@ class SubtitleSearchService
      *     status: 'available'|'no_match'|'not_configured'|'unavailable',
      *     search_id: string|null,
      *     partial: bool,
-     *     results: list<array{index: int, language: string, label: string, filename: string}>
+     *     results: list<array{index: int, language: string, language_code: string, label: string, filename: string, provider: string, release_name: string, uploader: ?string}>
      * }
      */
     public function searchEpisode(User $user, Episode $episode, ?string $language): array
@@ -104,17 +106,22 @@ class SubtitleSearchService
         $episode->loadMissing('series');
         $series = $episode->series;
         abort_unless($series !== null, 404);
+        $metadata = $series->imports()->latest('id')->first(['source_metadata'])?->source_metadata ?? [];
+        $year = is_numeric($metadata['year'] ?? null) ? (int) $metadata['year'] : null;
+        $imdbId = $metadata['imdb_id'] ?? $metadata['imdb'] ?? null;
+        $releaseName = trim($episode->filename);
 
         return $this->search(
             $user,
             'episode',
             (int) $episode->getKey(),
             $series->title,
-            null,
-            null,
+            $year,
+            is_string($imdbId) ? $imdbId : null,
             $episode->season_number,
             $episode->episode_number,
             $language,
+            $releaseName === '' ? null : $releaseName,
         );
     }
 
@@ -141,7 +148,7 @@ class SubtitleSearchService
      *     status: 'available'|'no_match'|'not_configured'|'unavailable',
      *     search_id: string|null,
      *     partial: bool,
-     *     results: list<array{index: int, language: string, label: string, filename: string}>
+     *     results: list<array{index: int, language: string, language_code: string, label: string, filename: string, provider: string, release_name: string, uploader: ?string}>
      * }
      */
     private function search(
@@ -154,6 +161,7 @@ class SubtitleSearchService
         ?int $seasonNumber,
         ?int $episodeNumber,
         ?string $language,
+        ?string $releaseName,
     ): array {
         $languageCode = $language === null || $language === 'all' ? null : strtolower($language);
         $primaryResult = $this->primaryProvider->searchCandidates(
@@ -163,6 +171,7 @@ class SubtitleSearchService
             $seasonNumber,
             $episodeNumber,
             $languageCode,
+            $releaseName,
         );
         $providerResults = [$primaryResult];
         if ($languageCode !== null) {
@@ -173,6 +182,7 @@ class SubtitleSearchService
                 $seasonNumber,
                 $episodeNumber,
                 $languageCode,
+                $releaseName,
             );
         }
 
@@ -180,6 +190,14 @@ class SubtitleSearchService
         foreach ($providerResults as $providerResult) {
             array_push($candidates, ...$providerResult['results']);
         }
+        $candidates = array_values(array_filter($candidates, function (array $candidate) use ($languageCode): bool {
+            $candidateLanguage = is_string($candidate['language'] ?? null)
+                ? strtolower(trim($candidate['language']))
+                : '';
+
+            return array_key_exists($candidateLanguage, self::LANGUAGES)
+                && ($languageCode === null || $candidateLanguage === $languageCode);
+        }));
         $candidates = array_slice($candidates, 0, 40);
 
         if ($candidates === []) {
@@ -205,14 +223,22 @@ class SubtitleSearchService
 
         $results = [];
         foreach ($candidates as $index => $candidate) {
+            $languageCode = strtolower(trim($candidate['language']));
+            $languageName = self::LANGUAGES[$languageCode];
             $releaseName = trim($candidate['release_name']);
             $results[] = [
                 'index' => $index,
-                'language' => $candidate['language_label'],
+                'language' => $languageName,
+                'language_code' => $languageCode,
                 'label' => $releaseName === ''
-                    ? $candidate['language_label'].' subtitles'
-                    : $candidate['language_label'].' · '.$releaseName,
+                    ? $languageName.' subtitles'
+                    : $languageName.' · '.$releaseName,
                 'filename' => $candidate['filename'],
+                'provider' => (string) ($candidate['provider'] ?? 'Subtitle provider'),
+                'release_name' => $releaseName,
+                'uploader' => is_string($candidate['uploader'] ?? null)
+                    ? $candidate['uploader']
+                    : null,
             ];
         }
 
@@ -246,6 +272,11 @@ class SubtitleSearchService
         abort_unless(is_array($candidates) && is_array($candidates[$candidateIndex] ?? null), 404);
 
         $candidate = $candidates[$candidateIndex];
+        $languageCode = is_string($candidate['language'] ?? null)
+            ? strtolower(trim($candidate['language']))
+            : '';
+        abort_unless(array_key_exists($languageCode, self::LANGUAGES), 404);
+
         $providerName = (string) ($candidate['provider'] ?? '');
         $sourceIdentifier = match ($providerName) {
             'SubDL' => $candidate['url'] ?? '',
@@ -254,7 +285,10 @@ class SubtitleSearchService
         };
         abort_unless($sourceIdentifier !== '', 404);
         $sourceKey = hash('sha256', $mediaType.':'.$media->getKey().':'.$providerName.':'.$sourceIdentifier);
-        $existingTrack = $media->subtitleTracks()->where('source_key', $sourceKey)->first();
+        $existingTrack = $media->subtitleTracks()
+            ->where('source_key', $sourceKey)
+            ->where('validation_status', 'validated')
+            ->first();
         if ($existingTrack instanceof SubtitleTrack) {
             return $existingTrack;
         }
@@ -271,6 +305,12 @@ class SubtitleSearchService
             ]);
         }
 
+        $contentHash = hash('sha256', $subtitle['contents']);
+        $existingContentTrack = $this->findExistingContentTrack($media, $languageCode, $contentHash);
+        if ($existingContentTrack instanceof SubtitleTrack) {
+            return $existingContentTrack;
+        }
+
         $directory = 'user-subtitles/'.$mediaType.'/'.$media->getKey();
         $path = $directory.'/'.Str::uuid().'.'.$subtitle['extension'];
         $disk = Storage::disk('local');
@@ -281,23 +321,54 @@ class SubtitleSearchService
                 throw new \RuntimeException('The selected subtitle could not be saved to private storage.');
             }
 
-            return DB::transaction(function () use ($candidate, $media, $path, $sourceKey, $providerName): SubtitleTrack {
-                $languageLabel = trim((string) ($candidate['language_label'] ?? 'Subtitles'));
-                $releaseName = trim((string) ($candidate['release_name'] ?? ''));
-
-                return $media->subtitleTracks()->create([
-                    'language' => (string) ($candidate['language'] ?? 'und'),
-                    'label' => mb_substr(
-                        $releaseName === '' ? $languageLabel.' subtitles' : $languageLabel.' · '.$releaseName,
-                        0,
-                        180,
-                    ),
-                    'disk_path' => $path,
-                    'provider' => $providerName,
-                    'release_name' => $releaseName === '' ? null : mb_substr($releaseName, 0, 255),
-                    'source_key' => $sourceKey,
-                ]);
+            $languageName = self::LANGUAGES[$languageCode];
+            $releaseName = trim((string) ($candidate['release_name'] ?? ''));
+            $uploader = is_string($candidate['uploader'] ?? null)
+                ? trim($candidate['uploader'])
+                : '';
+            $track = DB::transaction(function () use (
+                $contentHash,
+                $languageCode,
+                $languageName,
+                $media,
+                $path,
+                $providerName,
+                $releaseName,
+                $sourceKey,
+                $subtitle,
+                $uploader,
+            ): SubtitleTrack {
+                return $media->subtitleTracks()->firstOrCreate(
+                    [
+                        'language' => $languageCode,
+                        'content_hash' => $contentHash,
+                    ],
+                    [
+                        'language_name' => $languageName,
+                        'label' => mb_substr(
+                            $releaseName === '' ? $languageName.' subtitles' : $languageName.' · '.$releaseName,
+                            0,
+                            180,
+                        ),
+                        'disk_path' => $path,
+                        'provider' => $providerName,
+                        'release_name' => $releaseName === '' ? null : mb_substr($releaseName, 0, 255),
+                        'source_key' => $sourceKey,
+                        'uploader' => $uploader === '' ? null : mb_substr($uploader, 0, 100),
+                        'subtitle_format' => $subtitle['extension'],
+                        'validation_status' => 'validated',
+                    ],
+                );
             });
+
+            if ($track->disk_path !== $path && $disk->exists($path) && ! $disk->delete($path)) {
+                Log::error('A duplicate subtitle file could not be removed after matching an existing track.', [
+                    'path' => $path,
+                    'track_id' => $track->getKey(),
+                ]);
+            }
+
+            return $track;
         } catch (Throwable $exception) {
             if ($disk->exists($path) && ! $disk->delete($path)) {
                 Log::error('A selected subtitle could not be removed after saving failed.', [
@@ -308,6 +379,51 @@ class SubtitleSearchService
 
             throw $exception;
         }
+    }
+
+    private function findExistingContentTrack(
+        Movie|Episode $media,
+        string $languageCode,
+        string $contentHash,
+    ): ?SubtitleTrack {
+        $tracks = $media->subtitleTracks()
+            ->whereRaw('LOWER(language) = ?', [$languageCode])
+            ->where('validation_status', 'validated')
+            ->get();
+
+        foreach ($tracks as $track) {
+            if (is_string($track->content_hash) && hash_equals($track->content_hash, $contentHash)) {
+                return $track;
+            }
+
+            if ($track->content_hash !== null) {
+                continue;
+            }
+
+            $disk = Storage::disk('local');
+            $root = realpath($disk->path(''));
+            $path = realpath($disk->path($track->disk_path));
+            if ($root === false
+                || $path === false
+                || ! str_starts_with($path, $root.DIRECTORY_SEPARATOR)
+                || ! is_file($path)
+                || ! is_readable($path)) {
+                continue;
+            }
+
+            $existingHash = hash_file('sha256', $path);
+            if (is_string($existingHash) && hash_equals($existingHash, $contentHash)) {
+                return $track;
+            }
+
+            if ($existingHash === false) {
+                Log::notice('An existing subtitle file could not be fingerprinted for duplicate detection.', [
+                    'track_id' => $track->getKey(),
+                ]);
+            }
+        }
+
+        return null;
     }
 
     private function cacheKey(User $user, string $mediaType, int $mediaId, string $searchId): string

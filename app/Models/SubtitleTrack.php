@@ -15,6 +15,11 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'provider',
     'release_name',
     'source_key',
+    'language_name',
+    'uploader',
+    'subtitle_format',
+    'validation_status',
+    'content_hash',
 ])]
 class SubtitleTrack extends Model
 {

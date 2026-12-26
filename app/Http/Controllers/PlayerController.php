@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Episode;
+use App\Models\SubtitleTrack;
 use App\Support\PrivateMediaLibrary;
 use App\Support\SubtitleSearchService;
 use Illuminate\Http\RedirectResponse;
@@ -15,8 +16,12 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class PlayerController extends Controller
 {
-    public function show(Request $request, Episode $episode, SubtitleSearchService $subtitleSearch): View
-    {
+    public function show(
+        Request $request,
+        Episode $episode,
+        SubtitleSearchService $subtitleSearch,
+        PrivateMediaLibrary $mediaLibrary,
+    ): View {
         $episode->loadMissing('series');
         abort_unless($episode->is_available && $episode->series?->is_available, 404);
         $series = $episode->series;
@@ -54,11 +59,35 @@ class PlayerController extends Controller
             ->selectRaw('season_number, count(*) as episode_count')
             ->groupBy('season_number')
             ->pluck('episode_count', 'season_number');
-        $subtitleTracks = $episode->subtitleTracks()->orderByDesc('created_at')->orderByDesc('id')->get();
-        $selectedSubtitleTrack = $episode->subtitle_path ? null : $subtitleTracks->first();
+        $subtitleTracks = $episode->subtitleTracks()
+            ->where('validation_status', 'validated')
+            ->orderBy('created_at')
+            ->orderBy('id')
+            ->get()
+            ->filter(function (SubtitleTrack $track) use ($mediaLibrary): bool {
+                $path = $mediaLibrary->path($track->disk_path);
+
+                return $path !== null
+                    && is_file($path)
+                    && is_readable($path)
+                    && in_array(strtolower(pathinfo($path, PATHINFO_EXTENSION)), ['srt', 'vtt'], true);
+            })
+            ->values();
+        $legacySubtitlePath = $episode->subtitle_path
+            ? $mediaLibrary->path($episode->subtitle_path)
+            : null;
+        $legacySubtitleAvailable = $legacySubtitlePath !== null
+            && is_file($legacySubtitlePath)
+            && is_readable($legacySubtitlePath)
+            && in_array(strtolower(pathinfo($legacySubtitlePath, PATHINFO_EXTENSION)), ['srt', 'vtt'], true);
+        $legacySubtitleUrl = $legacySubtitleAvailable ? route('episodes.subtitle', $episode) : null;
+        $legacySubtitleDownloadUrl = $legacySubtitleAvailable ? route('episodes.subtitle.download', $episode) : null;
+        $selectedSubtitleTrack = $legacySubtitleAvailable ? null : $subtitleTracks->last();
         $subtitleUrl = $selectedSubtitleTrack !== null
             ? route('episodes.subtitle-tracks.show', [$episode, $selectedSubtitleTrack])
-            : ($episode->subtitle_path ? route('episodes.subtitle', $episode) : null);
+            : $legacySubtitleUrl;
+        $subtitleLanguage = $selectedSubtitleTrack?->language
+            ?? ($legacySubtitleAvailable ? strtolower($episode->subtitle_language ?: 'en') : 'en');
 
         return view('player.show', [
             'episode' => $episode,
@@ -72,9 +101,13 @@ class PlayerController extends Controller
             'subtitleTracks' => $subtitleTracks,
             'selectedSubtitleTrack' => $selectedSubtitleTrack,
             'subtitleUrl' => $subtitleUrl,
-            'subtitleLanguage' => $selectedSubtitleTrack?->language ?? $episode->subtitle_language ?? 'en',
+            'subtitleLanguage' => $subtitleLanguage,
             'subtitleLabel' => $selectedSubtitleTrack?->label
-                ?? ($episode->subtitle_language === 'ar' ? 'Arabic' : 'Subtitles'),
+                ?? ($legacySubtitleAvailable
+                    ? ($subtitleSearch->languageOptions()[$subtitleLanguage] ?? strtoupper($subtitleLanguage))
+                    : 'Subtitles'),
+            'legacySubtitleUrl' => $legacySubtitleUrl,
+            'legacySubtitleDownloadUrl' => $legacySubtitleDownloadUrl,
             'subtitleLanguages' => $subtitleSearch->languageOptions(),
         ]);
     }

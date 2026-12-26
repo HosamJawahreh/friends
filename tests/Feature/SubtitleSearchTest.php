@@ -3,9 +3,12 @@
 namespace Tests\Feature;
 
 use App\Models\Movie;
+use App\Models\Series;
+use App\Models\SeriesImport;
 use App\Models\SubtitleTrack;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
@@ -23,6 +26,7 @@ class SubtitleSearchTest extends TestCase
                 'subtitles' => [[
                     'language' => 'English',
                     'release_name' => 'A.Favorite.Movie.1080p',
+                    'uploader' => 'Subtitle Curator',
                     'files' => [[
                         'file_name' => 'A.Favorite.Movie.en.srt',
                         'url' => 'https://dl.subdl.com/subtitle/123/456',
@@ -42,7 +46,8 @@ class SubtitleSearchTest extends TestCase
             ->assertOk()
             ->assertJsonPath('status', 'available')
             ->assertJsonPath('partial', true)
-            ->assertJsonPath('results.0.language', 'English');
+            ->assertJsonPath('results.0.language', 'English')
+            ->assertJsonPath('results.0.language_code', 'en');
         $searchId = $search->json('search_id');
 
         $selection = $this->postJson(route('movies.subtitle-select', $movie), [
@@ -50,16 +55,29 @@ class SubtitleSearchTest extends TestCase
             'candidate_index' => 0,
         ])->assertOk()
             ->assertJsonPath('track.language', 'en')
+            ->assertJsonPath('track.language_name', 'English')
             ->assertJsonPath('track.label', 'English · A.Favorite.Movie.1080p');
         $trackId = $selection->json('track.id');
         $track = SubtitleTrack::query()->findOrFail($trackId);
+
+        $this->postJson(route('movies.subtitle-select', $movie), [
+            'search_id' => $searchId,
+            'candidate_index' => 0,
+        ])->assertOk()
+            ->assertJsonPath('track.id', $trackId);
 
         $this->assertDatabaseHas('subtitle_tracks', [
             'id' => $trackId,
             'movie_id' => $movie->id,
             'language' => 'en',
+            'language_name' => 'English',
             'provider' => 'SubDL',
+            'uploader' => 'Subtitle Curator',
+            'subtitle_format' => 'srt',
+            'validation_status' => 'validated',
+            'content_hash' => hash('sha256', "1\n00:00:01,000 --> 00:00:02,000\nHello world\n"),
         ]);
+        $this->assertDatabaseCount('subtitle_tracks', 1);
         Storage::disk('local')->assertExists($track->disk_path);
 
         $playback = $this->get(route('movies.subtitle-tracks.show', [$movie, $track]))
@@ -80,28 +98,268 @@ class SubtitleSearchTest extends TestCase
             ->get(route('movies.show', $movie))
             ->assertOk()
             ->assertSee('data-subtitle-choice="track-'.$trackId.'"', false)
+            ->assertSee('data-subtitle-choice="off"', false)
             ->assertSee('aria-pressed="true"', false)
+            ->assertSee('Play Options')
+            ->assertSee('Download Options')
+            ->assertSee('Available Versions')
             ->assertSee('<track kind="subtitles" src="'.route('movies.subtitle-tracks.show', [$movie, $track]).'" srclang="en" label="English · A.Favorite.Movie.1080p" default>', false);
         $playerHtml = $player->getContent();
-        $downloadPosition = strpos($playerHtml, 'aria-label="Download video"');
+        $downloadPosition = strpos($playerHtml, 'aria-label="Download original video"');
         $favoritePosition = strpos($playerHtml, 'data-favorite-form');
-        $selectedSubtitlePosition = strpos($playerHtml, 'data-subtitle-choice="track-'.$trackId.'"');
         $noSubtitlesPosition = strpos($playerHtml, 'data-subtitle-choice="off"');
+        $selectedSubtitlePosition = strpos($playerHtml, 'data-subtitle-choice="track-'.$trackId.'"');
         $findSubtitlePosition = strpos($playerHtml, 'data-subtitle-search-toggle');
         $this->assertIsInt($downloadPosition);
         $this->assertIsInt($favoritePosition);
         $this->assertIsInt($selectedSubtitlePosition);
         $this->assertIsInt($noSubtitlesPosition);
         $this->assertIsInt($findSubtitlePosition);
-        $this->assertTrue($downloadPosition < $favoritePosition);
-        $this->assertTrue($favoritePosition < $selectedSubtitlePosition);
-        $this->assertTrue($selectedSubtitlePosition < $noSubtitlesPosition);
-        $this->assertTrue($noSubtitlesPosition < $findSubtitlePosition);
+        $this->assertTrue($favoritePosition < $noSubtitlesPosition);
+        $this->assertTrue($noSubtitlesPosition < $selectedSubtitlePosition);
+        $this->assertTrue($selectedSubtitlePosition < $findSubtitlePosition);
+        $this->assertSame(1, substr_count($playerHtml, 'href="'.route('movies.download', $movie).'"'));
+        $this->assertStringContainsString('One unchanged video file is shared by every subtitle choice.', $playerHtml);
 
         $otherMovie = $this->createMovie('Another Movie');
         $this->get(route('movies.subtitle-tracks.show', [$otherMovie, $track]))
             ->assertNotFound();
         $this->get(route('movies.subtitle-tracks.download', [$otherMovie, $track]))
+            ->assertNotFound();
+    }
+
+    public function test_additional_language_tracks_follow_original_arabic_and_share_one_video_asset(): void
+    {
+        config(['services.subdl.api_key' => 'test-subdl-key']);
+        Storage::fake('local');
+        Http::fake([
+            'api.subdl.com/api/v1/subtitles*' => Http::response([
+                'subtitles' => [
+                    [
+                        'language' => 'Russian',
+                        'release_name' => 'Shared.Movie.RU',
+                        'files' => [[
+                            'file_name' => 'Shared.Movie.ru.srt',
+                            'url' => 'https://dl.subdl.com/subtitle/russian-track',
+                        ]],
+                    ],
+                    [
+                        'language' => 'English',
+                        'release_name' => 'Shared.Movie.EN',
+                        'files' => [[
+                            'file_name' => 'Shared.Movie.en.srt',
+                            'url' => 'https://dl.subdl.com/subtitle/english-track',
+                        ]],
+                    ],
+                ],
+            ]),
+            'dl.subdl.com/subtitle/russian-track' => Http::response(
+                "1\n00:00:01,000 --> 00:00:02,000\nПривет\n",
+            ),
+            'dl.subdl.com/subtitle/english-track' => Http::response(
+                "1\n00:00:01,000 --> 00:00:02,000\nHello\n",
+            ),
+        ]);
+        Http::preventStrayRequests();
+
+        $user = User::factory()->create();
+        $movie = $this->createMovie('Shared Movie');
+        $originalPath = 'movies/Shared.Movie.ar.srt';
+        Storage::disk('local')->put($originalPath, "1\n00:00:01,000 --> 00:00:02,000\nمرحبا\n");
+        $movie->update([
+            'subtitle_path' => $originalPath,
+            'subtitle_language' => 'ar',
+        ]);
+        $search = $this->actingAs($user)
+            ->getJson(route('movies.subtitle-search', $movie).'?language=all')
+            ->assertOk()
+            ->assertJsonPath('results.0.language_code', 'ru')
+            ->assertJsonPath('results.1.language_code', 'en');
+
+        foreach ([0, 1] as $candidateIndex) {
+            $this->postJson(route('movies.subtitle-select', $movie), [
+                'search_id' => $search->json('search_id'),
+                'candidate_index' => $candidateIndex,
+            ])->assertOk();
+        }
+
+        $page = $this->get(route('movies.show', $movie))->assertOk();
+        $html = $page->getContent();
+        $russianTrack = $movie->subtitleTracks()->where('language', 'ru')->firstOrFail();
+        $englishTrack = $movie->subtitleTracks()->where('language', 'en')->firstOrFail();
+        $withoutSubtitlePosition = strpos($html, 'data-subtitle-choice="off"');
+        $originalArabicPosition = strpos($html, 'data-subtitle-choice="legacy"');
+        $russianPosition = strpos($html, 'data-subtitle-choice="track-'.$russianTrack->id.'"');
+        $englishPosition = strpos($html, 'data-subtitle-choice="track-'.$englishTrack->id.'"');
+        $findSubtitlePosition = strpos($html, 'data-subtitle-search-toggle');
+
+        $this->assertIsInt($withoutSubtitlePosition);
+        $this->assertIsInt($originalArabicPosition);
+        $this->assertIsInt($russianPosition);
+        $this->assertIsInt($englishPosition);
+        $this->assertIsInt($findSubtitlePosition);
+        $this->assertTrue($withoutSubtitlePosition < $originalArabicPosition);
+        $this->assertTrue($originalArabicPosition < $russianPosition);
+        $this->assertTrue($russianPosition < $englishPosition);
+        $this->assertTrue($englishPosition < $findSubtitlePosition);
+        $this->assertSame(1, substr_count($html, 'href="'.route('movies.download', $movie).'"'));
+        $this->assertStringContainsString('<source src="'.route('movies.stream', $movie).'" type="video/mp4">', $html);
+        $this->assertDatabaseCount('movies', 1);
+        $this->assertDatabaseCount('subtitle_tracks', 2);
+    }
+
+    public function test_episode_search_uses_series_metadata_and_filters_episode_and_release_mismatches(): void
+    {
+        config(['services.subdl.api_key' => 'test-subdl-key']);
+        Http::fake([
+            'api.subdl.com/api/v1/subtitles*' => Http::response([
+                'subtitles' => [
+                    [
+                        'language' => 'English',
+                        'season' => 1,
+                        'episode' => 2,
+                        'release_name' => 'Sherlock.S01E02.720p.WEB-DL.x264',
+                        'files' => [[
+                            'file_name' => 'Sherlock.S01E02.en.srt',
+                            'url' => 'https://dl.subdl.com/subtitle/episode-match',
+                        ]],
+                    ],
+                    [
+                        'language' => 'English',
+                        'season' => 1,
+                        'episode' => 2,
+                        'release_name' => 'Sherlock.S01E02.1080p.WEB-DL.x264',
+                        'files' => [[
+                            'file_name' => 'Sherlock.S01E02.wrong-release.srt',
+                            'url' => 'https://dl.subdl.com/subtitle/wrong-release',
+                        ]],
+                    ],
+                    [
+                        'language' => 'English',
+                        'season' => 1,
+                        'episode' => 1,
+                        'release_name' => 'Sherlock.S01E01.720p.WEB-DL.x264',
+                        'files' => [[
+                            'file_name' => 'Sherlock.S01E01.wrong-episode.srt',
+                            'url' => 'https://dl.subdl.com/subtitle/wrong-episode',
+                        ]],
+                    ],
+                ],
+            ]),
+        ]);
+        Http::preventStrayRequests();
+
+        $series = Series::factory()->create([
+            'title' => 'Sherlock',
+            'slug' => 'sherlock',
+        ]);
+        SeriesImport::factory()->create([
+            'series_id' => $series->id,
+            'source_metadata' => [
+                'year' => 2010,
+                'imdb_id' => 'tt1475582',
+            ],
+        ]);
+        $episode = $series->episodes()->create([
+            'season_number' => 1,
+            'episode_number' => 2,
+            'title' => 'The Blind Banker',
+            'filename' => 'Sherlock.S01E02.720p.WEB-DL.x264.mp4',
+            'disk_path' => 'series/sherlock/Season 01/Sherlock.S01E02.720p.WEB-DL.x264.mp4',
+            'is_available' => true,
+        ]);
+
+        $this->actingAs(User::factory()->create())
+            ->getJson(route('episodes.subtitle-search', $episode).'?language=en')
+            ->assertOk()
+            ->assertJsonPath('status', 'available')
+            ->assertJsonCount(1, 'results')
+            ->assertJsonPath('results.0.language_code', 'en')
+            ->assertJsonPath('results.0.filename', 'Sherlock.S01E02.en.srt');
+
+        Http::assertSent(function (Request $request): bool {
+            parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $parameters);
+
+            return ($parameters['film_name'] ?? null) === 'Sherlock'
+                && ($parameters['year'] ?? null) === '2010'
+                && ($parameters['imdb_id'] ?? null) === 'tt1475582'
+                && ($parameters['type'] ?? null) === 'tv'
+                && ($parameters['season_number'] ?? null) === '1'
+                && ($parameters['episode_number'] ?? null) === '2';
+        });
+    }
+
+    public function test_identical_subtitle_content_from_different_provider_tracks_is_not_saved_twice(): void
+    {
+        config(['services.subdl.api_key' => 'test-subdl-key']);
+        Storage::fake('local');
+        $subtitleContents = "1\n00:00:01,000 --> 00:00:02,000\nHello\n";
+        Http::fake([
+            'api.subdl.com/api/v1/subtitles*' => Http::response([
+                'subtitles' => [
+                    [
+                        'language' => 'English',
+                        'release_name' => 'Release.One',
+                        'files' => [[
+                            'file_name' => 'Release.One.en.srt',
+                            'url' => 'https://dl.subdl.com/subtitle/release-one',
+                        ]],
+                    ],
+                    [
+                        'language' => 'English',
+                        'release_name' => 'Release.Two',
+                        'files' => [[
+                            'file_name' => 'Release.Two.en.srt',
+                            'url' => 'https://dl.subdl.com/subtitle/release-two',
+                        ]],
+                    ],
+                ],
+            ]),
+            'dl.subdl.com/subtitle/release-one' => Http::response($subtitleContents),
+            'dl.subdl.com/subtitle/release-two' => Http::response($subtitleContents),
+        ]);
+        Http::preventStrayRequests();
+
+        $user = User::factory()->create();
+        $movie = $this->createMovie('Shared Movie');
+        $search = $this->actingAs($user)
+            ->getJson(route('movies.subtitle-search', $movie).'?language=all')
+            ->assertOk();
+        $firstSelection = $this->postJson(route('movies.subtitle-select', $movie), [
+            'search_id' => $search->json('search_id'),
+            'candidate_index' => 0,
+        ])->assertOk();
+        $secondSelection = $this->postJson(route('movies.subtitle-select', $movie), [
+            'search_id' => $search->json('search_id'),
+            'candidate_index' => 1,
+        ])->assertOk();
+
+        $this->assertSame($firstSelection->json('track.id'), $secondSelection->json('track.id'));
+        $this->assertDatabaseCount('subtitle_tracks', 1);
+        $this->assertCount(1, Storage::disk('local')->allFiles('user-subtitles/movie/'.$movie->id));
+    }
+
+    public function test_unvalidated_tracks_are_not_displayed_or_served(): void
+    {
+        Storage::fake('local');
+        $path = 'user-subtitles/movie/invalid-track.srt';
+        Storage::disk('local')->put($path, "1\n00:00:01,000 --> 00:00:02,000\nHello\n");
+        $movie = $this->createMovie('Unvalidated Movie');
+        $track = $movie->subtitleTracks()->create([
+            'language' => 'en',
+            'label' => 'English subtitles',
+            'disk_path' => $path,
+            'validation_status' => 'pending',
+        ]);
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('movies.show', $movie))
+            ->assertOk()
+            ->assertSee('data-subtitle-choice="off"', false)
+            ->assertDontSee('data-subtitle-choice="track-'.$track->id.'"', false);
+        $this->get(route('movies.subtitle-tracks.show', [$movie, $track]))
+            ->assertNotFound();
+        $this->get(route('movies.subtitle-tracks.download', [$movie, $track]))
             ->assertNotFound();
     }
 
@@ -171,7 +429,7 @@ class SubtitleSearchTest extends TestCase
             ->assertServiceUnavailable()
             ->assertJson([
                 'status' => 'not_configured',
-                'message' => 'Alternate subtitle search is not configured.',
+                'message' => 'Subtitle providers are not configured.',
             ]);
     }
 

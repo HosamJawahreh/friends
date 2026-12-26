@@ -31,6 +31,7 @@ class SubdlSubtitleProvider implements SubtitleProvider
         ?int $seasonNumber,
         ?int $episodeNumber,
         ?string $languageCode,
+        ?string $videoReleaseName = null,
     ): array {
         $apiKey = config('services.subdl.api_key');
         if (! is_string($apiKey) || trim($apiKey) === '') {
@@ -77,6 +78,8 @@ class SubdlSubtitleProvider implements SubtitleProvider
             $payload['subtitles'],
             fn (mixed $candidate): bool => is_array($candidate)
                 && $this->matchesEpisode($candidate, $seasonNumber, $episodeNumber)
+                && (! $this->releaseMatcher->hasFeatures($videoReleaseName)
+                    || $this->matchesSelectedRelease($candidate, $videoReleaseName))
                 && $this->languageDetails($candidate['language'] ?? null) !== null
                 && ($languageCode === null
                     || $this->languageDetails($candidate['language'] ?? null)['code'] === strtolower($languageCode)),

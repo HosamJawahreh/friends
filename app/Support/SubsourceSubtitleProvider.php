@@ -45,6 +45,7 @@ class SubsourceSubtitleProvider implements SubtitleProvider
         ?int $seasonNumber,
         ?int $episodeNumber,
         string $languageCode,
+        ?string $videoReleaseName = null,
     ): array {
         $title = trim($title);
         if ($title === '' || (($seasonNumber === null) !== ($episodeNumber === null))
@@ -151,12 +152,14 @@ class SubsourceSubtitleProvider implements SubtitleProvider
             $candidates = array_values(array_filter(
                 $payload['data'],
                 fn (mixed $candidate): bool => is_array($candidate)
-                    && $this->isLanguageCandidate($candidate, $movieId, $languageCode),
+                    && $this->isLanguageCandidate($candidate, $movieId, $languageCode)
+                    && (! $this->releaseMatcher->hasFeatures($videoReleaseName)
+                        || $this->matchesSelectedRelease($videoReleaseName, $this->releaseNames($candidate))),
             ));
             usort(
                 $candidates,
-                fn (array $left, array $right): int => $this->candidateScore($right, null)
-                    <=> $this->candidateScore($left, null),
+                fn (array $left, array $right): int => $this->candidateScore($right, $videoReleaseName)
+                    <=> $this->candidateScore($left, $videoReleaseName),
             );
 
             foreach (array_slice($candidates, 0, 20 - count($results)) as $candidate) {

@@ -220,6 +220,71 @@ class SubsourceSubtitleProviderTest extends TestCase
         $this->assertCount(2, Http::recorded());
     }
 
+    public function test_interactive_search_applies_the_video_release_to_every_matching_media_result(): void
+    {
+        $provider = $this->configuredProvider();
+        Http::fake([
+            'api.subsource.net/api/v1/movies/search*' => Http::response([
+                'success' => true,
+                'data' => [
+                    [
+                        'movieId' => 53146,
+                        'title' => 'John Q',
+                        'type' => 'movie',
+                        'releaseYear' => 2002,
+                        'imdbId' => 'tt0251160',
+                        'season' => null,
+                        'subtitleCount' => 2,
+                    ],
+                    [
+                        'movieId' => 53147,
+                        'title' => 'John Q',
+                        'type' => 'movie',
+                        'releaseYear' => 2002,
+                        'imdbId' => 'tt0251160',
+                        'season' => null,
+                        'subtitleCount' => 1,
+                    ],
+                ],
+            ]),
+            'api.subsource.net/api/v1/subtitles?*' => function (Request $request) {
+                parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $parameters);
+                $movieId = (int) ($parameters['movieId'] ?? 0);
+                $subtitleId = $movieId === 53146 ? 2941376 : 2941377;
+                $release = $movieId === 53146
+                    ? 'John.Q.2002.1080p.WEB-DL'
+                    : 'John.Q.2002.1080p.WEB-DL.x265';
+
+                return Http::response([
+                    'success' => true,
+                    'data' => [[
+                        'subtitleId' => $subtitleId,
+                        'movieId' => $movieId,
+                        'language' => 'english',
+                        'releaseInfo' => [$release],
+                        'hearingImpaired' => false,
+                    ]],
+                    'pagination' => ['page' => 1, 'pages' => 1],
+                ]);
+            },
+        ]);
+        Http::preventStrayRequests();
+
+        $result = $provider->searchCandidates(
+            'John Q',
+            2002,
+            'tt0251160',
+            null,
+            null,
+            'en',
+            'John.Q.2002.1080p.WEB-DL.x264.mp4',
+        );
+
+        $this->assertSame('available', $result['status']);
+        $this->assertCount(1, $result['results']);
+        $this->assertSame(2941376, $result['results'][0]['subtitle_id']);
+    }
+
     public function test_does_not_attach_a_subtitle_without_a_matching_video_release(): void
     {
         $provider = $this->configuredProvider();
