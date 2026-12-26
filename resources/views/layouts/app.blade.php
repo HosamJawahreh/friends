@@ -93,9 +93,9 @@
                 <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M8.5 29.2 32 9l23.5 20.2v24.2a3.7 3.7 0 0 1-3.7 3.7H39.1V42.3a6.2 6.2 0 0 0-6.2-6.2h-1.8a6.2 6.2 0 0 0-6.2 6.2v14.8H12.2a3.7 3.7 0 0 1-3.7-3.7V29.2Z"/></svg>
                 <small>{{ __('Home') }}</small>
             </a>
-            <a href="{{ route('friends-library.index') }}" class="{{ request()->routeIs('friends-library.*', 'seasons.*') ? 'is-active' : '' }}" aria-label="Friends Library">
+            <a href="{{ route('friends-library.index') }}" class="{{ request()->routeIs('friends-library.*', 'seasons.*') ? 'is-active' : '' }}" aria-label="{{ __('Friends') }}">
                 <svg viewBox="0 0 64 64" aria-hidden="true"><g><rect x="10" y="29" width="44" height="28" rx="3.5"/><path d="M10.5 37.5h43M31.8 46.5v2.3" /><path d="m11 25 40.4-8.5a3.2 3.2 0 0 1 3.8 2.5l1.2 5.7L14 34.2 11 25Z"/><path d="m18.7 23.4 7 8.4m5-10.9 7 8.4m5-10.9 7 8.4"/></g></svg>
-                <small>{{ __('Friends Library') }}</small>
+                <small>{{ __('Friends') }}</small>
             </a>
             <a href="{{ route('home') }}#movie-search" class="mobile-app-add" aria-label="{{ __('Search the library') }}" title="{{ __('Search the library') }}" data-home-search-shortcut>
                 <img src="{{ asset('images/mobile-nav/plus-button.svg') }}" alt="" aria-hidden="true">
