@@ -19,9 +19,20 @@ class TestFriendstvMailTest extends TestCase
 
         $this->artisan('friends:test-mail', ['email' => 'test@example.com'])
             ->assertExitCode(0)
-            ->expectsOutputToContain('application default mailer is log')
-            ->expectsOutputToContain('SMTP relay accepted');
+            ->expectsOutputToContain('Application mailer: log')
+            ->expectsOutputToContain('SMTP target:')
+            ->expectsOutputToContain('SMTP relay accepted')
+            ->expectsOutputToContain('SMTP message ID:');
 
-        $this->assertCount(1, Mail::mailer('smtp')->getSymfonyTransport()->messages());
+        $messages = Mail::mailer('smtp')->getSymfonyTransport()->messages();
+        $this->assertCount(1, $messages);
+        $this->assertStringContainsString(
+            'Friends TV email test',
+            $messages->first()->getOriginalMessage()->getSubject(),
+        );
+        $this->assertStringContainsString(
+            'Diagnostic reference:',
+            $messages->first()->getOriginalMessage()->getTextBody(),
+        );
     }
 }
