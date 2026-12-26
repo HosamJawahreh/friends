@@ -34,9 +34,31 @@
                     </div>
                 @endif
                 <ul class="home-feature-strip hero-badges" aria-label="{{ __('Friends TV features') }}">
-                    <li class="home-feature"><span>{{ __('Subtitles in Multiple Languages') }}</span></li>
-                    <li class="home-feature"><span>{{ __('Continue Watching Anytime') }}</span></li>
-                    <li class="home-feature"><span>{{ __('Download to Your Library or Device') }}</span></li>
+                    <li class="home-feature">
+                        <span class="home-feature-icon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none">
+                                <path d="M4 6.5h16v11H4zM8 10h.01M11 10h5M8 14h8" />
+                            </svg>
+                        </span>
+                        <span class="home-feature-label">{{ __('Subtitles in Multiple Languages') }}</span>
+                    </li>
+                    <li class="home-feature">
+                        <span class="home-feature-icon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none">
+                                <circle cx="12" cy="12" r="8.5" />
+                                <path d="M12 7v5l3.5 2" />
+                            </svg>
+                        </span>
+                        <span class="home-feature-label">{{ __('Continue Watching Anytime') }}</span>
+                    </li>
+                    <li class="home-feature">
+                        <span class="home-feature-icon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none">
+                                <path d="M12 3v11m0 0 4-4m-4 4-4-4M5 16v4h14v-4" />
+                            </svg>
+                        </span>
+                        <span class="home-feature-label">{{ __('Download to Your Library or Device') }}</span>
+                    </li>
                 </ul>
             </div>
         </section>

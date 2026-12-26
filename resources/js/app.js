@@ -164,6 +164,12 @@ if (playerPage && video) {
     const brightnessPopover = document.querySelector('#brightness-popover');
     const brightnessSlider = document.querySelector('#brightness-level');
     const brightnessValue = document.querySelector('#brightness-value');
+    const adjustmentFeedback = frame ? document.createElement('div') : null;
+    const mobileGestureHint = frame ? document.createElement('div') : null;
+    const adjustmentLabel = document.createElement('span');
+    const adjustmentValue = document.createElement('strong');
+    const adjustmentMeter = document.createElement('span');
+    const adjustmentMeterFill = document.createElement('span');
     const mediaActions = document.querySelector('[data-media-actions]');
     const subtitleOptions = document.querySelector('[data-subtitle-options]');
     const subtitleDownload = document.querySelector('[data-subtitle-download]');
@@ -186,6 +192,32 @@ if (playerPage && video) {
     let saving = null;
     let hideControlsTimer;
     let skipFeedbackTimer;
+    let adjustmentFeedbackTimer;
+    let mobileGestureHintTimer;
+    let skipNextTapZoneClick = false;
+    let swipeStart = null;
+    let adjustmentGesture = null;
+    let longPressTimer;
+    let previousPlaybackRate = video.playbackRate;
+    adjustmentFeedback?.classList.add('player-adjustment-feedback');
+    adjustmentFeedback?.setAttribute('aria-hidden', 'true');
+    adjustmentLabel.className = 'player-adjustment-label';
+    adjustmentValue.className = 'player-adjustment-value';
+    adjustmentMeter.className = 'player-adjustment-meter';
+    adjustmentMeterFill.className = 'player-adjustment-meter-fill';
+    adjustmentMeter.append(adjustmentMeterFill);
+    adjustmentFeedback?.append(adjustmentLabel, adjustmentValue, adjustmentMeter);
+    mobileGestureHint?.classList.add('player-mobile-gesture-hint');
+    mobileGestureHint?.setAttribute('aria-hidden', 'true');
+    if (mobileGestureHint) {
+        mobileGestureHint.textContent = 'Swipe up/down · Left: brightness · Right: volume';
+    }
+    frame?.append(adjustmentFeedback, mobileGestureHint);
+    const isMobileFullscreenTouch = () => Boolean(
+        frame
+        && (document.fullscreenElement === frame || document.webkitFullscreenElement === frame)
+        && window.matchMedia('(pointer: coarse)').matches,
+    );
     const initiallySelectedSubtitle = subtitleOptions?.selectedOptions?.[0];
     let activeSubtitleChoice = initiallySelectedSubtitle?.dataset.subtitleChoice || 'off';
     let selectedSubtitleChoice = activeSubtitleChoice;
@@ -426,6 +458,23 @@ if (playerPage && video) {
             brightnessValue.value = `${level}%`;
             brightnessValue.textContent = `${level}%`;
         }
+    };
+
+    const showAdjustmentFeedback = (side, label, value, min, max) => {
+        if (!adjustmentFeedback || max <= min) {
+            return;
+        }
+
+        const percentage = Math.round(((value - min) / (max - min)) * 100);
+        adjustmentFeedback.dataset.side = side;
+        adjustmentLabel.textContent = label;
+        adjustmentValue.textContent = `${Math.round(value)}%`;
+        adjustmentMeterFill.style.transform = `scaleX(${percentage / 100})`;
+        adjustmentFeedback.classList.add('is-visible');
+        window.clearTimeout(adjustmentFeedbackTimer);
+        adjustmentFeedbackTimer = window.setTimeout(() => {
+            adjustmentFeedback.classList.remove('is-visible');
+        }, 900);
     };
 
     const setBrightnessPopoverOpen = (isOpen) => {
@@ -826,6 +875,17 @@ if (playerPage && video) {
     const updateFullscreen = () => {
         const isFullscreen = document.fullscreenElement === frame || document.webkitFullscreenElement === frame;
         fullscreenToggle?.setAttribute('aria-label', isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen');
+        const isMobileTouchFullscreen = isMobileFullscreenTouch();
+        frame?.classList.toggle('is-mobile-touch-fullscreen', isMobileTouchFullscreen);
+        mobileGestureHint?.classList.toggle('is-visible', isMobileTouchFullscreen);
+        window.clearTimeout(mobileGestureHintTimer);
+
+        if (isMobileTouchFullscreen) {
+            showControls();
+            mobileGestureHintTimer = window.setTimeout(() => {
+                mobileGestureHint?.classList.remove('is-visible');
+            }, 3600);
+        }
     };
 
     const toggleFullscreen = async () => {
@@ -858,6 +918,12 @@ if (playerPage && video) {
         let tapTimer;
 
         button?.addEventListener('click', (event) => {
+            if (skipNextTapZoneClick) {
+                skipNextTapZoneClick = false;
+                event.preventDefault();
+                return;
+            }
+
             event.preventDefault();
             showControls();
             if (event.detail > 0) {
@@ -1021,26 +1087,28 @@ if (playerPage && video) {
             updateCaptionPosition();
         }
     });
-    let swipeStartX = null;
     frame?.addEventListener('pointerdown', (event) => {
         if (event.pointerType !== 'touch' && event.pointerType !== 'pen') {
             return;
         }
-        swipeStartX = event.clientX;
+        swipeStart = { x: event.clientX, y: event.clientY };
     });
     frame?.addEventListener('pointerup', (event) => {
-        if (swipeStartX === null || (event.pointerType !== 'touch' && event.pointerType !== 'pen')) {
-            swipeStartX = null;
+        if (!swipeStart || (event.pointerType !== 'touch' && event.pointerType !== 'pen')) {
+            swipeStart = null;
             return;
         }
-        const distance = event.clientX - swipeStartX;
-        if (Math.abs(distance) >= 55) {
-            seekBy(distance > 0 ? 10 : -10);
+        const horizontalDistance = event.clientX - swipeStart.x;
+        const verticalDistance = event.clientY - swipeStart.y;
+        if (
+            !adjustmentGesture?.active
+            && Math.abs(horizontalDistance) >= 55
+            && Math.abs(horizontalDistance) > Math.abs(verticalDistance)
+        ) {
+            seekBy(horizontalDistance > 0 ? 10 : -10);
         }
-        swipeStartX = null;
+        swipeStart = null;
     });
-    let longPressTimer;
-    let previousPlaybackRate = video.playbackRate;
     frame?.addEventListener('pointerdown', (event) => {
         if (event.pointerType !== 'touch') {
             return;
@@ -1059,6 +1127,129 @@ if (playerPage && video) {
             if (status) status.textContent = '';
         }
     };
+    frame?.addEventListener('pointerdown', (event) => {
+        if (
+            event.pointerType !== 'touch'
+            || !isMobileFullscreenTouch()
+            || (event.target instanceof Element && event.target.closest('.player-controls-overlay, .player-center-play'))
+        ) {
+            return;
+        }
+
+        const bounds = frame.getBoundingClientRect();
+        const relativeX = event.clientX - bounds.left;
+        const side = relativeX <= bounds.width * 0.36
+            ? 'left'
+            : relativeX >= bounds.width * 0.64
+                ? 'right'
+                : null;
+        const control = side === 'left' ? brightnessSlider : volume;
+
+        if (!side || !control) {
+            return;
+        }
+
+        adjustmentGesture = {
+            pointerId: event.pointerId,
+            side,
+            startX: event.clientX,
+            startY: event.clientY,
+            height: Math.max(1, bounds.height),
+            startValue: side === 'left'
+                ? Number(brightnessSlider.value)
+                : (video.muted ? 0 : video.volume),
+            active: false,
+        };
+    });
+    frame?.addEventListener('pointermove', (event) => {
+        if (!adjustmentGesture || adjustmentGesture.pointerId !== event.pointerId) {
+            return;
+        }
+
+        if (!isMobileFullscreenTouch()) {
+            adjustmentGesture = null;
+            return;
+        }
+
+        const verticalDistance = adjustmentGesture.startY - event.clientY;
+        const horizontalDistance = event.clientX - adjustmentGesture.startX;
+
+        if (!adjustmentGesture.active) {
+            if (Math.abs(verticalDistance) < 8) {
+                return;
+            }
+
+            if (Math.abs(verticalDistance) <= Math.abs(horizontalDistance)) {
+                adjustmentGesture = null;
+                return;
+            }
+
+            adjustmentGesture.active = true;
+            window.clearTimeout(longPressTimer);
+            endLongPress();
+        }
+
+        const control = adjustmentGesture.side === 'left' ? brightnessSlider : volume;
+        if (!control) {
+            return;
+        }
+
+        const min = Number(control.min);
+        const max = Number(control.max);
+        const step = Number(control.step) || 1;
+        const rawValue = adjustmentGesture.startValue + (verticalDistance / adjustmentGesture.height) * (max - min);
+        const value = Number(Math.max(min, Math.min(max, min + Math.round((rawValue - min) / step) * step)).toFixed(2));
+        control.value = String(value);
+
+        if (adjustmentGesture.side === 'left') {
+            updateBrightness();
+            showAdjustmentFeedback('left', 'Brightness', value, min, max);
+        } else {
+            video.volume = value;
+            const canSetVolume = Math.abs(video.volume - value) < 0.01;
+            if (canSetVolume) {
+                video.muted = value === 0;
+            }
+            updateVolume();
+            const appliedVolume = video.muted ? 0 : video.volume;
+            showAdjustmentFeedback(
+                'right',
+                canSetVolume ? 'Volume' : 'Device volume',
+                appliedVolume * 100,
+                0,
+                100,
+            );
+        }
+    });
+    frame?.addEventListener('pointerup', (event) => {
+        if (!adjustmentGesture || adjustmentGesture.pointerId !== event.pointerId) {
+            return;
+        }
+
+        if (adjustmentGesture.active) {
+            skipNextTapZoneClick = true;
+            window.setTimeout(() => {
+                skipNextTapZoneClick = false;
+            }, 0);
+        }
+
+        adjustmentGesture = null;
+    });
+    frame?.addEventListener('click', (event) => {
+        if (!skipNextTapZoneClick) {
+            return;
+        }
+
+        skipNextTapZoneClick = false;
+        event.preventDefault();
+        event.stopPropagation();
+    }, true);
+    frame?.addEventListener('pointercancel', (event) => {
+        if (adjustmentGesture?.pointerId === event.pointerId) {
+            adjustmentGesture = null;
+        }
+        swipeStart = null;
+    });
     frame?.addEventListener('pointerup', endLongPress);
     frame?.addEventListener('pointercancel', endLongPress);
     frame?.addEventListener('focusout', (event) => {
