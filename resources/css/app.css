@@ -306,6 +306,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .empty-icon { display: grid; width: 43px; height: 43px; place-items: center; margin-bottom: 12px; border: 1px solid rgba(232, 135, 81, .3); border-radius: 50%; color: var(--orange-light); }
 .empty-icon svg { display: block; width: 19px; height: 19px; }
 .empty-state h3 { margin: 3px 0 7px; font-family: Georgia, serif; font-size: 22px; font-weight: 400; }
+.movie-empty-state h3 { max-width: 100%; overflow-wrap: anywhere; }
 .empty-state p { max-width: 460px; margin: 0 0 14px; color: var(--muted); font-size: 11px; line-height: 1.7; }
 .empty-state code { padding: 9px 13px; border: 1px solid var(--line); border-radius: 2px; background: #181615; color: #f1a06f; font-size: 10px; }
 .empty-hint { margin-top: 13px; color: #7e7871; font-size: 9px; }

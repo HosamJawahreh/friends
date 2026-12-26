@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Models\Movie;
-use App\Models\Series;
 use App\Support\PrivateMediaLibrary;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -28,17 +27,6 @@ class MovieController extends Controller
 
         $movies = DB::table('movies')
             ->where('is_available', true)
-            ->select(['id', 'title', 'description', 'poster_path', 'created_at'])
-            ->selectRaw("'movie' as media_type, NULL as slug, filename");
-        $series = DB::table('series')
-            ->where('is_available', true)
-            ->select(['id', 'title', 'description', 'poster_path', 'created_at'])
-            ->selectRaw("'series' as media_type, slug, NULL as filename");
-
-        $items = DB::query()
-            ->fromSub($movies->unionAll($series), 'library_items')
-            ->when($type === 'movies', fn ($query) => $query->where('media_type', 'movie'))
-            ->when($type === 'series', fn ($query) => $query->where('media_type', 'series'))
             ->when($search !== '', function ($query) use ($search): void {
                 $query->where(function ($query) use ($search): void {
                     $query->where('title', 'like', "%{$search}%")
@@ -46,6 +34,27 @@ class MovieController extends Controller
                         ->orWhere('filename', 'like', "%{$search}%");
                 });
             })
+            ->select(['id', 'title', 'poster_path', 'created_at'])
+            ->selectRaw("'movie' as media_type, NULL as slug");
+        $series = DB::table('series')
+            ->where('is_available', true)
+            ->when($search !== '', function ($query) use ($search): void {
+                $query->where(function ($query) use ($search): void {
+                    $query->where('title', 'like', "%{$search}%")
+                        ->orWhere('description', 'like', "%{$search}%");
+                });
+            })
+            ->select(['id', 'title', 'poster_path', 'created_at'])
+            ->selectRaw("'series' as media_type, slug");
+
+        $libraryItems = match ($type) {
+            'movies' => $movies,
+            'series' => $series,
+            default => $movies->unionAll($series),
+        };
+
+        $items = DB::query()
+            ->fromSub($libraryItems, 'library_items')
             ->orderByDesc('created_at')
             ->orderByDesc('media_type')
             ->orderByDesc('id')
@@ -54,22 +63,21 @@ class MovieController extends Controller
 
         $pageItems = $items->getCollection();
         $movieIds = $pageItems->where('media_type', 'movie')->pluck('id');
-        $seriesSlugs = $pageItems->where('media_type', 'series')->pluck('slug');
+        $seriesIds = $pageItems->where('media_type', 'series')->pluck('id', 'slug');
         $movieProgress = $request->user()->movieWatchProgress()
             ->whereIn('movie_id', $movieIds)
-            ->get()
+            ->get(['id', 'movie_id', 'position_seconds', 'completed_at'])
             ->keyBy('movie_id');
-        $seriesIds = Series::query()->whereIn('slug', $seriesSlugs)->pluck('id', 'slug');
         $seriesProgress = $request->user()->watchProgress()
             ->whereNull('completed_at')
             ->where('position_seconds', '>', 0)
             ->whereHas('episode', fn (Builder $query) => $query
                 ->whereIn('series_id', $seriesIds->values())
                 ->where('is_available', true))
-            ->with('episode')
+            ->with('episode:id,series_id,title,season_number,episode_number')
             ->orderByDesc('updated_at')
             ->orderByDesc('id')
-            ->get()
+            ->get(['id', 'episode_id', 'position_seconds', 'completed_at', 'updated_at'])
             ->unique(fn ($progress) => $progress->episode->series_id)
             ->keyBy(fn ($progress) => $progress->episode->series_id);
 
@@ -94,18 +102,21 @@ class MovieController extends Controller
             ->whereHas('episode', fn (Builder $query) => $query
                 ->where('is_available', true)
                 ->whereHas('series', fn (Builder $query) => $query->where('is_available', true)))
-            ->with('episode.series')
+            ->with([
+                'episode:id,series_id,title,season_number,episode_number',
+                'episode.series:id,title,slug',
+            ])
             ->orderByDesc('updated_at')
             ->orderByDesc('id')
-            ->first();
+            ->first(['id', 'episode_id', 'position_seconds', 'duration_seconds', 'updated_at']);
         $movieProgress = $request->user()->movieWatchProgress()
             ->whereNull('completed_at')
             ->where('position_seconds', '>', 0)
             ->whereHas('movie', fn (Builder $query) => $query->where('is_available', true))
-            ->with('movie')
+            ->with('movie:id,title')
             ->orderByDesc('updated_at')
             ->orderByDesc('id')
-            ->first();
+            ->first(['id', 'movie_id', 'position_seconds', 'duration_seconds', 'updated_at']);
 
         $continueWatching = null;
         if ($movieProgress !== null

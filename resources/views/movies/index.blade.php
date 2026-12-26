@@ -15,7 +15,7 @@
                     <span>{{ $continueWatching['subtitle'] }}</span>
                 </div>
                 <a class="home-continue-art" href="{{ $continueWatching['url'] }}" aria-label="Continue {{ $continueWatching['title'] }}">
-                    <img src="{{ $continueWatching['poster_url'] }}" alt="" loading="lazy">
+                    <img src="{{ $continueWatching['poster_url'] }}" alt="" loading="eager" fetchpriority="high">
                     @if ($continueWatching['percent'] > 0)
                         <span class="home-continue-progress"><span style="width: {{ $continueWatching['percent'] }}%"></span></span>
                     @endif
@@ -26,8 +26,8 @@
         <section class="content-section movie-library" aria-labelledby="movie-library-heading">
             <div class="section-heading library-heading">
                 <div>
-                    <div class="eyebrow">YOUR LIBRARY</div>
-                    <h2 id="movie-library-heading">{{ $type === 'all' ? __('Browse') : ($type === 'movies' ? __('Movies') : __('Series')) }}</h2>
+                    <div class="eyebrow">FRIENDS LIBRARY</div>
+                    <h2 id="movie-library-heading">{{ $type === 'all' ? __('Friends Library') : ($type === 'movies' ? __('Movies') : __('Series')) }}</h2>
                 </div>
                 <form class="search-form home-library-search" method="GET" action="{{ route('home') }}" role="search"
                       data-live-search data-current-query="{{ $search }}">
@@ -67,7 +67,10 @@
                 @if ($items->isNotEmpty())
                     <div class="movie-grid">
                         @foreach ($items as $item)
-                            @include('movies.partials.library-card', ['item' => $item])
+                            @include('movies.partials.library-card', [
+                                'item' => $item,
+                                'prioritizePoster' => $loop->first && $continueWatching === null,
+                            ])
                         @endforeach
                     </div>
 
@@ -98,11 +101,11 @@
                                 <path d="M9 6.5v11l9-5.5-9-5.5Z" />
                             </svg>
                         </span>
-                        <div class="eyebrow">{{ $search !== '' ? __('NO MATCHES THIS TIME') : __('READY WHEN YOU ARE') }}</div>
-                        <h3>{{ $search !== '' ? 'No results found' : ($type === 'movies' ? __('Your movie night starts here.') : __('No series have been added yet.')) }}</h3>
+                        <div class="eyebrow">{{ $search !== '' ? __('WE COULDN\'T FIND IT') : __('READY WHEN YOU ARE') }}</div>
+                        <h3>{{ $search !== '' ? $search.' Not Found!' : ($type === 'movies' ? __('Your movie night starts here.') : __('No series have been added yet.')) }}</h3>
                         <p>
                             {{ $search !== ''
-                                ? 'Try a shorter title or add it to Friends Library.'
+                                ? "Don't worry. You can download it to Friends Library and enjoy it together."
                                 : ($type === 'movies'
                                     ? __('Movies added by your family will appear here.')
                                     : __('Series added by your family will appear here with their seasons and episodes.')) }}

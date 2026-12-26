@@ -28,8 +28,8 @@ class MovieTest extends TestCase
             ->get(route('home'))
             ->assertOk()
             ->assertDontSee('class="movies-heading"', false)
-            ->assertSee('YOUR LIBRARY')
-            ->assertSee('Browse')
+            ->assertSee('<div class="eyebrow">FRIENDS LIBRARY</div>', false)
+            ->assertSee('<h2 id="movie-library-heading">Friends Library</h2>', false)
             ->assertSee('href="'.url('/').'"', false);
 
         $this->get('/movies')->assertRedirect(route('home'));
@@ -54,6 +54,7 @@ class MovieTest extends TestCase
             ->get(route('home'))
             ->assertOk()
             ->assertSee('class="home-continue-strip"', false)
+            ->assertSee('fetchpriority="high"', false)
             ->assertSee('Continue Watching')
             ->assertSee($movie->title)
             ->assertSee('style="width: 50%"', false)
@@ -123,6 +124,7 @@ class MovieTest extends TestCase
             ->assertOk()
             ->assertSee($matchingMovie->title)
             ->assertSee($descriptionMatch->title)
+            ->assertSee('fetchpriority="high"', false)
             ->assertDontSee($otherMovie->title)
             ->assertDontSee($unavailableMovie->title);
     }
@@ -135,6 +137,9 @@ class MovieTest extends TestCase
             ->get(route('home', ['q' => 'Unknown Title']))
             ->assertOk()
             ->assertSee('class="home-search-submit" type="submit"', false)
+            ->assertSee('Unknown Title Not Found!')
+            ->assertSee("Don't worry. You can download it to Friends Library and enjoy it together.")
+            ->assertSee('WE COULDN\'T FIND IT')
             ->assertSee('id="movie-search"', false)
             ->assertSee('data-home-search-shortcut', false)
             ->assertSee(route('home').'#movie-search', false)
