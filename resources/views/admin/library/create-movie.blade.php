@@ -79,7 +79,8 @@
                         @can('manage-users')
                             <p class="movie-source-description">Search movie sources directly from this server. Imports run independently and become playable after FFprobe and FFmpeg verify and store the media file.</p>
                         @endcan
-                        <form method="GET" action="{{ route('admin.library.movies.source-search') }}" class="movie-source-form">
+                        <form method="GET" action="{{ route('admin.library.movies.source-search') }}" class="movie-source-form"
+                              data-auto-search="{{ $sourceTitle !== '' ? 'true' : 'false' }}">
                             <label for="source-movie-title">Movie title</label>
                             <div class="movie-source-search-control">
                                 <span class="movie-source-search-icon" aria-hidden="true">
@@ -88,7 +89,7 @@
                                         <path d="m16 16 4.2 4.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
                                     </svg>
                                 </span>
-                                <input id="source-movie-title" name="title" maxlength="100" minlength="3" required autocomplete="off" placeholder="e.g. The Equalizer">
+                                <input id="source-movie-title" name="title" value="{{ $sourceTitle }}" maxlength="100" minlength="3" required autocomplete="off" placeholder="e.g. The Equalizer">
                                 <button class="movie-source-submit" type="submit">
                                     <span>Find movie</span>
                                     <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">

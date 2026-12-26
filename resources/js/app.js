@@ -2702,70 +2702,6 @@ if (
         submitChangedSearch();
     });
 }
-const homeLibraryImportActions = document.querySelector('[data-home-library-import-actions]');
-const homeLibraryImportLoading = document.querySelector('[data-home-library-import-loading]');
-if (
-    homeLibraryImportActions instanceof HTMLElement
-    && homeLibraryImportLoading instanceof HTMLElement
-) {
-    homeLibraryImportActions.addEventListener('click', (event) => {
-        if (!(event.target instanceof Element)) {
-            return;
-        }
-
-        const downloadLink = event.target.closest('a[data-home-download-link]');
-        if (!(downloadLink instanceof HTMLAnchorElement)) {
-            return;
-        }
-        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
-            return;
-        }
-        if (homeLibraryImportActions.dataset.loading === 'true') {
-            event.preventDefault();
-
-            return;
-        }
-
-        const mediaType = downloadLink.dataset.mediaType;
-        if (mediaType !== 'movie' && mediaType !== 'series') {
-            return;
-        }
-
-        event.preventDefault();
-        homeLibraryImportActions.dataset.loading = 'true';
-        homeLibraryImportActions.classList.add('is-loading');
-        homeLibraryImportActions.querySelectorAll('a').forEach((link) => {
-            link.setAttribute('aria-disabled', 'true');
-            link.tabIndex = -1;
-        });
-
-        const loadingTitle = homeLibraryImportLoading.querySelector('[data-home-library-import-title]');
-        const loadingDetail = homeLibraryImportLoading.querySelector('[data-home-library-import-detail]');
-        if (mediaType === 'series') {
-            if (loadingTitle) {
-                loadingTitle.textContent = 'Searching series';
-            }
-            if (loadingDetail) {
-                loadingDetail.textContent = 'Checking available seasons and episodes.';
-            }
-        } else {
-            if (loadingTitle) {
-                loadingTitle.textContent = 'Searching movie sources';
-            }
-            if (loadingDetail) {
-                loadingDetail.textContent = 'Checking available sources and verifying matching movies.';
-            }
-        }
-
-        homeLibraryImportActions.closest('.empty-state')?.setAttribute('aria-busy', 'true');
-        homeLibraryImportLoading.hidden = false;
-        const destination = downloadLink.href;
-        window.requestAnimationFrame(() => {
-            window.requestAnimationFrame(() => window.location.assign(destination));
-        });
-    });
-}
-
 const userSearchForm = document.querySelector('[data-user-live-search]');
 const userSearchInput = userSearchForm?.querySelector('input[name="q"]');
 let userResults = document.querySelector('[data-user-results]');
@@ -3000,6 +2936,45 @@ movieSourceForm?.addEventListener('submit', async (event) => {
         if (loadingDetail && loadingStatus?.dataset.state === 'loading') loadingDetail.textContent = defaultDetail;
     }
 });
+if (
+    movieSourceForm instanceof HTMLFormElement
+    && movieSourceForm.dataset.autoSearch === 'true'
+) {
+    window.requestAnimationFrame(() => movieSourceForm.requestSubmit());
+}
+
+const seriesSourceForm = document.querySelector('[data-series-source-search]');
+if (seriesSourceForm instanceof HTMLFormElement) {
+    const loadingStatus = seriesSourceForm.querySelector('[data-series-source-loading]');
+    const submitButton = seriesSourceForm.querySelector('[data-series-source-submit]');
+    const submitLabel = seriesSourceForm.querySelector('[data-series-source-submit-label]');
+    let isSeriesSearchPending = false;
+
+    seriesSourceForm.addEventListener('submit', (event) => {
+        event.preventDefault();
+        if (isSeriesSearchPending) {
+            return;
+        }
+
+        isSeriesSearchPending = true;
+        seriesSourceForm.setAttribute('aria-busy', 'true');
+        if (loadingStatus) {
+            loadingStatus.hidden = false;
+        }
+        if (submitButton instanceof HTMLButtonElement) {
+            submitButton.disabled = true;
+        }
+        if (submitLabel) {
+            submitLabel.textContent = 'Searching...';
+        }
+
+        window.requestAnimationFrame(() => seriesSourceForm.submit());
+    });
+
+    if (seriesSourceForm.dataset.autoSearch === 'true') {
+        window.requestAnimationFrame(() => seriesSourceForm.requestSubmit());
+    }
+}
 
 const inlineMovieSourceForm = document.querySelector('[data-inline-movie-source-form]');
 inlineMovieSourceForm?.addEventListener('submit', async (event) => {

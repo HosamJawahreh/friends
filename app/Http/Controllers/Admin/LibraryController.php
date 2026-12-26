@@ -43,8 +43,10 @@ class LibraryController extends Controller
     {
         $filters = $request->validate([
             'q' => ['nullable', 'string', 'max:100'],
+            'source_title' => ['nullable', 'string', 'min:3', 'max:100'],
         ]);
         $search = trim($filters['q'] ?? '');
+        $sourceTitle = trim($filters['source_title'] ?? '');
 
         return view('admin.library.create-movie', [
             'movies' => Movie::query()
@@ -59,6 +61,7 @@ class LibraryController extends Controller
                 ->paginate(12)
                 ->withQueryString(),
             'search' => $search,
+            'sourceTitle' => $sourceTitle,
             'imports' => MovieImport::query()->visibleInRecentDownloads()
                 ->when(! $request->user()->is_admin, fn (Builder $query) => $query->where('user_id', $request->user()->id))
                 ->latest()
@@ -72,12 +75,15 @@ class LibraryController extends Controller
     {
         $filters = $request->validate([
             'q' => ['nullable', 'string', 'max:100'],
+            'import_query' => ['nullable', 'string', 'min:2', 'max:100'],
         ]);
         $search = trim($filters['q'] ?? '');
+        $importQuery = trim($filters['import_query'] ?? '');
         $selectedSeriesId = filter_var($request->query('series'), FILTER_VALIDATE_INT);
 
         $viewData = [
             'search' => $search,
+            'importQuery' => $importQuery,
             'seriesImports' => SeriesImport::query()
                 ->needsAttention()
                 ->when(! $request->user()->is_admin, fn (Builder $query) => $query->where('user_id', $request->user()->id))

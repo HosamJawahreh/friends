@@ -74,13 +74,24 @@
                                 <p class="admin-panel-copy">Search by title, review a match, then queue all available non-dubbed 720p episodes across every season. Existing episodes are kept.</p>
                             </div>
                         </div>
-                        <form class="series-create-form" method="GET" action="{{ route('admin.library.series.import.search') }}">
+                        <form class="series-create-form" method="GET" action="{{ route('admin.library.series.import.search') }}"
+                              data-series-source-search data-auto-search="{{ $importQuery !== '' ? 'true' : 'false' }}">
                             <label class="movie-upload-field">
                                 Search series
-                                <input name="query" type="search" value="{{ old('query') }}" maxlength="100" minlength="2" required autocomplete="off" placeholder="e.g. Sherlock">
+                                <input name="query" type="search" value="{{ $importQuery ?: old('query') }}" maxlength="100" minlength="2" required autocomplete="off" placeholder="e.g. Sherlock">
                                 @error('query') <span class="form-error">{{ $message }}</span> @enderror
                             </label>
-                            <button class="button button-primary" type="submit">Search series <span aria-hidden="true">⌕</span></button>
+                            <button class="button button-primary" type="submit" data-series-source-submit>
+                                <span data-series-source-submit-label>Search series</span>
+                                <span aria-hidden="true">⌕</span>
+                            </button>
+                            <div class="movie-search-loading" data-series-source-loading role="status" aria-live="polite" aria-atomic="true" hidden>
+                                <span class="video-loading-dots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>
+                                <span class="movie-search-loading-copy">
+                                    <strong>Searching series</strong>
+                                    <small>Checking available seasons and episodes.</small>
+                                </span>
+                            </div>
                         </form>
                     </section>
 
