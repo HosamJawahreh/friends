@@ -192,7 +192,8 @@ class MovieTest extends TestCase
             ->assertOk()
             ->assertSee($movie->title)
             ->assertSee('home-library-import-actions--results', false)
-            ->assertSee('Not what you were searching for? Search sources and download it to Friends Library.')
+            ->assertSee('Looking for a different title?')
+            ->assertSee('Search for it and add it to Friends Library.')
             ->assertSee('data-home-source-search="movie"', false)
             ->assertSee('data-search-query="Equalizer"', false)
             ->assertSee('Download this movie');

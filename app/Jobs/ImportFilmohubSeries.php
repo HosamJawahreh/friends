@@ -6,6 +6,8 @@ use App\Exceptions\SeriesImportCancelledException;
 use App\Models\Episode;
 use App\Models\SeriesImport;
 use App\Models\SeriesImportItem;
+use App\Models\User;
+use App\Notifications\NewSeriesAvailable;
 use App\Support\FilmohubSeriesProvider;
 use App\Support\FilmohubSubtitleProvider;
 use App\Support\MediaResponseUrlValidator;
@@ -613,8 +615,14 @@ class ImportFilmohubSeries
         $completed = $import->items()->whereIn('status', ['complete', 'skipped'])->count();
         $failed = $import->items()->where('status', 'failed')->count();
         $status = $failed === 0 ? 'complete' : ($completed > 0 ? 'partial' : 'failed');
+        $sourceMetadata = $import->source_metadata ?? [];
+        $shouldNotifyUsers = $status === 'complete'
+            && ! isset($sourceMetadata['new_series_notification_sent_at']);
+        if ($shouldNotifyUsers) {
+            $sourceMetadata['new_series_notification_sent_at'] = now()->toIso8601String();
+        }
 
-        $import->update([
+        $attributes = [
             'status' => $status,
             'phase' => match ($status) {
                 'complete' => 'Complete',
@@ -624,7 +632,26 @@ class ImportFilmohubSeries
             'completed_episodes' => $completed,
             'progress_percent' => (int) floor($completed / max(1, $import->total_episodes) * 100),
             'error' => $failed > 0 ? $failed.' episode(s) failed. Retry the failed episodes to continue.' : null,
-        ]);
+        ];
+        if ($shouldNotifyUsers) {
+            $attributes['source_metadata'] = $sourceMetadata;
+        }
+        $import->update($attributes);
+
+        if ($shouldNotifyUsers) {
+            User::query()->whereNotNull('email')->each(function (User $user) use ($import): void {
+                try {
+                    $user->notify((new NewSeriesAvailable($import->series))->afterCommit());
+                } catch (Throwable $exception) {
+                    Log::error('A new-series notification could not be queued.', [
+                        'import_id' => $import->getKey(),
+                        'series_id' => $import->series_id,
+                        'user_id' => $user->getKey(),
+                        'exception' => $exception::class,
+                    ]);
+                }
+            });
+        }
 
         $import->items()
             ->where('status', 'complete')

@@ -124,28 +124,33 @@
                 @if ($search !== '')
                     <div class="home-library-import-actions {{ $items->isEmpty() ? 'home-library-import-actions--empty' : 'home-library-import-actions--results' }}">
                         @if ($items->isNotEmpty())
-                            <span class="home-library-import-hint">Not what you were searching for? Search sources and download it to Friends Library.</span>
+                            <div class="home-library-import-copy">
+                                <span class="home-library-import-eyebrow">Looking for a different title?</span>
+                                <span class="home-library-import-hint">Search for it and add it to Friends Library.</span>
+                            </div>
                         @endif
-                        @can('add-movies')
-                            @if ($type !== 'series' && mb_strlen($search) >= 3)
-                                <button class="button button-primary" type="button"
-                                        data-home-source-search="movie"
-                                        data-search-url="{{ route('admin.library.movies.source-search') }}"
-                                        data-search-query="{{ $search }}">Download this movie <span aria-hidden="true">↓</span></button>
-                            @elseif ($type !== 'series')
-                                <span class="home-library-import-hint">Movie searches need at least 3 characters.</span>
-                            @endif
-                        @endcan
-                        @can('add-series')
-                            @if ($type !== 'movies' && mb_strlen($search) >= 2)
-                                <button class="button button-secondary" type="button"
-                                        data-home-source-search="series"
-                                        data-search-url="{{ route('admin.library.series.import.search') }}"
-                                        data-search-query="{{ $search }}">Download this series <span aria-hidden="true">↓</span></button>
-                            @elseif ($type !== 'movies')
-                                <span class="home-library-import-hint">Series searches need at least 2 characters.</span>
-                            @endif
-                        @endcan
+                        <div class="home-library-import-buttons">
+                            @can('add-movies')
+                                @if ($type !== 'series' && mb_strlen($search) >= 3)
+                                    <button class="button button-primary" type="button"
+                                            data-home-source-search="movie"
+                                            data-search-url="{{ route('admin.library.movies.source-search') }}"
+                                            data-search-query="{{ $search }}">Download this movie <span aria-hidden="true">↓</span></button>
+                                @elseif ($type !== 'series')
+                                    <span class="home-library-import-hint">Movie searches need at least 3 characters.</span>
+                                @endif
+                            @endcan
+                            @can('add-series')
+                                @if ($type !== 'movies' && mb_strlen($search) >= 2)
+                                    <button class="button button-secondary" type="button"
+                                            data-home-source-search="series"
+                                            data-search-url="{{ route('admin.library.series.import.search') }}"
+                                            data-search-query="{{ $search }}">Download this series <span aria-hidden="true">↓</span></button>
+                                @elseif ($type !== 'movies')
+                                    <span class="home-library-import-hint">Series searches need at least 2 characters.</span>
+                                @endif
+                            @endcan
+                        </div>
                     </div>
                 @endif
             </div>

@@ -8,6 +8,7 @@ use App\Models\Series;
 use App\Models\SeriesImport;
 use App\Models\SeriesImportItem;
 use App\Models\User;
+use App\Notifications\NewSeriesAvailable;
 use App\Support\PrivatePosterManager;
 use App\Support\SeriesImportProcessLauncher;
 use GuzzleHttp\Promise\PromiseInterface;
@@ -15,6 +16,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Storage;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -504,6 +506,7 @@ class SeriesImportWorkflowTest extends TestCase
 
     public function test_subtitle_retry_leaves_completed_episode_complete_when_subdl_has_no_match(): void
     {
+        Notification::fake();
         $this->travelTo('2026-01-01 00:00:00');
         config(['services.subdl.api_key' => 'test-subdl-key']);
         Storage::fake('local');
@@ -534,6 +537,7 @@ class SeriesImportWorkflowTest extends TestCase
         $this->assertArrayNotHasKey('subtitle_auto_retry_after', $item->fresh()->source_metadata);
         $this->assertNull($state['episodes'][0]->fresh()->subtitle_path);
         Storage::disk('local')->assertExists($state['episodes'][0]->disk_path);
+        Notification::assertNothingSent();
         Http::assertSentCount(1);
     }
 
@@ -586,6 +590,7 @@ class SeriesImportWorkflowTest extends TestCase
         ?string $expectedSubtitlePath,
     ): void {
         $this->travelTo('2026-01-01 00:00:00');
+        Notification::fake();
         Storage::fake('local');
         Process::preventStrayProcesses();
         config([
@@ -654,6 +659,7 @@ class SeriesImportWorkflowTest extends TestCase
             'season_count' => 1,
         ]);
         $admin = User::factory()->create(['is_admin' => true]);
+        $member = User::factory()->create();
         $import = SeriesImport::factory()->create([
             'user_id' => $admin->id,
             'series_id' => $series->id,
@@ -716,6 +722,7 @@ class SeriesImportWorkflowTest extends TestCase
 
         $episode = Episode::query()->where('series_id', $series->id)->sole();
         $this->assertSame('complete', $import->fresh()->status);
+        $this->assertArrayHasKey('new_series_notification_sent_at', $import->fresh()->source_metadata);
         $this->assertSame('complete', $item->fresh()->status);
         $this->assertSame($expectedSubtitleStatus, $item->fresh()->subtitle_status);
         $this->assertSame('series/sherlock/Season 01/Sherlock.S01E01.720p.Filmohub.mp4', $episode->disk_path);
@@ -731,6 +738,8 @@ class SeriesImportWorkflowTest extends TestCase
         if ($expectedSubtitleStatus === 'no_match') {
             $this->assertSame('2026-01-01T06:00:00+00:00', $item->fresh()->source_metadata['subtitle_auto_retry_after']);
         }
+        Notification::assertSentTo($admin, NewSeriesAvailable::class);
+        Notification::assertSentTo($member, NewSeriesAvailable::class);
         Http::assertSentCount(match ($expectedSubtitleStatus) {
             'attached' => 5,
             'no_match' => 4,
@@ -740,6 +749,7 @@ class SeriesImportWorkflowTest extends TestCase
 
     public function test_retry_replaces_a_stale_episode_destination_before_finalizing(): void
     {
+        Notification::fake();
         Storage::fake('local');
         Process::preventStrayProcesses();
         config([
@@ -840,6 +850,7 @@ class SeriesImportWorkflowTest extends TestCase
 
     public function test_non_h264_source_is_normalized_before_libx264_encoding(): void
     {
+        Notification::fake();
         Storage::fake('local');
         Process::preventStrayProcesses();
         config([
@@ -929,6 +940,7 @@ class SeriesImportWorkflowTest extends TestCase
 
     public function test_episode_download_failures_include_sanitized_ffmpeg_diagnostics(): void
     {
+        Notification::fake();
         Storage::fake('local');
         Process::preventStrayProcesses();
         config([
@@ -999,6 +1011,7 @@ class SeriesImportWorkflowTest extends TestCase
         $this->assertSame('failed', $item->status);
         $this->assertStringContainsString('HTTP error 503', $item->error);
         $this->assertStringNotContainsString('private-token', $item->error);
+        Notification::assertNothingSent();
     }
 
     public static function subtitleCases(): array
@@ -1034,6 +1047,7 @@ class SeriesImportWorkflowTest extends TestCase
                 'year' => 2010,
                 'imdb_id' => 'tt1475582',
                 'original_language' => 'en',
+                'new_series_notification_sent_at' => now()->toIso8601String(),
             ],
         ]);
         $items = [];
