@@ -4,7 +4,13 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Mail\Events\MessageSending;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Queue;
+use RuntimeException;
+use Symfony\Component\Mailer\SentMessage;
 use Tests\TestCase;
 
 class AdminUserManagementTest extends TestCase
@@ -46,20 +52,23 @@ class AdminUserManagementTest extends TestCase
 
     public function test_administrators_can_create_members_without_granting_administrator_access(): void
     {
+        config([
+            'mail.default' => 'array',
+            'queue.default' => 'database',
+        ]);
+        Queue::fake();
         $admin = User::factory()->create(['is_admin' => true]);
-        $password = 'sixsix';
 
         $this->actingAs($admin)
             ->post(route('admin.users.store'), [
                 'name' => 'Family Member',
                 'email' => 'member@example.com',
-                'password' => $password,
-                'password_confirmation' => $password,
                 'can_add_movies' => '1',
                 'can_add_series' => '1',
                 'is_admin' => '1',
             ])
-            ->assertRedirect(route('admin.users.index'));
+            ->assertRedirect(route('admin.users.index'))
+            ->assertSessionHas('status', 'Account created. The welcome email was sent.');
 
         $this->assertDatabaseHas('users', [
             'email' => 'member@example.com',
@@ -69,19 +78,38 @@ class AdminUserManagementTest extends TestCase
             'can_add_series' => true,
             'password_change_required' => true,
         ]);
-        self::assertTrue(Hash::check($password, User::query()->where('email', 'member@example.com')->firstOrFail()->password));
+        $member = User::query()->where('email', 'member@example.com')->firstOrFail();
+        self::assertFalse(Hash::check('sixsix', $member->password));
+        $messages = Mail::mailer()->getSymfonyTransport()->messages();
+        $this->assertCount(1, $messages);
+        $message = $messages->first();
+        $this->assertInstanceOf(SentMessage::class, $message);
+        $this->assertSame(
+            'member@example.com',
+            $message->getEnvelope()->getRecipients()[0]->getAddress(),
+        );
+        $emailBody = $message->getOriginalMessage()->toString();
+        $this->assertStringContainsString('Welcome to Friends TV', $emailBody);
+        $this->assertStringContainsString('member@example.com', $emailBody);
+        $this->assertStringContainsString('Set your password', $emailBody);
+        $this->assertStringContainsString(route('login'), $emailBody);
+        $this->assertStringContainsString('/reset-password/', $emailBody);
+        Queue::assertNothingPushed();
     }
 
     public function test_new_accounts_default_to_three_devices(): void
     {
+        config([
+            'mail.default' => 'array',
+            'queue.default' => 'database',
+        ]);
+        Queue::fake();
         $admin = User::factory()->create(['is_admin' => true]);
 
         $this->actingAs($admin)
             ->post(route('admin.users.store'), [
                 'name' => 'Three Device Member',
                 'email' => 'three-devices@example.com',
-                'password' => 'sixsix',
-                'password_confirmation' => 'sixsix',
                 'can_add_movies' => '0',
             ])
             ->assertRedirect(route('admin.users.index'));
@@ -95,7 +123,7 @@ class AdminUserManagementTest extends TestCase
         $this->assertDatabaseMissing('users', ['email' => 'admin@example.com']);
     }
 
-    public function test_weak_passwords_are_rejected_for_new_accounts(): void
+    public function test_invalid_email_addresses_are_rejected_for_new_accounts(): void
     {
         $admin = User::factory()->create(['is_admin' => true]);
 
@@ -103,14 +131,57 @@ class AdminUserManagementTest extends TestCase
             ->from(route('admin.users.index'))
             ->post(route('admin.users.store'), [
                 'name' => 'Family Member',
-                'email' => 'member@example.com',
-                'password' => '12345',
-                'password_confirmation' => '12345',
+                'email' => 'not-an-email',
             ])
             ->assertRedirect(route('admin.users.index'))
-            ->assertSessionHasErrors('password');
+            ->assertSessionHasErrors('email');
 
         $this->assertDatabaseMissing('users', ['email' => 'member@example.com']);
+    }
+
+    public function test_administrators_can_resend_a_secure_setup_email_for_a_new_account(): void
+    {
+        config([
+            'mail.default' => 'array',
+            'queue.default' => 'database',
+        ]);
+        Queue::fake();
+        $admin = User::factory()->create(['is_admin' => true]);
+        $member = User::factory()->create([
+            'email' => 'member@example.com',
+            'password_change_required' => true,
+        ]);
+
+        $this->actingAs($admin)
+            ->post(route('admin.users.invite', $member))
+            ->assertRedirect(route('admin.users.index'))
+            ->assertSessionHas('status', 'The password setup email was sent.');
+
+        $this->assertCount(1, Mail::mailer()->getSymfonyTransport()->messages());
+        Queue::assertNothingPushed();
+    }
+
+    public function test_failed_welcome_email_is_reported_without_discarding_the_new_account(): void
+    {
+        config(['mail.default' => 'array']);
+        $admin = User::factory()->create(['is_admin' => true]);
+        Event::listen(
+            MessageSending::class,
+            fn (MessageSending $event) => throw new RuntimeException('Simulated mail transport failure.'),
+        );
+
+        $this->actingAs($admin)
+            ->post(route('admin.users.store'), [
+                'name' => 'Family Member',
+                'email' => 'member@example.com',
+            ])
+            ->assertRedirect(route('admin.users.index'))
+            ->assertSessionHasErrors('invite');
+
+        $this->assertDatabaseHas('users', [
+            'email' => 'member@example.com',
+            'password_change_required' => true,
+        ]);
     }
 
     public function test_administrators_can_edit_access_and_remove_other_accounts(): void

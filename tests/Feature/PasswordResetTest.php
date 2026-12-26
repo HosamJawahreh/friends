@@ -23,8 +23,8 @@ class PasswordResetTest extends TestCase
             ->assertRedirect()
             ->assertSessionHas('status');
 
-        Mail::assertQueued(PasswordResetLink::class);
-        $mail = Mail::queued(PasswordResetLink::class)->first();
+        Mail::assertSent(PasswordResetLink::class);
+        $mail = Mail::sent(PasswordResetLink::class)->first();
         $this->assertTrue($mail->hasTo($user->email));
         $this->assertSame($user->name, $mail->name);
         $this->assertStringContainsString('/reset-password/', $mail->resetUrl);
@@ -51,7 +51,7 @@ class PasswordResetTest extends TestCase
             ->assertRedirect()
             ->assertSessionHas('status');
 
-        Mail::assertNothingQueued();
+        Mail::assertNothingSent();
     }
 
     public function test_password_reset_link_updates_the_password_and_clears_the_forced_change_flag(): void

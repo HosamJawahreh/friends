@@ -93,6 +93,9 @@ Route::middleware(['auth', EnsureUserDeviceSession::class, EnsurePasswordChanged
     Route::middleware('can:manage-users')->prefix('manage/users')->name('admin.users.')->group(function (): void {
         Route::get('/', [UserManagementController::class, 'index'])->name('index');
         Route::post('/', [UserManagementController::class, 'store'])->name('store');
+        Route::post('/{user}/invite', [UserManagementController::class, 'invite'])
+            ->middleware('throttle:5,1')
+            ->name('invite');
         Route::patch('/{user}', [UserManagementController::class, 'update'])->name('update');
         Route::delete('/{user}', [UserManagementController::class, 'destroy'])->name('destroy');
     });

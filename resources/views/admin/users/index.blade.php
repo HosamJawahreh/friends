@@ -10,7 +10,7 @@
             <div>
                 <div class="eyebrow"><span class="eyebrow-dot"></span> PRIVATE HOUSEHOLD</div>
                 <h1>Accounts</h1>
-                <p>Create accounts, set device and account-creation allowances, and securely reset passwords.</p>
+                <p>Create accounts, email secure password-setup links, and manage account access.</p>
             </div>
             <a class="button button-secondary" href="{{ route('home') }}">Back to library <span aria-hidden="true">←</span></a>
         </div>
@@ -30,7 +30,7 @@
             <section class="admin-panel">
                 <div class="eyebrow">INVITE SOMEONE IN</div>
                 <h2>Create an account</h2>
-                <p class="admin-panel-copy">New accounts start with three devices and must choose a new password on first login. Passwords must be at least 6 characters.</p>
+                <p class="admin-panel-copy">New accounts start with three devices. Friends TV emails each person a secure, one-time link to create their password.</p>
 
                 <form method="POST" action="{{ route('admin.users.store') }}" class="admin-form">
                     @csrf
@@ -39,12 +39,6 @@
 
                     <label for="new-email">Email address</label>
                     <input id="new-email" name="email" type="email" value="{{ old('email') }}" autocomplete="email" required>
-
-                    <label for="new-password">Password</label>
-                    <input id="new-password" name="password" type="password" minlength="6" autocomplete="new-password" required>
-
-                    <label for="new-password-confirmation">Confirm password</label>
-                    <input id="new-password-confirmation" name="password_confirmation" type="password" minlength="6" autocomplete="new-password" required>
 
                     <div class="account-limit-fields">
                         <div>
@@ -100,6 +94,12 @@
                                     </span>
                                 </div>
                                 <div class="account-row-controls">
+                                    @if (! $user->is_admin && $user->password_change_required)
+                                        <form method="POST" action="{{ route('admin.users.invite', $user) }}">
+                                            @csrf
+                                            <button class="text-button account-edit-trigger" type="submit">Resend setup email</button>
+                                        </form>
+                                    @endif
                                     <details class="account-editor">
                                         <summary class="text-button account-edit-trigger">Edit access</summary>
                                         <form method="POST" action="{{ route('admin.users.update', $user) }}" class="account-edit-form">

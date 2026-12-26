@@ -12,3 +12,8 @@ Schedule::command('friends:retry-missing-subtitles')
     ->everyFifteenMinutes()
     ->onOneServer()
     ->withoutOverlapping(180);
+
+Schedule::command('friends:retry-library-completion-emails')
+    ->everyFifteenMinutes()
+    ->onOneServer()
+    ->withoutOverlapping(180);

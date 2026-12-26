@@ -272,7 +272,7 @@ class ImportMovie
                 $movie = $writer->store($destination, $name, $disk->size($destination), $import->title, $import->description ?? '', $posterPath)['movie'];
                 if (is_array($import->source_metadata)) {
                     $movie->update([
-                        'source_metadata' => $import->source_metadata,
+                        'source_metadata' => array_merge($movie->source_metadata ?? [], $import->source_metadata),
                         'subtitle_path' => $subtitleDestination,
                         'subtitle_language' => $subtitleDestination === null ? null : 'ar',
                     ]);

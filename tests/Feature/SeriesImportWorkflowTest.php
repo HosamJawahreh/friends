@@ -13,6 +13,8 @@ use App\Support\SeriesImportProcessLauncher;
 use GuzzleHttp\Promise\PromiseInterface;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
+use Illuminate\Mail\Events\MessageSending;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
@@ -21,6 +23,7 @@ use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use PHPUnit\Framework\Attributes\DataProvider;
+use RuntimeException;
 use Symfony\Component\Mailer\SentMessage;
 use Tests\TestCase;
 
@@ -658,6 +661,7 @@ class SeriesImportWorkflowTest extends TestCase
         string $originalLanguage,
         string $expectedSubtitleStatus,
         ?string $expectedSubtitlePath,
+        bool $failAdminNotification = false,
     ): void {
         $this->travelTo('2026-01-01 00:00:00');
         config([
@@ -733,6 +737,15 @@ class SeriesImportWorkflowTest extends TestCase
         ]);
         $admin = User::factory()->create(['is_admin' => true]);
         $member = User::factory()->create();
+        if ($failAdminNotification) {
+            Event::listen(MessageSending::class, function (MessageSending $event) use ($admin): void {
+                static $failedOnce = false;
+                if ($event->message->getTo()[0]->getAddress() === $admin->email && ! $failedOnce) {
+                    $failedOnce = true;
+                    throw new RuntimeException('Simulated mail transport failure.');
+                }
+            });
+        }
         $import = SeriesImport::factory()->create([
             'user_id' => $admin->id,
             'series_id' => $series->id,
@@ -795,7 +808,6 @@ class SeriesImportWorkflowTest extends TestCase
 
         $episode = Episode::query()->where('series_id', $series->id)->sole();
         $this->assertSame('complete', $import->fresh()->status);
-        $this->assertArrayHasKey('new_series_notification_sent_at', $import->fresh()->source_metadata);
         $this->assertSame('complete', $item->fresh()->status);
         $this->assertSame($expectedSubtitleStatus, $item->fresh()->subtitle_status);
         $this->assertSame('series/sherlock/Season 01/Sherlock.S01E01.720p.Filmohub.mp4', $episode->disk_path);
@@ -816,8 +828,41 @@ class SeriesImportWorkflowTest extends TestCase
             ->all();
         sort($notificationRecipients);
         $expectedNotificationRecipients = [$admin->email, $member->email];
+        if ($failAdminNotification) {
+            $expectedNotificationRecipients = [$member->email];
+        }
         sort($expectedNotificationRecipients);
         $this->assertSame($expectedNotificationRecipients, $notificationRecipients);
+        $expectedNotifiedUserIds = $failAdminNotification
+            ? [$member->id]
+            : [$admin->id, $member->id];
+        $this->assertSame(
+            $expectedNotifiedUserIds,
+            $import->fresh()->source_metadata['new_series_notifications_sent_to'],
+        );
+        if ($failAdminNotification) {
+            $this->assertArrayNotHasKey('new_series_notification_sent_at', $import->fresh()->source_metadata);
+            $this->artisan('friends:retry-library-completion-emails')->assertExitCode(0);
+
+            $notificationRecipients = Mail::mailer()->getSymfonyTransport()->messages()
+                ->map(fn (SentMessage $message): string => $message->getEnvelope()->getRecipients()[0]->getAddress())
+                ->all();
+            sort($notificationRecipients);
+            $expectedNotificationRecipients = [$admin->email, $member->email];
+            sort($expectedNotificationRecipients);
+            $this->assertSame($expectedNotificationRecipients, $notificationRecipients);
+            $sentUserIds = $import->fresh()->source_metadata['new_series_notifications_sent_to'];
+            sort($sentUserIds);
+            $expectedSentUserIds = [$admin->id, $member->id];
+            sort($expectedSentUserIds);
+            $this->assertSame(
+                $expectedSentUserIds,
+                $sentUserIds,
+            );
+            $this->assertArrayHasKey('new_series_notification_sent_at', $import->fresh()->source_metadata);
+        } else {
+            $this->assertArrayHasKey('new_series_notification_sent_at', $import->fresh()->source_metadata);
+        }
         Queue::assertNothingPushed();
         Http::assertSentCount(match ($expectedSubtitleStatus) {
             'attached' => 5,
@@ -1099,6 +1144,7 @@ class SeriesImportWorkflowTest extends TestCase
             'non-Arabic source downloads a matching Arabic subtitle' => ['en', 'attached', 'arabic-subtitle'],
             'non-Arabic source schedules one cached-search recheck after a no-match' => ['en', 'no_match', null],
             'Arabic audio still searches for an Arabic subtitle' => ['ar', 'attached', 'arabic-subtitle'],
+            'one failed recipient does not block the rest or mark all emails sent' => ['ar', 'attached', 'arabic-subtitle', true],
         ];
     }
 

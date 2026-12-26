@@ -6,10 +6,9 @@ use App\Exceptions\SeriesImportCancelledException;
 use App\Models\Episode;
 use App\Models\SeriesImport;
 use App\Models\SeriesImportItem;
-use App\Models\User;
-use App\Notifications\NewSeriesAvailable;
 use App\Support\FilmohubSeriesProvider;
 use App\Support\FilmohubSubtitleProvider;
+use App\Support\LibraryCompletionNotifier;
 use App\Support\MediaResponseUrlValidator;
 use App\Support\PrivatePosterManager;
 use App\Support\SeriesPosterManager;
@@ -35,6 +34,7 @@ class ImportFilmohubSeries
         FilmohubSubtitleProvider $subtitles,
         PrivatePosterManager $posters,
         SeriesPosterManager $seriesPosters,
+        LibraryCompletionNotifier $completionNotifier,
         ?ExecutableFinder $executableFinder = null,
     ): void {
         $executableFinder ??= new ExecutableFinder;
@@ -93,7 +93,7 @@ class ImportFilmohubSeries
                 $this->updateBatchProgress($import);
             }
 
-            $this->finish($import);
+            $this->finish($import, $completionNotifier);
         } catch (SeriesImportCancelledException) {
             $import->items()->whereIn('status', ['queued', 'running'])->update([
                 'status' => 'cancelled',
@@ -598,7 +598,7 @@ class ImportFilmohubSeries
         ]);
     }
 
-    private function finish(SeriesImport $import): void
+    private function finish(SeriesImport $import, LibraryCompletionNotifier $completionNotifier): void
     {
         $completed = $import->items()->whereIn('status', ['complete', 'skipped'])->count();
         $failed = $import->items()->where('status', 'failed')->count();
@@ -606,9 +606,6 @@ class ImportFilmohubSeries
         $sourceMetadata = $import->source_metadata ?? [];
         $shouldNotifyUsers = $status === 'complete'
             && ! isset($sourceMetadata['new_series_notification_sent_at']);
-        if ($shouldNotifyUsers) {
-            $sourceMetadata['new_series_notification_sent_at'] = now()->toIso8601String();
-        }
 
         $attributes = [
             'status' => $status,
@@ -621,24 +618,12 @@ class ImportFilmohubSeries
             'progress_percent' => (int) floor($completed / max(1, $import->total_episodes) * 100),
             'error' => $failed > 0 ? $failed.' episode(s) failed. Retry the failed episodes to continue.' : null,
         ];
-        if ($shouldNotifyUsers) {
-            $attributes['source_metadata'] = $sourceMetadata;
-        }
         $import->update($attributes);
-
         if ($shouldNotifyUsers) {
-            User::query()->whereNotNull('email')->each(function (User $user) use ($import): void {
-                try {
-                    $user->notify(new NewSeriesAvailable($import->series));
-                } catch (Throwable $exception) {
-                    Log::error('A new-series notification could not be sent.', [
-                        'import_id' => $import->getKey(),
-                        'series_id' => $import->series_id,
-                        'user_id' => $user->getKey(),
-                        'exception' => $exception::class,
-                    ]);
-                }
-            });
+            $completionNotifier->notifySeries(
+                $import,
+                initializeRecipients: ! array_key_exists('new_series_notification_recipient_ids', $sourceMetadata),
+            );
         }
 
         $import->items()

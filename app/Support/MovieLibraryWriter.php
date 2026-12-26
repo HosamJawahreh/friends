@@ -3,14 +3,14 @@
 namespace App\Support;
 
 use App\Models\Movie;
-use App\Models\User;
-use App\Notifications\NewMovieAvailable;
 use Illuminate\Support\Facades\Log;
-use Throwable;
 
 class MovieLibraryWriter
 {
-    public function __construct(private PrivatePosterManager $posterManager) {}
+    public function __construct(
+        private PrivatePosterManager $posterManager,
+        private LibraryCompletionNotifier $completionNotifier,
+    ) {}
 
     /**
      * @return array{movie: Movie, poster: array{path: string|null, source: string|null, error: string|null, warning: string|null}}
@@ -54,17 +54,7 @@ class MovieLibraryWriter
             ]);
         }
 
-        User::query()->whereNotNull('email')->each(function (User $user) use ($movie): void {
-            try {
-                $user->notify(new NewMovieAvailable($movie));
-            } catch (Throwable $exception) {
-                Log::error('A new-movie notification could not be sent.', [
-                    'movie_id' => $movie->getKey(),
-                    'user_id' => $user->getKey(),
-                    'exception' => $exception::class,
-                ]);
-            }
-        });
+        $this->completionNotifier->notifyMovie($movie, initializeRecipients: true);
 
         return [
             'movie' => $movie,

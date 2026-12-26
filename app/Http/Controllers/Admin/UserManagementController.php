@@ -4,12 +4,16 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Notifications\AccountWelcome;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
+use Throwable;
 
 class UserManagementController extends Controller
 {
@@ -43,14 +47,13 @@ class UserManagementController extends Controller
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
-            'password' => ['required', 'string', 'min:6', 'confirmed'],
             'device_limit' => ['sometimes', 'required', 'integer', 'between:1,100'],
         ]);
 
-        User::query()->create([
+        $user = User::query()->create([
             'name' => $data['name'],
             'email' => strtolower($data['email']),
-            'password' => $data['password'],
+            'password' => Str::random(64),
             'is_admin' => false,
             'device_limit' => (int) ($data['device_limit'] ?? 3),
             'can_add_movies' => true,
@@ -58,7 +61,42 @@ class UserManagementController extends Controller
             'password_change_required' => true,
         ]);
 
-        return redirect()->route('admin.users.index')->with('status', 'Account created.');
+        try {
+            $this->sendWelcomeInvite($user);
+        } catch (Throwable $exception) {
+            Log::error('A new-user welcome email could not be sent.', [
+                'user_id' => $user->getKey(),
+                'exception' => $exception::class,
+                'message' => mb_substr($exception->getMessage(), 0, 500),
+            ]);
+
+            return redirect()->route('admin.users.index')
+                ->withErrors(['invite' => 'The account was created, but the welcome email could not be sent. Use “Resend setup email” for this account after checking mail settings.']);
+        }
+
+        return redirect()->route('admin.users.index')
+            ->with('status', 'Account created. The welcome email was sent.');
+    }
+
+    public function invite(User $user): RedirectResponse
+    {
+        abort_unless(! $user->is_admin && $user->password_change_required, 404);
+
+        try {
+            $this->sendWelcomeInvite($user);
+        } catch (Throwable $exception) {
+            Log::error('A new-user welcome email could not be resent.', [
+                'user_id' => $user->getKey(),
+                'exception' => $exception::class,
+                'message' => mb_substr($exception->getMessage(), 0, 500),
+            ]);
+
+            return redirect()->route('admin.users.index')
+                ->withErrors(['invite' => 'The setup email could not be sent. Check the mail configuration and try again.']);
+        }
+
+        return redirect()->route('admin.users.index')
+            ->with('status', 'The password setup email was sent.');
     }
 
     public function update(Request $request, User $user): RedirectResponse
@@ -103,5 +141,21 @@ class UserManagementController extends Controller
         $user->delete();
 
         return redirect()->route('admin.users.index')->with('status', 'Account deleted.');
+    }
+
+    private function sendWelcomeInvite(User $user): void
+    {
+        $token = Password::broker()->createToken($user);
+        $passwordSetupUrl = route('password.reset', [
+            'token' => $token,
+            'email' => $user->email,
+        ]);
+
+        $user->notify(new AccountWelcome(
+            $user->name,
+            $user->email,
+            $passwordSetupUrl,
+            route('login'),
+        ));
     }
 }

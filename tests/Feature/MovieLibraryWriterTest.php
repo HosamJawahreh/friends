@@ -7,6 +7,7 @@ use App\Support\MovieLibraryWriter;
 use App\Support\PrivatePosterManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Mail\Events\MessageSending;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
@@ -60,12 +61,16 @@ class MovieLibraryWriterTest extends TestCase
             'queue.default' => 'database',
         ]);
         Queue::fake();
-        User::factory()->create(['email' => 'broken@example.com']);
-        User::factory()->create(['email' => 'working@example.com']);
+        $brokenRecipient = User::factory()->create(['email' => 'broken@example.com']);
+        $workingRecipient = User::factory()->create(['email' => 'working@example.com']);
         Event::listen(MessageSending::class, function (MessageSending $event): void {
-            if ($event->message->getTo()[0]->getAddress() === 'broken@example.com') {
-                throw new RuntimeException('Simulated SMTP failure.');
+            static $failedOnce = false;
+            if ($event->message->getTo()[0]->getAddress() !== 'broken@example.com' || $failedOnce) {
+                return;
             }
+
+            $failedOnce = true;
+            throw new RuntimeException('Simulated SMTP failure.');
         });
         $posterManager = \Mockery::mock(PrivatePosterManager::class);
         $posterManager->shouldReceive('ensure')->once()->andReturn([
@@ -76,20 +81,33 @@ class MovieLibraryWriterTest extends TestCase
         ]);
         $this->app->instance(PrivatePosterManager::class, $posterManager);
 
-        $result = app(MovieLibraryWriter::class)->store(
+        $writer = app(MovieLibraryWriter::class);
+        $firstResult = $writer->store(
             'movies/new-movie.mp4',
             'new-movie.mp4',
             10,
             'New Movie',
             'A newly added movie.',
             '',
+            'reused-upload-id',
         );
+        $this->assertSame(
+            [$workingRecipient->id],
+            $firstResult['movie']->source_metadata['new_movie_notifications_sent_to'],
+        );
+        $this->assertSame(0, Artisan::call('friends:retry-library-completion-emails'));
+        $movie = $firstResult['movie']->fresh();
 
-        $this->assertModelExists($result['movie']);
+        $this->assertModelExists($movie);
         $recipients = Mail::mailer()->getSymfonyTransport()->messages()
             ->map(fn (SentMessage $message): string => $message->getEnvelope()->getRecipients()[0]->getAddress())
             ->all();
-        $this->assertSame(['working@example.com'], $recipients);
+        $this->assertSame(['working@example.com', 'broken@example.com'], $recipients);
+        $this->assertSame(
+            [$workingRecipient->id, $brokenRecipient->id],
+            $movie->source_metadata['new_movie_notifications_sent_to'],
+        );
+        $this->assertArrayHasKey('new_movie_notification_sent_at', $movie->source_metadata);
         Queue::assertNothingPushed();
     }
 }
