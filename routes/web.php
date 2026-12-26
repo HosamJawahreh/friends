@@ -12,6 +12,7 @@ use App\Http\Controllers\Admin\SeriesAdminController;
 use App\Http\Controllers\Admin\SeriesEpisodeUploadSessionController;
 use App\Http\Controllers\Admin\SeriesImportController;
 use App\Http\Controllers\Admin\SeriesUploadController;
+use App\Http\Controllers\Admin\UserActivityReportController;
 use App\Http\Controllers\Admin\UserManagementController;
 use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\Auth\SessionController;
@@ -98,6 +99,10 @@ Route::middleware(['auth', EnsureUserDeviceSession::class, EnsurePasswordChanged
             ->name('invite');
         Route::patch('/{user}', [UserManagementController::class, 'update'])->name('update');
         Route::delete('/{user}', [UserManagementController::class, 'destroy'])->name('destroy');
+    });
+    Route::middleware('can:manage-users')->prefix('manage/reports')->name('admin.reports.')->group(function (): void {
+        Route::get('/activity', [UserActivityReportController::class, 'index'])->name('activity.index');
+        Route::get('/activity/export', [UserActivityReportController::class, 'export'])->name('activity.export');
     });
     Route::middleware('can:add-movies')->prefix('manage/library')->name('admin.library.')->group(function (): void {
         Route::get('/movies/create', [LibraryController::class, 'createMovie'])->name('movies.create');

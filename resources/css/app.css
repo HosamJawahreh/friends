@@ -916,6 +916,68 @@ body:has(.player-page) .video-seek { height: 3px; }
 .admin-panel { min-width: 0; padding: 22px; border: 1px solid var(--line); border-radius: 3px; background: linear-gradient(145deg, #202020, #1a1a1a); }
 .admin-panel h2 { margin: 9px 0 7px; font-family: Georgia, serif; font-size: 23px; font-weight: 400; }
 .admin-panel-copy { margin: 0 0 14px; color: #968e85; font-size: 10px; line-height: 1.65; }
+.user-report-heading .button { flex: 0 0 auto; }
+.user-report-filters { display: grid; grid-template-columns: minmax(0, 1fr) minmax(170px, 220px) auto; align-items: end; gap: 12px; margin: 0 0 18px; padding: 15px; border: 1px solid rgba(255,255,255,.09); border-radius: 4px; background: rgba(255,255,255,.025); }
+.user-report-search, .user-report-period { display: grid; min-width: 0; gap: 6px; }
+.user-report-filters label { color: #aaa198; font-size: 9px; }
+.user-report-filters input, .user-report-filters select { width: 100%; min-width: 0; height: 40px; padding: 0 11px; border: 1px solid rgba(255,255,255,.12); border-radius: 3px; background: #101010; color: #eee7df; font-size: 10px; }
+.user-report-filters input:focus, .user-report-filters select:focus { border-color: rgba(247,201,72,.62); outline: none; }
+.user-report-filters .button { min-height: 40px; }
+.user-report-stat-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.user-report-stat-grid .admin-stat-card { min-width: 0; min-height: 126px; align-content: start; }
+.user-report-stat-grid .admin-stat-card strong { font-variant-numeric: tabular-nums; }
+.user-report-stat-grid .admin-stat-card small { line-height: 1.5; }
+.user-report-insights { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(250px, .8fr); gap: 14px; align-items: stretch; margin-bottom: 18px; }
+.user-report-panel-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; margin-bottom: 12px; }
+.user-report-panel-heading h2 { margin-bottom: 0; }
+.user-report-period-note { flex: 0 0 auto; padding: 6px 9px; border: 1px solid rgba(247,201,72,.17); border-radius: 999px; color: #d7c17b; font-size: 8px; }
+.user-report-panel-copy { margin: 7px 0 13px; color: #968e85; font-size: 9px; line-height: 1.6; }
+.user-report-title-list, .user-report-account-list, .user-report-history-list { margin: 0; padding: 0; list-style: none; }
+.user-report-title-list { display: grid; }
+.user-report-title-list > li { display: grid; grid-template-columns: 29px minmax(0, 1fr) auto; align-items: center; gap: 11px; min-height: 59px; border-top: 1px solid rgba(255,255,255,.07); }
+.user-report-rank { color: #817a73; font-family: Georgia, serif; font-size: 14px; }
+.user-report-title-copy { display: grid; min-width: 0; gap: 4px; }
+.user-report-kind { width: fit-content; color: #d1b967; font-size: 7px; font-weight: 650; letter-spacing: .11em; text-transform: uppercase; }
+.user-report-title-copy strong { overflow: hidden; color: #f0e9df; font-size: 10px; font-weight: 550; text-overflow: ellipsis; white-space: nowrap; }
+.user-report-viewers { color: #f0e9df; font-size: 11px; font-variant-numeric: tabular-nums; text-align: right; }
+.user-report-viewers small { display: block; margin-top: 3px; color: #8f877f; font-size: 8px; }
+.user-report-data-note { background: radial-gradient(ellipse at 100% 0, rgba(247,201,72,.055), transparent 45%), linear-gradient(145deg, #202020, #1a1a1a); }
+.user-report-data-note h2 { max-width: 260px; }
+.user-report-data-note p { margin: 11px 0 0; color: #aaa198; font-size: 9px; line-height: 1.7; }
+.user-report-accounts, .user-report-history { margin-bottom: 18px; }
+.user-report-account-list { border-top: 1px solid rgba(255,255,255,.07); }
+.user-report-account-row { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto auto; align-items: center; gap: 12px; min-height: 67px; padding: 10px 4px; border-bottom: 1px solid rgba(255,255,255,.07); transition: background .16s ease; }
+.user-report-account-row:hover, .user-report-account-row.is-selected { background: rgba(247,201,72,.045); }
+.user-report-avatar { display: grid; width: 34px; height: 34px; place-items: center; border: 1px solid rgba(247,201,72,.3); border-radius: 50%; background: rgba(247,201,72,.07); color: var(--orange-light); font-family: Georgia, serif; font-size: 14px; }
+.user-report-account-copy { display: grid; min-width: 0; gap: 4px; }
+.user-report-account-copy strong, .user-report-account-copy small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.user-report-account-copy strong { color: #eee7df; font-size: 10px; font-weight: 600; }
+.user-report-account-copy small { color: #978f87; font-size: 9px; }
+.user-report-account-count { color: #eee7df; font-size: 10px; font-variant-numeric: tabular-nums; text-align: right; }
+.user-report-account-count small { display: block; margin-top: 3px; color: #8f877f; font-size: 8px; }
+.user-report-account-action { display: inline-flex; align-items: center; gap: 7px; color: var(--orange-light); font-size: 9px; white-space: nowrap; }
+.user-report-account-action span, .user-report-clear-selection span { font-size: 13px; }
+.user-report-pagination { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 13px; color: #8f877f; font-size: 9px; }
+.user-report-pagination > div { display: flex; align-items: center; gap: 7px; }
+.user-report-pagination a, .user-report-pagination [aria-disabled="true"] { padding: 7px 9px; border: 1px solid rgba(255,255,255,.1); border-radius: 3px; }
+.user-report-pagination a { color: #e8d99d; }
+.user-report-pagination [aria-disabled="true"] { color: #6f6962; }
+.user-report-empty { padding: 24px 4px 7px; }
+.user-report-empty strong { color: #e8e0d7; font-family: Georgia, serif; font-size: 17px; font-weight: 400; }
+.user-report-empty p { margin: 7px 0 0; color: #978f87; font-size: 9px; line-height: 1.6; }
+.user-report-clear-selection { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 7px; color: #c7bfb5; font-size: 9px; }
+.user-report-clear-selection:hover { color: var(--orange-light); }
+.user-report-history-list { border-top: 1px solid rgba(255,255,255,.07); }
+.user-report-history-row { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 15px 3px; border-bottom: 1px solid rgba(255,255,255,.07); }
+.user-report-history-main { display: grid; min-width: 0; flex: 1; gap: 6px; }
+.user-report-history-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; }
+.user-report-history-meta time { color: #8f877f; font-size: 8px; }
+.user-report-history-main h3 { margin: 0; color: #eee7df; font-family: Georgia, serif; font-size: 16px; font-weight: 400; }
+.user-report-history-main > p { margin: -3px 0 0; color: #a39a90; font-size: 9px; }
+.user-report-progress { width: min(100%, 360px); height: 4px; overflow: hidden; border-radius: 99px; background: rgba(255,255,255,.1); }
+.user-report-progress > span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #c28d30, var(--orange-light)); }
+.user-report-progress-copy { color: #aaa198; font-size: 8px; line-height: 1.5; }
+.user-report-completed-badge { flex: 0 0 auto; padding: 6px 9px; border: 1px solid rgba(107,182,171,.23); border-radius: 999px; background: rgba(107,182,171,.06); color: #a9ddd4; font-size: 8px; }
 .admin-form { display: flex; flex-direction: column; }
 .admin-form > label:not(.admin-checkbox) { margin: 13px 0 6px; color: #d3ccc4; font-size: 10px; }
 .admin-form > input, .account-edit-fields input { width: 100%; min-width: 0; height: 38px; padding: 0 10px; border: 1px solid rgba(255,255,255,.12); border-radius: 2px; background: #0b0b0b; color: var(--ink); font-size: 11px; }
@@ -1600,7 +1662,7 @@ body:has(.player-page) .video-seek { height: 3px; }
     .admin-dashboard-content { width: 100%; min-width: 0; }
     .admin-sidebar { position: static; width: 100%; min-height: auto; padding: 10px; }
     .admin-sidebar-heading, .admin-sidebar-back { display: none; }
-    .admin-sidebar-nav { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; overflow: visible; margin: 0; padding-bottom: 0; }
+    .admin-sidebar-nav { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; overflow: visible; margin: 0; padding-bottom: 0; }
     .admin-sidebar-nav a { grid-template-columns: 1fr; justify-items: center; min-width: 0; min-height: 42px; padding-inline: 3px; text-align: center; }
     .admin-sidebar-nav a span { display: none; }
     .admin-sidebar-nav a strong { font-size: 9px; overflow-wrap: anywhere; white-space: normal; }
@@ -1614,6 +1676,16 @@ body:has(.player-page) .video-seek { height: 3px; }
     .admin-action-card strong { font-size: 18px; }
     .admin-overview-stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .admin-overview-stat-grid .admin-stat-card { min-height: 112px; }
+    .user-report-filters { grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 12px; }
+    .user-report-filters .button { width: 100%; justify-content: space-between; }
+    .user-report-stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .user-report-stat-grid .admin-stat-card:last-child { grid-column: 1 / -1; }
+    .user-report-insights { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+    .user-report-account-row { grid-template-columns: 32px minmax(0, 1fr) auto; gap: 8px; }
+    .user-report-account-action { grid-column: 2 / -1; justify-content: space-between; min-height: 26px; }
+    .user-report-history-row { align-items: flex-start; gap: 9px; }
+    .user-report-history-main h3 { font-size: 14px; overflow-wrap: anywhere; }
+    .user-report-completed-badge { padding: 5px 7px; }
     .admin-overview-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .admin-overview-actions .admin-action-card:last-child { grid-column: 1 / -1; }
     .admin-overview-detail-grid { grid-template-columns: minmax(0, 1fr); gap: 10px; }

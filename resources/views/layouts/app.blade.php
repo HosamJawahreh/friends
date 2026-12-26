@@ -78,12 +78,15 @@
                         <a href="{{ route('admin.users.index') }}" class="{{ request()->routeIs('admin.users.*') ? 'is-active' : '' }}">
                             <span>06</span><strong>Accounts</strong><i aria-hidden="true">→</i>
                         </a>
+                        <a href="{{ route('admin.reports.activity.index') }}" class="{{ request()->routeIs('admin.reports.*') ? 'is-active' : '' }}">
+                            <span>07</span><strong>Reports</strong><i aria-hidden="true">→</i>
+                        </a>
                     @endcan
                     <a href="{{ route('admin.library.movies.create') }}" class="{{ request()->routeIs('admin.library.movies.*') ? 'is-active' : '' }}">
-                        <span>{{ auth()->user()->can('manage-users') ? '07' : '05' }}</span><strong>Find movies</strong><i aria-hidden="true">→</i>
+                        <span>{{ auth()->user()->can('manage-users') ? '08' : '05' }}</span><strong>Find movies</strong><i aria-hidden="true">→</i>
                     </a>
                     <a href="{{ route('admin.library.series.create') }}" class="{{ request()->routeIs('admin.library.series.*') ? 'is-active' : '' }}">
-                        <span>{{ auth()->user()->can('manage-users') ? '08' : '06' }}</span><strong>Find series</strong><i aria-hidden="true">→</i>
+                        <span>{{ auth()->user()->can('manage-users') ? '09' : '06' }}</span><strong>Find series</strong><i aria-hidden="true">→</i>
                     </a>
                 </nav>
                 <form method="POST" action="{{ route('logout') }}" class="mobile-menu-signout">

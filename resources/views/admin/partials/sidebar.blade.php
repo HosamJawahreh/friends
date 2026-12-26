@@ -24,6 +24,10 @@
             <span aria-hidden="true">05</span>
             <strong>Accounts</strong>
         </a>
+        <a href="{{ route('admin.reports.activity.index') }}" class="{{ request()->routeIs('admin.reports.*') ? 'is-active' : '' }}">
+            <span aria-hidden="true">06</span>
+            <strong>Reports</strong>
+        </a>
     </nav>
     <a class="admin-sidebar-back" href="{{ route('home') }}">Back to library <span aria-hidden="true">→</span></a>
 </aside>
