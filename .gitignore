@@ -20,6 +20,8 @@
 /public/storage
 /storage/framework/movie-import-locks/
 /public/images/**
+!/public/images/hero/
+!/public/images/hero/friends-central-perk-cover.jpeg
 !/public/images/backgrounds/
 !/public/images/backgrounds/cinematic-movie-placeholder.webp
 !/public/images/backgrounds/non-friends-player-background.webp

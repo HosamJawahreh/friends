@@ -28,6 +28,10 @@ class MovieTest extends TestCase
             ->get(route('home'))
             ->assertOk()
             ->assertDontSee('class="movies-heading"', false)
+            ->assertSee('class="home-cover-image"', false)
+            ->assertSee(asset('images/hero/friends-central-perk-cover.jpeg'), false)
+            ->assertSee('class="home-cover-welcome"', false)
+            ->assertSee('fetchpriority="high"', false)
             ->assertSee('<div class="eyebrow">FRIENDS LIBRARY</div>', false)
             ->assertSee('<h2 id="movie-library-heading">Friends Library</h2>', false)
             ->assertSee('href="'.url('/').'"', false);
@@ -53,8 +57,8 @@ class MovieTest extends TestCase
         $this->actingAs($user)
             ->get(route('home'))
             ->assertOk()
+            ->assertSee('class="home-cover"', false)
             ->assertSee('class="home-continue-strip"', false)
-            ->assertSee('fetchpriority="high"', false)
             ->assertSee('Continue Watching')
             ->assertSee($movie->title)
             ->assertSee('style="width: 50%"', false)
@@ -124,7 +128,6 @@ class MovieTest extends TestCase
             ->assertOk()
             ->assertSee($matchingMovie->title)
             ->assertSee($descriptionMatch->title)
-            ->assertSee('fetchpriority="high"', false)
             ->assertDontSee($otherMovie->title)
             ->assertDontSee($unavailableMovie->title);
     }

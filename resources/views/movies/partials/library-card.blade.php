@@ -15,7 +15,7 @@
 
 <a class="movie-card library-media-card" href="{{ $href }}" aria-label="{{ $canResume ? 'Resume' : 'Open' }} {{ $item->title }}">
     <span class="movie-card-art{{ $isMovie ? ' movie-media-art' : ' series-media-art' }}">
-        <img src="{{ $posterUrl }}" alt="" loading="{{ $prioritizePoster ? 'eager' : 'lazy' }}" @if ($prioritizePoster) fetchpriority="high" @endif>
+        <img src="{{ $posterUrl }}" alt="" loading="lazy">
     </span>
     <span class="movie-card-meta">
         <strong>{{ $item->title }}</strong>

@@ -7,22 +7,34 @@
         @if (session('status'))
             <div class="library-studio-status" data-home-import-status role="status">{{ session('status') }}</div>
         @endif
-        @if ($continueWatching !== null)
-            <section class="home-continue-strip" aria-labelledby="continue-watching-heading">
-                <div class="home-continue-copy">
-                    <div class="eyebrow" id="continue-watching-heading">Continue Watching</div>
-                    <strong>{{ $continueWatching['title'] }}</strong>
-                    <span>{{ $continueWatching['subtitle'] }}</span>
-                </div>
-                <a class="home-continue-art" href="{{ $continueWatching['url'] }}" aria-label="Continue {{ $continueWatching['title'] }}">
-                    <img src="{{ $continueWatching['poster_url'] }}" alt="" loading="eager" fetchpriority="high">
-                    @if ($continueWatching['percent'] > 0)
-                        <span class="home-continue-progress"><span style="width: {{ $continueWatching['percent'] }}%"></span></span>
-                    @endif
-                </a>
-                <a class="home-continue-action" href="{{ $continueWatching['url'] }}">Continue <span aria-hidden="true">→</span></a>
-            </section>
-        @endif
+        <section class="home-cover" aria-label="Friends TV featured cover">
+            <img class="home-cover-image" src="{{ asset('images/hero/friends-central-perk-cover.jpeg') }}" alt="" width="1620" height="645" loading="eager" fetchpriority="high" decoding="async">
+            <div class="home-cover-content">
+                @if ($continueWatching !== null)
+                    <section class="home-continue-strip" aria-labelledby="continue-watching-heading">
+                        <div class="home-continue-copy">
+                            <div class="eyebrow" id="continue-watching-heading">Continue Watching</div>
+                            <strong>{{ $continueWatching['title'] }}</strong>
+                            <span>{{ $continueWatching['subtitle'] }}</span>
+                        </div>
+                        <a class="home-continue-art" href="{{ $continueWatching['url'] }}" aria-label="Continue {{ $continueWatching['title'] }}">
+                            <img src="{{ $continueWatching['poster_url'] }}" alt="" loading="eager">
+                            @if ($continueWatching['percent'] > 0)
+                                <span class="home-continue-progress"><span style="width: {{ $continueWatching['percent'] }}%"></span></span>
+                            @endif
+                        </a>
+                        <a class="home-continue-action" href="{{ $continueWatching['url'] }}">Continue <span aria-hidden="true">→</span></a>
+                    </section>
+                @else
+                    <div class="home-cover-welcome">
+                        <div class="eyebrow">YOUR PRIVATE LIBRARY</div>
+                        <h1>Good stories. Together.</h1>
+                        <p>Pick a favorite and make it a Friends night.</p>
+                        <a class="button button-primary" href="#movie-library-heading">Browse Friends Library <span aria-hidden="true">↓</span></a>
+                    </div>
+                @endif
+            </div>
+        </section>
         <section class="content-section movie-library" aria-labelledby="movie-library-heading">
             <div class="section-heading library-heading">
                 <div>
@@ -67,10 +79,7 @@
                 @if ($items->isNotEmpty())
                     <div class="movie-grid">
                         @foreach ($items as $item)
-                            @include('movies.partials.library-card', [
-                                'item' => $item,
-                                'prioritizePoster' => $loop->first && $continueWatching === null,
-                            ])
+                            @include('movies.partials.library-card', ['item' => $item])
                         @endforeach
                     </div>
 
