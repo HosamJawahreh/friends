@@ -60,7 +60,6 @@ class PrivateMediaLibrary
             'Cache-Control' => 'private, no-store, max-age=0',
             'Content-Type' => $contentType,
             'X-Content-Type-Options' => 'nosniff',
-            'X-LiteSpeed-Location' => $path,
             'X-Sendfile' => $path,
         ]);
         $response->setPrivate();

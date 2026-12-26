@@ -79,8 +79,8 @@ class PlaybackTest extends TestCase
             ->get(route('episodes.download', $episode))
             ->assertOk()
             ->assertHeader('Content-Type', 'video/mp4')
-            ->assertHeader('X-LiteSpeed-Location', Storage::disk('local')->path($episode->disk_path))
             ->assertHeader('X-Sendfile', Storage::disk('local')->path($episode->disk_path));
+        $this->assertNull($download->headers->get('X-LiteSpeed-Location'));
 
         $this->assertStringContainsString(
             'attachment; filename=episode-1.mp4',
@@ -380,6 +380,29 @@ class PlaybackTest extends TestCase
             ->assertSee('aria-pressed="true"', false)
             ->assertSee('default', false)
             ->assertSee(route('episodes.subtitle', $episode));
+    }
+
+    public function test_the_player_selects_and_loads_the_latest_saved_subtitle_track_by_default(): void
+    {
+        $episode = $this->episodeWithFile('0123456789');
+        $subtitlePath = 'subtitles/episode-1-en.vtt';
+        Storage::disk('local')->put($subtitlePath, "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nHello\n");
+        $subtitleTrack = $episode->subtitleTracks()->create([
+            'language' => 'en',
+            'label' => 'English · Episode 1',
+            'disk_path' => $subtitlePath,
+            'provider' => 'SubDL',
+            'release_name' => 'Episode 1',
+            'source_key' => 'episode-1-en',
+        ]);
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('episodes.show', $episode))
+            ->assertOk()
+            ->assertSee('data-subtitle-choice="track-'.$subtitleTrack->id.'"', false)
+            ->assertSee('data-subtitle-url="'.route('episodes.subtitle-tracks.show', [$episode, $subtitleTrack]).'"', false)
+            ->assertSee('aria-pressed="true"', false)
+            ->assertSee('<track kind="subtitles" src="'.route('episodes.subtitle-tracks.show', [$episode, $subtitleTrack]).'" srclang="en" label="English · Episode 1" default>', false);
     }
 
     public function test_srt_sidecars_are_served_as_webvtt_to_the_authenticated_player(): void

@@ -541,14 +541,16 @@ if (playerPage && video) {
             return;
         }
 
-        if (choice === activeSubtitleChoice && choice !== 'off') {
-            captionsEnabled = !captionsEnabled;
+        if (choice === activeSubtitleChoice) {
             updateCaptions();
             return;
         }
 
         activeSubtitleChoice = choice;
         captionsEnabled = choice !== 'off';
+        if (choice !== 'off') {
+            subtitleOptions?.insertBefore(button, subtitleOptions.firstElementChild);
+        }
         video.querySelectorAll('track[kind="subtitles"]').forEach((track) => track.remove());
 
         if (choice !== 'off' && button.dataset.subtitleUrl) {
@@ -638,15 +640,13 @@ if (playerPage && video) {
             const results = document.createDocumentFragment();
             for (const candidate of payload.results) {
                 const button = document.createElement('button');
-                button.className = 'subtitle-search-result';
+                button.className = 'subtitle-choice subtitle-search-result';
                 button.type = 'button';
                 button.dataset.subtitleCandidate = '';
                 button.dataset.candidateIndex = String(candidate.index);
-                const label = document.createElement('strong');
-                label.textContent = candidate.label;
-                const filename = document.createElement('small');
-                filename.textContent = candidate.filename;
-                button.append(label, filename);
+                button.title = candidate.filename;
+                button.setAttribute('aria-pressed', 'false');
+                button.textContent = candidate.label;
                 results.append(button);
             }
             subtitleSearchResults.append(results);
@@ -664,7 +664,7 @@ if (playerPage && video) {
         }
     });
 
-    subtitleSearchResults?.addEventListener('click', async (event) => {
+    subtitleOptions?.addEventListener('click', async (event) => {
         const button = event.target instanceof Element
             ? event.target.closest('[data-subtitle-candidate]')
             : null;
@@ -710,17 +710,20 @@ if (playerPage && video) {
             let trackButton = Array.from(subtitleOptions.querySelectorAll('[data-subtitle-choice]'))
                 .find((option) => option.dataset.subtitleChoice === `track-${track.id}`);
             if (!trackButton) {
-                trackButton = document.createElement('button');
-                trackButton.className = 'subtitle-choice';
-                trackButton.type = 'button';
+                trackButton = button;
+                trackButton.classList.remove('subtitle-search-result');
                 trackButton.dataset.subtitleChoice = `track-${track.id}`;
                 trackButton.dataset.subtitleUrl = track.playback_url;
                 trackButton.dataset.subtitleDownloadUrl = track.download_url;
                 trackButton.dataset.subtitleLanguage = track.language;
                 trackButton.dataset.subtitleLabel = track.label;
-                trackButton.setAttribute('aria-pressed', 'false');
+                trackButton.title = track.label;
                 trackButton.textContent = track.label;
-                subtitleOptions.append(trackButton);
+                trackButton.removeAttribute('data-subtitle-candidate');
+                delete trackButton.dataset.candidateIndex;
+                trackButton.setAttribute('aria-pressed', 'false');
+            } else {
+                button.remove();
             }
 
             selectSubtitleChoice(trackButton);

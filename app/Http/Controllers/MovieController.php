@@ -177,12 +177,22 @@ class MovieController extends Controller
         $progress = $request->user()->movieWatchProgress()
             ->where('movie_id', $movie->id)
             ->first();
+        $subtitleTracks = $movie->subtitleTracks()->orderByDesc('created_at')->orderByDesc('id')->get();
+        $selectedSubtitleTrack = $movie->subtitle_path ? null : $subtitleTracks->first();
+        $subtitleUrl = $selectedSubtitleTrack !== null
+            ? route('movies.subtitle-tracks.show', [$movie, $selectedSubtitleTrack])
+            : ($movie->subtitle_path ? route('movies.subtitle', $movie) : null);
 
         return view('movies.show', [
             'movie' => $movie,
             'progress' => $progress,
             'isFavorited' => $request->user()->favoriteMovies()->whereKey($movie->getKey())->exists(),
-            'subtitleTracks' => $movie->subtitleTracks()->orderBy('created_at')->get(),
+            'subtitleTracks' => $subtitleTracks,
+            'selectedSubtitleTrack' => $selectedSubtitleTrack,
+            'subtitleUrl' => $subtitleUrl,
+            'subtitleLanguage' => $selectedSubtitleTrack?->language ?? $movie->subtitle_language ?? 'en',
+            'subtitleLabel' => $selectedSubtitleTrack?->label
+                ?? ($movie->subtitle_language === 'ar' ? 'Arabic' : 'Subtitles'),
             'subtitleLanguages' => $subtitleSearch->languageOptions(),
         ]);
     }

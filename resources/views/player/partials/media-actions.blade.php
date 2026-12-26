@@ -1,10 +1,13 @@
 @php
     $favoriteStoreUrl = route($favoriteRoutePrefix.'.favorites.store', $favoriteModel);
     $favoriteDestroyUrl = route($favoriteRoutePrefix.'.favorites.destroy', $favoriteModel);
-    $subtitleOptions = $subtitleTracks;
-    $legacySubtitleLabel = $legacySubtitleLanguage === 'ar'
-        ? 'Arabic'
-        : strtoupper($legacySubtitleLanguage ?: 'Subtitle');
+    $selectedSubtitleChoice = $legacySubtitleUrl
+        ? 'legacy'
+        : ($selectedSubtitleTrack ? 'track-'.$selectedSubtitleTrack->id : 'off');
+    $legacySubtitleLabel = $subtitleLanguages[$legacySubtitleLanguage] ?? strtoupper($legacySubtitleLanguage ?: 'Subtitle');
+    $selectedSubtitleDownloadUrl = $selectedSubtitleTrack
+        ? route($mediaRoutePrefix.'.subtitle-tracks.download', [$mediaModel, $selectedSubtitleTrack])
+        : ($legacySubtitleUrl ? $legacySubtitleDownloadUrl : null);
 @endphp
 
 <section class="media-actions"
@@ -13,6 +16,23 @@
          data-subtitle-search-url="{{ $subtitleSearchUrl }}"
          data-subtitle-select-url="{{ $subtitleSelectUrl }}"
          data-csrf-token="{{ csrf_token() }}">
+    <div class="media-download-links">
+        <a class="media-download-link"
+           href="{{ $videoDownloadUrl }}"
+           aria-label="{{ __('Download video') }}"
+           title="{{ __('Download video') }}">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 16v4h14v-4"/></svg>
+        </a>
+        <a class="media-download-link"
+           href="{{ $selectedSubtitleDownloadUrl ?? '#' }}"
+           data-subtitle-download
+           aria-label="{{ __('Download selected subtitle') }}"
+           title="{{ __('Download selected subtitle') }}"
+           @if (! $selectedSubtitleDownloadUrl) hidden @endif>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 16v4h14v-4"/></svg>
+        </a>
+    </div>
+
     <form class="favorite-toggle-form favorite-toggle-form--player"
           method="POST"
           action="{{ $isFavorited ? $favoriteDestroyUrl : $favoriteStoreUrl }}"
@@ -34,13 +54,7 @@
     </form>
 
     <div class="subtitle-track-options" role="group" aria-label="{{ __('Subtitle tracks') }}" data-subtitle-options>
-        <button class="subtitle-choice"
-                type="button"
-                data-subtitle-choice="off"
-                aria-pressed="{{ $legacySubtitleUrl ? 'false' : 'true' }}">
-            {{ __('No subtitles') }}
-        </button>
-        @if ($legacySubtitleUrl)
+        @if ($selectedSubtitleChoice === 'legacy')
             <button class="subtitle-choice"
                     type="button"
                     data-subtitle-choice="legacy"
@@ -52,7 +66,20 @@
                 {{ $legacySubtitleLabel }}
             </button>
         @endif
-        @foreach ($subtitleOptions as $subtitleTrack)
+        @if ($selectedSubtitleTrack)
+            <button class="subtitle-choice"
+                    type="button"
+                    data-subtitle-choice="track-{{ $selectedSubtitleTrack->id }}"
+                    data-subtitle-url="{{ route($mediaRoutePrefix.'.subtitle-tracks.show', [$mediaModel, $selectedSubtitleTrack]) }}"
+                    data-subtitle-download-url="{{ route($mediaRoutePrefix.'.subtitle-tracks.download', [$mediaModel, $selectedSubtitleTrack]) }}"
+                    data-subtitle-language="{{ $selectedSubtitleTrack->language }}"
+                    data-subtitle-label="{{ $selectedSubtitleTrack->label }}"
+                    aria-pressed="true">
+                {{ $selectedSubtitleTrack->label }}
+            </button>
+        @endif
+        @foreach ($subtitleTracks as $subtitleTrack)
+            @continue($subtitleTrack->id === $selectedSubtitleTrack?->id)
             <button class="subtitle-choice"
                     type="button"
                     data-subtitle-choice="track-{{ $subtitleTrack->id }}"
@@ -64,6 +91,25 @@
                 {{ $subtitleTrack->label }}
             </button>
         @endforeach
+        @if ($legacySubtitleUrl && $selectedSubtitleChoice !== 'legacy')
+            <button class="subtitle-choice"
+                    type="button"
+                    data-subtitle-choice="legacy"
+                    data-subtitle-url="{{ $legacySubtitleUrl }}"
+                    data-subtitle-download-url="{{ $legacySubtitleDownloadUrl }}"
+                    data-subtitle-language="{{ $legacySubtitleLanguage ?: 'en' }}"
+                    data-subtitle-label="{{ $legacySubtitleLabel }}"
+                    aria-pressed="false">
+                {{ $legacySubtitleLabel }}
+            </button>
+        @endif
+        <div class="subtitle-search-results" data-subtitle-search-results></div>
+        <button class="subtitle-choice"
+                type="button"
+                data-subtitle-choice="off"
+                aria-pressed="{{ $selectedSubtitleChoice === 'off' ? 'true' : 'false' }}">
+            {{ __('No subtitles') }}
+        </button>
     </div>
 
     <button class="subtitle-search-toggle"
@@ -73,23 +119,6 @@
             data-subtitle-search-toggle>
         {{ __('Find another subtitle language') }}
     </button>
-
-    <div class="media-download-links">
-        <a class="media-download-link"
-           href="{{ $videoDownloadUrl }}"
-           aria-label="{{ __('Download video') }}"
-           title="{{ __('Download video') }}">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 16v4h14v-4"/></svg>
-        </a>
-        <a class="media-download-link"
-           href="{{ $legacySubtitleUrl ? $legacySubtitleDownloadUrl : '#' }}"
-           data-subtitle-download
-           aria-label="{{ __('Download subtitle') }}"
-           title="{{ __('Download subtitle') }}"
-           @if (! $legacySubtitleUrl) hidden @endif>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 16v4h14v-4"/></svg>
-        </a>
-    </div>
 
     <div class="subtitle-search-panel" id="subtitle-search-panel" data-subtitle-search-panel hidden>
         <form class="subtitle-search-form" data-subtitle-search-form>
@@ -104,6 +133,5 @@
         </form>
         <span class="subtitle-search-spinner" data-subtitle-search-spinner aria-hidden="true" hidden></span>
         <p class="subtitle-search-feedback" data-subtitle-search-feedback role="status" aria-live="polite" hidden></p>
-        <div class="subtitle-search-results" data-subtitle-search-results></div>
     </div>
 </section>

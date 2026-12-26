@@ -18,10 +18,10 @@
                     'posterUrl' => asset('images/backgrounds/non-friends-player-background.webp'),
                     'brandLabel' => 'FRIENDS',
                     'mediaLabel' => 'MOVIE',
-                    'subtitleUrl' => $movie->subtitle_path ? route('movies.subtitle', $movie) : null,
-                    'subtitleAvailable' => (bool) $movie->subtitle_path,
-                    'subtitleLanguage' => $movie->subtitle_language ?? 'en',
-                    'subtitleLabel' => $movie->subtitle_language === 'ar' ? 'Arabic' : 'Subtitles',
+                    'subtitleUrl' => $subtitleUrl,
+                    'subtitleAvailable' => $subtitleUrl !== null,
+                    'subtitleLanguage' => $subtitleLanguage,
+                    'subtitleLabel' => $subtitleLabel,
                     'subtitleStyle' => ($movie->source_metadata['selected_provider'] ?? $movie->source_metadata['provider'] ?? null) === 'Filmohub'
                         ? 'filmohub'
                         : 'default',
@@ -39,6 +39,7 @@
                     'legacySubtitleDownloadUrl' => $movie->subtitle_path ? route('movies.subtitle.download', $movie) : null,
                     'legacySubtitleLanguage' => $movie->subtitle_language ?? 'en',
                     'subtitleTracks' => $subtitleTracks,
+                    'selectedSubtitleTrack' => $selectedSubtitleTrack,
                     'subtitleLanguages' => $subtitleLanguages,
                 ])
 

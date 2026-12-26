@@ -24,8 +24,8 @@
                 <div class="video-frame is-paused" id="video-frame" data-subtitle-style="{{ $isFilmohubSeries ? 'filmohub' : 'default' }}" style="--player-poster: url('{{ $episodePosterUrl }}')">
                     <video id="episode-player" aria-label="{{ $episode->title }}" playsinline preload="metadata" poster="{{ $episodePosterUrl }}">
                         <source src="{{ route('episodes.stream', $episode) }}" type="video/mp4">
-                        @if ($episode->subtitle_path)
-                            <track kind="subtitles" src="{{ route('episodes.subtitle', $episode) }}" srclang="{{ $episode->subtitle_language ?? 'en' }}" label="{{ $episode->subtitle_language === 'ar' ? 'Arabic' : 'Subtitles' }}" default>
+                        @if ($subtitleUrl)
+                            <track kind="subtitles" src="{{ $subtitleUrl }}" srclang="{{ $subtitleLanguage }}" label="{{ $subtitleLabel }}" default>
                         @endif
                         Your browser does not support HTML video.
                     </video>
@@ -144,6 +144,7 @@
                     'legacySubtitleDownloadUrl' => $episode->subtitle_path ? route('episodes.subtitle.download', $episode) : null,
                     'legacySubtitleLanguage' => $episode->subtitle_language ?? 'en',
                     'subtitleTracks' => $subtitleTracks,
+                    'selectedSubtitleTrack' => $selectedSubtitleTrack,
                     'subtitleLanguages' => $subtitleLanguages,
                 ])
                 <div class="player-title-block">

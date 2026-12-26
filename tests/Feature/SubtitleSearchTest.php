@@ -69,10 +69,32 @@ class SubtitleSearchTest extends TestCase
 
         $download = $this->get(route('movies.subtitle-tracks.download', [$movie, $track]))
             ->assertOk()
-            ->assertHeader('X-LiteSpeed-Location', Storage::disk('local')->path($track->disk_path))
             ->assertHeader('X-Sendfile', Storage::disk('local')->path($track->disk_path));
+        $this->assertNull($download->headers->get('X-LiteSpeed-Location'));
         $this->assertStringContainsString('attachment;', (string) $download->headers->get('Content-Disposition'));
         $this->assertStringContainsString('.srt', (string) $download->headers->get('Content-Disposition'));
+
+        $player = $this->actingAs($user)
+            ->get(route('movies.show', $movie))
+            ->assertOk()
+            ->assertSee('data-subtitle-choice="track-'.$trackId.'"', false)
+            ->assertSee('aria-pressed="true"', false)
+            ->assertSee('<track kind="subtitles" src="'.route('movies.subtitle-tracks.show', [$movie, $track]).'" srclang="en" label="English · A.Favorite.Movie.1080p" default>', false);
+        $playerHtml = $player->getContent();
+        $downloadPosition = strpos($playerHtml, 'aria-label="Download video"');
+        $favoritePosition = strpos($playerHtml, 'data-favorite-form');
+        $selectedSubtitlePosition = strpos($playerHtml, 'data-subtitle-choice="track-'.$trackId.'"');
+        $noSubtitlesPosition = strpos($playerHtml, 'data-subtitle-choice="off"');
+        $findSubtitlePosition = strpos($playerHtml, 'data-subtitle-search-toggle');
+        $this->assertIsInt($downloadPosition);
+        $this->assertIsInt($favoritePosition);
+        $this->assertIsInt($selectedSubtitlePosition);
+        $this->assertIsInt($noSubtitlesPosition);
+        $this->assertIsInt($findSubtitlePosition);
+        $this->assertTrue($downloadPosition < $favoritePosition);
+        $this->assertTrue($favoritePosition < $selectedSubtitlePosition);
+        $this->assertTrue($selectedSubtitlePosition < $noSubtitlesPosition);
+        $this->assertTrue($noSubtitlesPosition < $findSubtitlePosition);
 
         $otherMovie = $this->createMovie('Another Movie');
         $this->get(route('movies.subtitle-tracks.show', [$otherMovie, $track]))

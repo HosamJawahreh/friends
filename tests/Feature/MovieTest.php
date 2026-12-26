@@ -623,8 +623,8 @@ class MovieTest extends TestCase
             ->get(route('movies.download', $movie))
             ->assertOk()
             ->assertHeader('Content-Type', 'video/mp4')
-            ->assertHeader('X-LiteSpeed-Location', Storage::disk('local')->path($path))
             ->assertHeader('X-Sendfile', Storage::disk('local')->path($path));
+        $this->assertNull($download->headers->get('X-LiteSpeed-Location'));
 
         $this->assertStringContainsString(
             'attachment; filename=a-family-favorite.mp4',

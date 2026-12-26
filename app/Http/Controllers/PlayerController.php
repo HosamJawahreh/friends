@@ -54,6 +54,11 @@ class PlayerController extends Controller
             ->selectRaw('season_number, count(*) as episode_count')
             ->groupBy('season_number')
             ->pluck('episode_count', 'season_number');
+        $subtitleTracks = $episode->subtitleTracks()->orderByDesc('created_at')->orderByDesc('id')->get();
+        $selectedSubtitleTrack = $episode->subtitle_path ? null : $subtitleTracks->first();
+        $subtitleUrl = $selectedSubtitleTrack !== null
+            ? route('episodes.subtitle-tracks.show', [$episode, $selectedSubtitleTrack])
+            : ($episode->subtitle_path ? route('episodes.subtitle', $episode) : null);
 
         return view('player.show', [
             'episode' => $episode,
@@ -64,7 +69,12 @@ class PlayerController extends Controller
             'seasonEpisodes' => $seasonEpisodes,
             'seasonCounts' => $seasonCounts,
             'isSeriesFavorited' => $request->user()->favoriteSeries()->whereKey($series->getKey())->exists(),
-            'subtitleTracks' => $episode->subtitleTracks()->orderBy('created_at')->get(),
+            'subtitleTracks' => $subtitleTracks,
+            'selectedSubtitleTrack' => $selectedSubtitleTrack,
+            'subtitleUrl' => $subtitleUrl,
+            'subtitleLanguage' => $selectedSubtitleTrack?->language ?? $episode->subtitle_language ?? 'en',
+            'subtitleLabel' => $selectedSubtitleTrack?->label
+                ?? ($episode->subtitle_language === 'ar' ? 'Arabic' : 'Subtitles'),
             'subtitleLanguages' => $subtitleSearch->languageOptions(),
         ]);
     }
