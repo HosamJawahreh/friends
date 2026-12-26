@@ -42,9 +42,17 @@ class FilmohubSeriesProvider
                 continue;
             }
 
+            $sourceUrl = self::SITE_URL.'/foreign/tv/'.$slug;
+            $catalog = $this->catalog($sourceUrl);
+            if ($catalog['episodes'] === []
+                || $this->identity->normalize($catalog['title']) !== $this->identity->normalize($candidate['title'])) {
+                continue;
+            }
+
             $results[] = [
                 ...$candidate,
-                'source_url' => self::SITE_URL.'/foreign/tv/'.$slug,
+                'source_url' => $sourceUrl,
+                'downloadable_episode_count' => count($catalog['episodes']),
             ];
 
             if (count($results) >= 10) {
@@ -123,9 +131,6 @@ class FilmohubSeriesProvider
         }
 
         $episodes = $this->episodes($xpath, $title);
-        if ($episodes === []) {
-            throw new RuntimeException('Filmohub did not provide any non-dubbed 720p episodes for this series.');
-        }
 
         return [
             'title' => $title,

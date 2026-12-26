@@ -11,8 +11,8 @@ use App\Support\MovieImportProcessLauncher;
 use App\Support\MovieSourceAggregator;
 use App\Support\MovieSourceRegistry;
 use App\Support\OfficialMovieMetadataResolver;
-use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
@@ -316,6 +316,9 @@ class MovieImportController extends Controller
                 continue;
             }
             $result['quality_options'] = is_array($result['quality_options'] ?? null) ? $result['quality_options'] : [];
+            if ($result['quality_options'] === []) {
+                continue;
+            }
             $result['metadata_sources'] = is_array($result['metadata_sources'] ?? null) ? $result['metadata_sources'] : [];
             $result['description'] = Str::limit(trim(strip_tags((string) ($result['description'] ?? ''))), 220);
             $result['search_query'] = $query;

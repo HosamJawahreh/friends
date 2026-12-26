@@ -60,6 +60,7 @@ class SeriesImportWorkflowTest extends TestCase
             ->assertSee(route('home').'#movie-search', false)
             ->assertSee(route('admin.library.series.imports.store'), false)
             ->assertSee('data-series-home-import', false)
+            ->assertSee('Downloadable episodes: 4')
             ->assertSee('Download this series')
             ->assertDontSee('Filmohub');
         $candidate = $search->viewData('results')[0]['candidate_token'];
@@ -93,6 +94,73 @@ class SeriesImportWorkflowTest extends TestCase
             'episode_number' => 2,
             'status' => 'queued',
         ]);
+    }
+
+    public function test_series_search_hides_results_without_downloadable_episodes(): void
+    {
+        Http::fake([
+            'www.filmohub.com/api/search/stream*' => Http::response($this->seriesSearchEvent(), 200, [
+                'Content-Type' => 'text/event-stream',
+            ]),
+            'www.filmohub.com/foreign/tv/sherlock' => Http::response('<html><body><h1>Sherlock</h1></body></html>'),
+        ]);
+        Http::preventStrayRequests();
+        $member = User::factory()->create(['is_admin' => false, 'can_add_series' => true]);
+
+        $this->actingAs($member)
+            ->get(route('admin.library.series.import.search').'?query=Sherlock&inline=1')
+            ->assertOk()
+            ->assertViewHas('results', [])
+            ->assertSee('No downloadable series matched this search.')
+            ->assertDontSee('source-result-card', false)
+            ->assertDontSee('Download this series');
+    }
+
+    public function test_series_search_keeps_downloadable_matches_when_other_results_have_no_resources(): void
+    {
+        Http::fake([
+            'www.filmohub.com/api/search/stream*' => Http::response($this->seriesSearchEventWithTwoResults(), 200, [
+                'Content-Type' => 'text/event-stream',
+            ]),
+            'www.filmohub.com/foreign/tv/sherlock-no-download' => Http::response('<html><body><h1>Sherlock</h1></body></html>'),
+            'www.filmohub.com/foreign/tv/sherlock-download' => Http::response($this->seriesPage()),
+        ]);
+        Http::preventStrayRequests();
+        $member = User::factory()->create(['is_admin' => false, 'can_add_series' => true]);
+
+        $this->actingAs($member)
+            ->get(route('admin.library.series.import.search').'?query=Sherlock&inline=1')
+            ->assertOk()
+            ->assertViewHas('results', static fn (array $results): bool => count($results) === 1
+                && $results[0]['source_url'] === 'https://www.filmohub.com/foreign/tv/sherlock-download'
+                && $results[0]['downloadable_episode_count'] === 4)
+            ->assertSee('Downloadable episodes: 4')
+            ->assertDontSee('sherlock-no-download');
+    }
+
+    public function test_series_import_returns_409_when_downloadable_episodes_disappear_after_search(): void
+    {
+        Http::fake([
+            'www.filmohub.com/api/search/stream*' => Http::response($this->seriesSearchEvent(), 200, [
+                'Content-Type' => 'text/event-stream',
+            ]),
+            'www.filmohub.com/foreign/tv/sherlock' => Http::sequence()
+                ->push($this->seriesPage())
+                ->push('<html><body><h1>Sherlock</h1></body></html>'),
+        ]);
+        Http::preventStrayRequests();
+        $member = User::factory()->create(['is_admin' => false, 'can_add_series' => true]);
+        $search = $this->actingAs($member)
+            ->get(route('admin.library.series.import.search').'?query=Sherlock&inline=1')
+            ->assertOk();
+
+        $this->postJson(route('admin.library.series.imports.store'), [
+            'candidate' => $search->viewData('results')[0]['candidate_token'],
+        ])->assertConflict()
+            ->assertJsonPath('message', 'No downloadable episodes are currently available for this series. Search again.');
+
+        $this->assertDatabaseMissing('series', ['title' => 'Sherlock']);
+        $this->assertDatabaseMissing('series_imports', ['title' => 'Sherlock']);
     }
 
     public function test_series_import_job_saves_the_catalog_poster_privately(): void
@@ -1100,6 +1168,30 @@ class SeriesImportWorkflowTest extends TestCase
                 'source' => 'catalog',
             ], JSON_THROW_ON_ERROR).PHP_EOL
             .PHP_EOL.'event: done'.PHP_EOL.PHP_EOL;
+    }
+
+    private function seriesSearchEventWithTwoResults(): string
+    {
+        $events = '';
+        foreach (['sherlock-no-download', 'sherlock-download'] as $slug) {
+            $events .= 'event: result'.PHP_EOL
+                .'data: '.json_encode([
+                    'title' => [
+                        'title' => 'Sherlock',
+                        'slug' => $slug,
+                        'mediaType' => 'tv',
+                        'releaseYear' => 2010,
+                        'originalLanguage' => 'en',
+                        'tmdbId' => 19885,
+                        'overview' => 'A consulting detective solves crimes.',
+                        'genres' => ['Crime', 'Drama'],
+                    ],
+                    'source' => 'catalog',
+                ], JSON_THROW_ON_ERROR).PHP_EOL
+                .PHP_EOL;
+        }
+
+        return $events.'event: done'.PHP_EOL.PHP_EOL;
     }
 
     private function seriesMetadataEvent(string $description): string

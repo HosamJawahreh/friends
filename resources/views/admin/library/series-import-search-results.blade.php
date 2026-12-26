@@ -58,6 +58,7 @@
                                 @if ($result['original_language'])
                                     <small class="source-result-file">Original language: {{ strtoupper($result['original_language']) }}</small>
                                 @endif
+                                <small class="source-result-file">Downloadable episodes: {{ $result['downloadable_episode_count'] }}</small>
                             </div>
                             <div class="source-result-actions">
                                 @if ($inlineSearch)
@@ -84,7 +85,7 @@
                 </div>
             </section>
         @else
-            <div class="library-studio-empty">No series matched this search. Try the original title or a shorter query.</div>
+            <div class="library-studio-empty">No downloadable series matched this search. Try the original title or a shorter query.</div>
         @endif
     </div>
 @endsection

@@ -71,6 +71,9 @@ class SeriesImportController extends Controller
         if ($identity->normalize($catalog['title']) !== $identity->normalize($candidate['title'])) {
             return back()->withErrors(['candidate' => 'The selected Filmohub page no longer matches this result. Search again.']);
         }
+        if ($catalog['episodes'] === []) {
+            return back()->withErrors(['candidate' => 'No downloadable episodes are currently available for this series. Search again.']);
+        }
 
         $catalog = $this->catalogMetadata($catalog, $candidate);
 
@@ -119,6 +122,15 @@ class SeriesImportController extends Controller
 
             return redirect()->route('admin.library.series.create')
                 ->withErrors(['query' => 'The selected Filmohub page no longer matches this result. Search again.']);
+        }
+        if ($catalog['episodes'] === []) {
+            $message = 'No downloadable episodes are currently available for this series. Search again.';
+            if ($request->expectsJson()) {
+                return response()->json(['message' => $message], 409);
+            }
+
+            return redirect()->route('admin.library.series.create')
+                ->withErrors(['query' => $message]);
         }
 
         $catalog = $this->catalogMetadata($catalog, $candidate);

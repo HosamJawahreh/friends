@@ -79,7 +79,13 @@ class MovieSourceAggregator
             ]));
         }
 
-        return array_values($this->attachFallbackCandidates($merged));
+        $downloadableMatches = array_values(array_filter(
+            $merged,
+            static fn (array $match): bool => is_array($match['quality_options'] ?? null)
+                && $match['quality_options'] !== [],
+        ));
+
+        return array_values($this->attachFallbackCandidates($downloadableMatches));
     }
 
     /** @param array<string, mixed> $match @return list<array<string, mixed>> */

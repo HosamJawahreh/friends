@@ -69,6 +69,37 @@ class MovieSourceAggregatorTest extends TestCase
         $this->assertSame('12 Angry Men 1957', $result['matches'][0]['title']);
     }
 
+    public function test_search_omits_matches_without_downloadable_qualities(): void
+    {
+        $qfilm = \Mockery::mock(QFilmProvider::class);
+        $qfilm->shouldReceive('providerId')->andReturn('QFilm');
+        $qfilm->shouldReceive('search')->once()->andReturn([
+            $this->qfilmMatch(),
+            [
+                'provider' => 'QFilm',
+                'title' => 'Unavailable Movie',
+                'source_url' => 'https://qfilm.tv/movie/unavailable',
+                'quality_options' => [],
+            ],
+        ]);
+        $akwam = \Mockery::mock(AkwamProvider::class);
+        $akwam->shouldReceive('providerId')->andReturn('Akwam');
+        $akwam->shouldReceive('search')->once()->andReturn([]);
+        $filmohub = \Mockery::mock(FilmohubMovieProvider::class);
+        $filmohub->shouldReceive('providerId')->andReturn('Filmohub');
+        $filmohub->shouldReceive('search')->once()->andReturn([]);
+        $aggregator = new MovieSourceAggregator(
+            new MovieSourceRegistry($qfilm, $akwam, $filmohub),
+            app(MovieImportIdentity::class),
+        );
+
+        $result = $aggregator->search('12 Angry Men');
+
+        $this->assertCount(1, $result['matches']);
+        $this->assertSame('12 Angry Men 1957', $result['matches'][0]['title']);
+        $this->assertNotSame([], $result['matches'][0]['quality_options']);
+    }
+
     public function test_search_reports_an_error_when_no_movie_source_is_enabled(): void
     {
         config([

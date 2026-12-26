@@ -229,6 +229,32 @@ class MovieTest extends TestCase
             ->assertDontSee(route('admin.library.movies.edit', $movie), false);
     }
 
+    public function test_movie_source_search_hides_matches_without_downloadable_qualities(): void
+    {
+        $this->mock(MovieSourceAggregator::class)
+            ->shouldReceive('search')
+            ->once()
+            ->with('Unavailable Movie')
+            ->andReturn([
+                'matches' => [[
+                    'title' => 'Unavailable Movie',
+                    'source_url' => 'https://qfilm.tv/movie/unavailable',
+                    'type' => 'movie',
+                    'quality_options' => [],
+                ]],
+                'error' => null,
+            ]);
+        $member = User::factory()->create(['is_admin' => false]);
+
+        $this->actingAs($member)
+            ->get(route('admin.library.movies.source-search', ['title' => 'Unavailable Movie']))
+            ->assertOk()
+            ->assertSee('No matches for this title')
+            ->assertDontSee('<h3>Unavailable Movie</h3>', false)
+            ->assertDontSee('source-result-card', false)
+            ->assertDontSee('No downloadable qualities are available');
+    }
+
     public function test_movie_descriptions_appear_in_the_player_but_not_library_cards(): void
     {
         $movie = $this->createMovie(
