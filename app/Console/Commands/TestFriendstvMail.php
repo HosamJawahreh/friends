@@ -28,8 +28,14 @@ class TestFriendstvMail extends Command
             return self::FAILURE;
         }
 
+        if (config('mail.default') !== 'smtp') {
+            $this->components->warn(
+                'The application default mailer is '.config('mail.default').'; application notifications do not use the SMTP mailer directly.',
+            );
+        }
+
         try {
-            Mail::to($email)->send(new PasswordResetLink(
+            Mail::mailer('smtp')->to($email)->send(new PasswordResetLink(
                 'Friends TV',
                 route('password.request'),
             ));
@@ -39,7 +45,7 @@ class TestFriendstvMail extends Command
             return self::FAILURE;
         }
 
-        $this->components->info('Friends TV SMTP test email sent to '.$email.'.');
+        $this->components->info('The SMTP relay accepted the Friends TV test email for '.$email.'. Inbox delivery is not confirmed.');
 
         return self::SUCCESS;
     }
