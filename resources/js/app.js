@@ -3062,6 +3062,7 @@ const homeDownloadEmpty = homeDownloadProgress?.querySelector('[data-home-downlo
 const homeDownloadError = homeDownloadProgress?.querySelector('[data-home-download-error]');
 const homeDownloadProgressData = { movie: [], series: [] };
 const homeDownloadCleanupPending = new Set();
+const activeHomeDownloadStatuses = ['queued', 'starting', 'running', 'publishing', 'finalizing'];
 let homeDownloadTimer;
 let isRefreshingHomeDownloads = false;
 
@@ -3132,7 +3133,7 @@ const renderHomeDownloadProgress = () => {
     const entries = [
         ...homeDownloadProgressData.movie.map((item) => ({ ...item, mediaType: 'Movie' })),
         ...homeDownloadProgressData.series.map((item) => ({ ...item, mediaType: 'Series' })),
-    ];
+    ].filter((item) => activeHomeDownloadStatuses.includes(item.status || 'queued'));
     homeDownloadList.replaceChildren();
     homeDownloadEmpty.hidden = entries.length > 0;
     homeDownloadEmpty.textContent = entries.length > 0
@@ -3272,10 +3273,10 @@ const refreshHomeDownloadProgress = async (reveal = true) => {
         homeDownloadError.hidden = errors.length === 0;
     }
     const allImports = [...homeDownloadProgressData.movie, ...homeDownloadProgressData.series];
-    const hasActiveImport = allImports.some((item) => ['queued', 'starting', 'running', 'publishing', 'finalizing'].includes(item.status));
+    const hasActiveImport = allImports.some((item) => activeHomeDownloadStatuses.includes(item.status));
     const hasPendingTerminalCleanup = allImports.some((item) => item.can_auto_remove === true
         && ['failed', 'cancelled'].includes(item.status));
-    if (reveal || allImports.length > 0 || errors.length > 0) homeDownloadProgress.hidden = false;
+    homeDownloadProgress.hidden = !hasActiveImport && !hasPendingTerminalCleanup && errors.length === 0;
 
     if ((hasActiveImport || hasPendingTerminalCleanup || errors.length > 0) && !homeDownloadTimer) {
         homeDownloadTimer = window.setInterval(refreshHomeDownloadProgress, 3000);

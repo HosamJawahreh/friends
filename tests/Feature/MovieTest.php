@@ -159,6 +159,7 @@ class MovieTest extends TestCase
             ->assertSee('data-source-search-results', false)
             ->assertSee('data-home-series-results', false)
             ->assertSee('data-home-download-progress', false)
+            ->assertSeeInOrder(['id="movie-search"', 'data-home-download-progress', 'data-library-results'], false)
             ->assertDontSee(route('admin.library.movies.create', ['source_title' => 'Unknown Title']), false)
             ->assertDontSee(route('admin.library.series.create', ['import_query' => 'Unknown Title']), false);
 

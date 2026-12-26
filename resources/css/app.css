@@ -394,7 +394,7 @@ html.smart-screen-mode .player-page { padding-inline: clamp(32px, 5vw, 88px); }
 .home-source-search-feedback, .home-download-error { margin: 0; padding: 11px 13px; border: 1px solid rgba(226,111,99,.28); border-radius: 4px; background: rgba(110,40,35,.12); color: #e7aaa1; font-size: 10px; line-height: 1.5; }
 .home-source-search-feedback[hidden], .home-download-error[hidden], .home-download-progress[hidden] { display: none; }
 .home-source-search-area .source-search-inline-results { margin-top: 0; }
-.home-download-progress { margin-top: 8px; }
+.home-download-progress { margin: 8px 0 20px; }
 .home-download-list { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .home-download-item { display: grid; gap: 8px; padding: 14px; border: 1px solid rgba(255,255,255,.08); border-radius: 4px; background: rgba(8,8,8,.35); }
 .home-download-item-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
