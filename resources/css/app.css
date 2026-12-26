@@ -1316,7 +1316,7 @@ body:has(.player-page) .video-seek { height: 3px; }
     .friends-home-continue-copy strong { font-size: 15px; }
     .friends-home-continue-action { grid-column: 1 / -1; min-height: 36px; }
     .friends-recent-grid { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px 8px; }
-    .home-cover { min-height: clamp(320px, 78vw, 350px); margin: 14px 0 20px; padding: 13px; }
+    .home-cover { min-height: clamp(240px, 58.5vw, 262.5px); margin: 14px 0 20px; padding: 13px; }
     .home-cover-image { object-position: center 54%; }
     .home-cover::before { background: linear-gradient(0deg, rgba(7,7,7,.85) 0%, rgba(7,7,7,.56) 44%, rgba(7,7,7,.26) 100%); }
     .home-cover-welcome { gap: 8px; }
