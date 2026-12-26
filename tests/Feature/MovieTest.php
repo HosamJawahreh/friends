@@ -140,7 +140,9 @@ class MovieTest extends TestCase
             ->get(route('home', ['q' => 'Unknown Title']))
             ->assertOk()
             ->assertSee('class="home-search-submit" type="submit"', false)
-            ->assertSee('Unknown Title Not Found!')
+            ->assertSee('No matches in Friends Library')
+            ->assertDontSee('Unknown Title Not Found!')
+            ->assertDontSee('class="empty-icon"', false)
             ->assertSee("Don't worry. You can download it to Friends Library and enjoy it together.")
             ->assertSee('WE COULDN\'T FIND IT')
             ->assertSee('id="movie-search"', false)
@@ -178,6 +180,22 @@ class MovieTest extends TestCase
         $this->get(route('home', ['q' => 'A']))
             ->assertDontSee('Download this movie')
             ->assertDontSee('Download this series');
+    }
+
+    public function test_home_search_offers_external_downloads_below_library_matches(): void
+    {
+        $user = User::factory()->create();
+        $movie = $this->createMovie('The Equalizer (2014)', 'The.Equalizer.mp4');
+
+        $this->actingAs($user)
+            ->get(route('home', ['q' => 'Equalizer']))
+            ->assertOk()
+            ->assertSee($movie->title)
+            ->assertSee('home-library-import-actions--results', false)
+            ->assertSee('Not what you were searching for? Search sources and download it to Friends Library.')
+            ->assertSee('data-home-source-search="movie"', false)
+            ->assertSee('data-search-query="Equalizer"', false)
+            ->assertSee('Download this movie');
     }
 
     public function test_home_movie_download_starts_search_from_the_current_page(): void

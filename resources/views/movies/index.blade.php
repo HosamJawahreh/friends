@@ -105,13 +105,8 @@
                     @endif
                 @else
                     <div class="empty-state movie-empty-state">
-                        <span class="empty-icon" aria-hidden="true">
-                            <svg viewBox="0 0 24 24" fill="currentColor">
-                                <path d="M9 6.5v11l9-5.5-9-5.5Z" />
-                            </svg>
-                        </span>
                         <div class="eyebrow">{{ $search !== '' ? __('WE COULDN\'T FIND IT') : __('READY WHEN YOU ARE') }}</div>
-                        <h3>{{ $search !== '' ? $search.' Not Found!' : ($type === 'movies' ? __('Your movie night starts here.') : __('No series have been added yet.')) }}</h3>
+                        <h3>{{ $search !== '' ? __('No matches in Friends Library') : ($type === 'movies' ? __('Your movie night starts here.') : __('No series have been added yet.')) }}</h3>
                         <p>
                             {{ $search !== ''
                                 ? "Don't worry. You can download it to Friends Library and enjoy it together."
@@ -124,30 +119,33 @@
                                 <a class="button button-secondary" href="{{ route('admin.library.index') }}">{{ __('Open Library Studio') }} <span aria-hidden="true">→</span></a>
                             @endif
                         @endcan
-                        @if ($search !== '')
-                            <div class="home-library-import-actions home-library-import-actions--empty">
-                                @can('add-movies')
-                                    @if ($type !== 'series' && mb_strlen($search) >= 3)
-                                        <button class="button button-primary" type="button"
-                                                data-home-source-search="movie"
-                                                data-search-url="{{ route('admin.library.movies.source-search') }}"
-                                                data-search-query="{{ $search }}">Download this movie <span aria-hidden="true">↓</span></button>
-                                    @elseif ($type !== 'series')
-                                        <span class="home-library-import-hint">Movie searches need at least 3 characters.</span>
-                                    @endif
-                                @endcan
-                                @can('add-series')
-                                    @if ($type !== 'movies' && mb_strlen($search) >= 2)
-                                        <button class="button button-secondary" type="button"
-                                                data-home-source-search="series"
-                                                data-search-url="{{ route('admin.library.series.import.search') }}"
-                                                data-search-query="{{ $search }}">Download this series <span aria-hidden="true">↓</span></button>
-                                    @elseif ($type !== 'movies')
-                                        <span class="home-library-import-hint">Series searches need at least 2 characters.</span>
-                                    @endif
-                                @endcan
-                            </div>
+                    </div>
+                @endif
+                @if ($search !== '')
+                    <div class="home-library-import-actions {{ $items->isEmpty() ? 'home-library-import-actions--empty' : 'home-library-import-actions--results' }}">
+                        @if ($items->isNotEmpty())
+                            <span class="home-library-import-hint">Not what you were searching for? Search sources and download it to Friends Library.</span>
                         @endif
+                        @can('add-movies')
+                            @if ($type !== 'series' && mb_strlen($search) >= 3)
+                                <button class="button button-primary" type="button"
+                                        data-home-source-search="movie"
+                                        data-search-url="{{ route('admin.library.movies.source-search') }}"
+                                        data-search-query="{{ $search }}">Download this movie <span aria-hidden="true">↓</span></button>
+                            @elseif ($type !== 'series')
+                                <span class="home-library-import-hint">Movie searches need at least 3 characters.</span>
+                            @endif
+                        @endcan
+                        @can('add-series')
+                            @if ($type !== 'movies' && mb_strlen($search) >= 2)
+                                <button class="button button-secondary" type="button"
+                                        data-home-source-search="series"
+                                        data-search-url="{{ route('admin.library.series.import.search') }}"
+                                        data-search-query="{{ $search }}">Download this series <span aria-hidden="true">↓</span></button>
+                            @elseif ($type !== 'movies')
+                                <span class="home-library-import-hint">Series searches need at least 2 characters.</span>
+                            @endif
+                        @endcan
                     </div>
                 @endif
             </div>

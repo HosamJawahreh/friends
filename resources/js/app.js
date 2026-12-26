@@ -3061,6 +3061,7 @@ const homeDownloadList = homeDownloadProgress?.querySelector('[data-home-downloa
 const homeDownloadEmpty = homeDownloadProgress?.querySelector('[data-home-download-empty]');
 const homeDownloadError = homeDownloadProgress?.querySelector('[data-home-download-error]');
 const homeDownloadProgressData = { movie: [], series: [] };
+const homeDownloadCleanupPending = new Set();
 let homeDownloadTimer;
 let isRefreshingHomeDownloads = false;
 
@@ -3068,6 +3069,61 @@ const formatHomeTransferSize = (bytes) => {
     const megabytes = Math.max(0, Number(bytes) || 0) / 1048576;
 
     return megabytes >= 1024 ? `${(megabytes / 1024).toFixed(2)} GB` : `${megabytes.toFixed(1)} MB`;
+};
+
+const cleanupTerminalHomeImports = async (mediaType, imports) => {
+    const removedIds = new Set();
+    const errors = [];
+    const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
+    const terminalImports = imports.filter((item) => item.can_auto_remove === true
+        && ['failed', 'cancelled'].includes(item.status));
+
+    await Promise.all(terminalImports.map(async (item) => {
+        const pendingKey = `${mediaType}:${item.id}`;
+        if (homeDownloadCleanupPending.has(pendingKey)) return;
+
+        homeDownloadCleanupPending.add(pendingKey);
+        try {
+            if (!csrfToken || typeof item.remove_url !== 'string') {
+                throw new Error(`Automatic cleanup is unavailable for this ${mediaType} import. Refresh the page and try again.`);
+            }
+
+            const response = await fetch(item.remove_url, {
+                method: 'DELETE',
+                headers: {
+                    Accept: 'application/json',
+                    'X-CSRF-TOKEN': csrfToken,
+                },
+                credentials: 'same-origin',
+            });
+            if (!response.headers.get('content-type')?.includes('application/json')) {
+                throw new Error(`Could not remove the ${mediaType} import (HTTP ${response.status}). Refresh the page and try again.`);
+            }
+
+            const result = await response.json();
+            if (!response.ok) {
+                throw new Error(result.message || `Could not remove the ${mediaType} import (HTTP ${response.status}).`);
+            }
+
+            if (result.message) {
+                errors.push(new Error(result.message));
+            }
+            if (result.removed === true) {
+                removedIds.add(item.id);
+            }
+        } catch (error) {
+            errors.push(error instanceof Error
+                ? error
+                : new Error(`Could not remove the ${mediaType} import. Refresh the page and try again.`));
+        } finally {
+            homeDownloadCleanupPending.delete(pendingKey);
+        }
+    }));
+
+    return {
+        imports: imports.filter((item) => !removedIds.has(item.id)),
+        errors,
+    };
 };
 
 const renderHomeDownloadProgress = () => {
@@ -3081,7 +3137,7 @@ const renderHomeDownloadProgress = () => {
     homeDownloadEmpty.hidden = entries.length > 0;
     homeDownloadEmpty.textContent = entries.length > 0
         ? ''
-        : 'Your download is being prepared. Progress will appear here shortly.';
+        : 'No active downloads. Failed and canceled attempts are cleared automatically.';
 
     for (const item of entries) {
         const status = item.status || 'queued';
@@ -3164,7 +3220,7 @@ const renderHomeDownloadProgress = () => {
     }
 };
 
-const refreshHomeDownloadProgress = async () => {
+const refreshHomeDownloadProgress = async (reveal = true) => {
     if (!homeDownloadProgress || isRefreshingHomeDownloads || document.hidden) return;
 
     const endpoints = [
@@ -3173,7 +3229,7 @@ const refreshHomeDownloadProgress = async () => {
     ].filter(([, url]) => url);
 
     if (endpoints.length === 0) {
-        homeDownloadProgress.hidden = false;
+        if (reveal) homeDownloadProgress.hidden = false;
         if (homeDownloadError) {
             homeDownloadError.textContent = 'Download status is unavailable for this account.';
             homeDownloadError.hidden = false;
@@ -3183,7 +3239,7 @@ const refreshHomeDownloadProgress = async () => {
     }
 
     isRefreshingHomeDownloads = true;
-    homeDownloadProgress.hidden = false;
+    if (reveal) homeDownloadProgress.hidden = false;
     const results = await Promise.allSettled(endpoints.map(async ([mediaType, url]) => {
         const response = await fetch(url, {
             headers: { Accept: 'application/json' },
@@ -3205,7 +3261,9 @@ const refreshHomeDownloadProgress = async () => {
             continue;
         }
 
-        homeDownloadProgressData[result.value.mediaType] = result.value.imports;
+        const cleanup = await cleanupTerminalHomeImports(result.value.mediaType, result.value.imports);
+        homeDownloadProgressData[result.value.mediaType] = cleanup.imports;
+        errors.push(...cleanup.errors);
     }
 
     renderHomeDownloadProgress();
@@ -3215,10 +3273,13 @@ const refreshHomeDownloadProgress = async () => {
     }
     const allImports = [...homeDownloadProgressData.movie, ...homeDownloadProgressData.series];
     const hasActiveImport = allImports.some((item) => ['queued', 'starting', 'running', 'publishing', 'finalizing'].includes(item.status));
+    const hasPendingTerminalCleanup = allImports.some((item) => item.can_auto_remove === true
+        && ['failed', 'cancelled'].includes(item.status));
+    if (reveal || allImports.length > 0 || errors.length > 0) homeDownloadProgress.hidden = false;
 
-    if ((hasActiveImport || errors.length > 0) && !homeDownloadTimer) {
+    if ((hasActiveImport || hasPendingTerminalCleanup || errors.length > 0) && !homeDownloadTimer) {
         homeDownloadTimer = window.setInterval(refreshHomeDownloadProgress, 3000);
-    } else if (!hasActiveImport && errors.length === 0 && homeDownloadTimer) {
+    } else if (!hasActiveImport && !hasPendingTerminalCleanup && errors.length === 0 && homeDownloadTimer) {
         window.clearInterval(homeDownloadTimer);
         homeDownloadTimer = undefined;
     }
@@ -3227,8 +3288,9 @@ const refreshHomeDownloadProgress = async () => {
 };
 
 homeDownloadProgress?.querySelector('[data-home-download-refresh]')?.addEventListener('click', refreshHomeDownloadProgress);
+if (homeDownloadProgress) refreshHomeDownloadProgress(false);
 
-const homeSourceSearchButtons = document.querySelectorAll('[data-home-source-search]');
+const homeSourceSearchButtons = () => document.querySelectorAll('[data-home-source-search]');
 const homeSourceSearchLoading = document.querySelector('[data-home-source-search-loading]');
 const homeSourceSearchTitle = homeSourceSearchLoading?.querySelector('[data-home-source-search-title]');
 const homeSourceSearchDetail = homeSourceSearchLoading?.querySelector('[data-home-source-search-detail]');
@@ -3236,86 +3298,86 @@ const homeSourceSearchFeedback = document.querySelector('[data-home-source-searc
 const homeSeriesResults = document.querySelector('[data-home-series-results]');
 let isHomeSourceSearchPending = false;
 
-for (const button of homeSourceSearchButtons) {
-    button.addEventListener('click', async () => {
-        if (!(button instanceof HTMLButtonElement) || isHomeSourceSearchPending) return;
+document.addEventListener('click', async (event) => {
+    const target = event.target;
+    const button = target instanceof Element ? target.closest('[data-home-source-search]') : null;
+    if (!(button instanceof HTMLButtonElement) || isHomeSourceSearchPending) return;
 
-        const mediaType = button.dataset.homeSourceSearch;
-        const query = button.dataset.searchQuery || '';
-        if (!['movie', 'series'].includes(mediaType) || !query) return;
+    const mediaType = button.dataset.homeSourceSearch;
+    const query = button.dataset.searchQuery || '';
+    if (!['movie', 'series'].includes(mediaType) || !query) return;
 
-        isHomeSourceSearchPending = true;
-        homeSourceSearchButtons.forEach((searchButton) => {
-            searchButton.disabled = true;
-        });
-        if (homeSourceSearchFeedback) {
-            homeSourceSearchFeedback.textContent = '';
-            homeSourceSearchFeedback.hidden = true;
-        }
-        if (homeSourceSearchLoading) homeSourceSearchLoading.hidden = false;
-        if (homeSourceSearchTitle) homeSourceSearchTitle.textContent = `Searching ${mediaType} sources`;
-        if (homeSourceSearchDetail) homeSourceSearchDetail.textContent = `Finding matches for “${query}”.`;
-
-        try {
-            const searchUrl = new URL(button.dataset.searchUrl, window.location.href);
-            searchUrl.searchParams.set(mediaType === 'movie' ? 'title' : 'query', query);
-            searchUrl.searchParams.set('inline', '1');
-            const response = await fetch(searchUrl, {
-                headers: { Accept: 'text/html, application/json' },
-                credentials: 'same-origin',
-            });
-            const contentType = response.headers.get('content-type') || '';
-            if (contentType.includes('application/json')) {
-                const data = await response.json();
-                if (!response.ok) {
-                    const validationMessage = Object.values(data.errors || {}).flat()[0];
-                    throw new Error(data.message || validationMessage || `Search failed (HTTP ${response.status}).`);
-                }
-            }
-
-            const html = contentType.includes('application/json') ? '' : await response.text();
-            if (!response.ok) {
-                const responseDocument = new DOMParser().parseFromString(html, 'text/html');
-                const serverMessage = responseDocument.querySelector('[role="alert"]')?.textContent.trim();
-                throw new Error(serverMessage || `Search failed (HTTP ${response.status}).`);
-            }
-
-            if (mediaType === 'movie') {
-                if (!renderInlineMovieSearchResults(html)) {
-                    throw new Error('Movie results could not be displayed. Please try the search again.');
-                }
-                document.querySelector('[data-source-search-results]')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-            } else {
-                const resultDocument = new DOMParser().parseFromString(html, 'text/html');
-                const resultPage = resultDocument.querySelector('.source-results-page');
-                const resultSections = resultDocument.querySelectorAll('.source-results-section, .library-studio-empty, .source-results-error');
-                if (!resultPage || resultSections.length === 0 || !homeSeriesResults) {
-                    const message = resultDocument.querySelector('.library-studio-status[role="alert"]')?.textContent.trim();
-                    throw new Error(message || 'Series results could not be displayed. Please try the search again.');
-                }
-
-                const queryLabel = document.createElement('p');
-                queryLabel.className = 'source-results-query home-source-results-query';
-                queryLabel.textContent = `Series matches for “${query}”`;
-                homeSeriesResults.replaceChildren(queryLabel);
-                resultSections.forEach((section) => homeSeriesResults.append(document.importNode(section, true)));
-                homeSeriesResults.scrollIntoView({ behavior: 'smooth', block: 'start' });
-            }
-        } catch (error) {
-            console.error('Friends Library source search failed', error);
-            if (homeSourceSearchFeedback) {
-                homeSourceSearchFeedback.textContent = error.message || 'Search could not be completed. Please try again.';
-                homeSourceSearchFeedback.hidden = false;
-            }
-        } finally {
-            isHomeSourceSearchPending = false;
-            homeSourceSearchButtons.forEach((searchButton) => {
-                searchButton.disabled = false;
-            });
-            if (homeSourceSearchLoading) homeSourceSearchLoading.hidden = true;
-        }
+    isHomeSourceSearchPending = true;
+    homeSourceSearchButtons().forEach((searchButton) => {
+        searchButton.disabled = true;
     });
-}
+    if (homeSourceSearchFeedback) {
+        homeSourceSearchFeedback.textContent = '';
+        homeSourceSearchFeedback.hidden = true;
+    }
+    if (homeSourceSearchLoading) homeSourceSearchLoading.hidden = false;
+    if (homeSourceSearchTitle) homeSourceSearchTitle.textContent = `Searching ${mediaType} sources`;
+    if (homeSourceSearchDetail) homeSourceSearchDetail.textContent = `Finding matches for “${query}”.`;
+
+    try {
+        const searchUrl = new URL(button.dataset.searchUrl, window.location.href);
+        searchUrl.searchParams.set(mediaType === 'movie' ? 'title' : 'query', query);
+        searchUrl.searchParams.set('inline', '1');
+        const response = await fetch(searchUrl, {
+            headers: { Accept: 'text/html, application/json' },
+            credentials: 'same-origin',
+        });
+        const contentType = response.headers.get('content-type') || '';
+        if (contentType.includes('application/json')) {
+            const data = await response.json();
+            if (!response.ok) {
+                const validationMessage = Object.values(data.errors || {}).flat()[0];
+                throw new Error(data.message || validationMessage || `Search failed (HTTP ${response.status}).`);
+            }
+        }
+
+        const html = contentType.includes('application/json') ? '' : await response.text();
+        if (!response.ok) {
+            const responseDocument = new DOMParser().parseFromString(html, 'text/html');
+            const serverMessage = responseDocument.querySelector('[role="alert"]')?.textContent.trim();
+            throw new Error(serverMessage || `Search failed (HTTP ${response.status}).`);
+        }
+
+        if (mediaType === 'movie') {
+            if (!renderInlineMovieSearchResults(html)) {
+                throw new Error('Movie results could not be displayed. Please try the search again.');
+            }
+            document.querySelector('[data-source-search-results]')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        } else {
+            const resultDocument = new DOMParser().parseFromString(html, 'text/html');
+            const resultPage = resultDocument.querySelector('.source-results-page');
+            const resultSections = resultDocument.querySelectorAll('.source-results-section, .library-studio-empty, .source-results-error');
+            if (!resultPage || resultSections.length === 0 || !homeSeriesResults) {
+                const message = resultDocument.querySelector('.library-studio-status[role="alert"]')?.textContent.trim();
+                throw new Error(message || 'Series results could not be displayed. Please try the search again.');
+            }
+
+            const queryLabel = document.createElement('p');
+            queryLabel.className = 'source-results-query home-source-results-query';
+            queryLabel.textContent = `Series matches for “${query}”`;
+            homeSeriesResults.replaceChildren(queryLabel);
+            resultSections.forEach((section) => homeSeriesResults.append(document.importNode(section, true)));
+            homeSeriesResults.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+    } catch (error) {
+        console.error('Friends Library source search failed', error);
+        if (homeSourceSearchFeedback) {
+            homeSourceSearchFeedback.textContent = error.message || 'Search could not be completed. Please try again.';
+            homeSourceSearchFeedback.hidden = false;
+        }
+    } finally {
+        isHomeSourceSearchPending = false;
+        homeSourceSearchButtons().forEach((searchButton) => {
+            searchButton.disabled = false;
+        });
+        if (homeSourceSearchLoading) homeSourceSearchLoading.hidden = true;
+    }
+});
 
 document.addEventListener('submit', async (event) => {
     const form = event.target;

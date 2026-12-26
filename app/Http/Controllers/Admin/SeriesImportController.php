@@ -352,6 +352,8 @@ class SeriesImportController extends Controller
             'imports' => $imports->map(fn (SeriesImport $import): array => [
                 'id' => (int) $import->id,
                 'title' => $import->title,
+                'remove_url' => route('admin.library.series.imports.destroy', $import),
+                'can_auto_remove' => $import->user_id === $request->user()->getKey(),
                 'status' => $import->status,
                 'phase' => $import->phase,
                 'progress_percent' => (int) $import->progress_percent,
@@ -662,11 +664,36 @@ class SeriesImportController extends Controller
         });
     }
 
-    public function destroy(Request $request, SeriesImport $seriesImport, SeriesImportCleaner $cleaner): RedirectResponse
+    public function destroy(Request $request, SeriesImport $seriesImport, SeriesImportCleaner $cleaner): JsonResponse|RedirectResponse
     {
         abort_unless($request->user()->is_admin || $seriesImport->user_id === $request->user()->id, 404);
 
-        return match ($cleaner->cancelOrRemove((int) $seriesImport->getKey())) {
+        $result = $cleaner->cancelOrRemove((int) $seriesImport->getKey());
+
+        if ($request->expectsJson()) {
+            return match ($result) {
+                'cancelled' => response()->json(['removed' => false, 'status' => 'cancelled'], 202),
+                'removed' => response()->json(['removed' => true], 200),
+                'temporary_files_failed' => response()->json([
+                    'removed' => true,
+                    'message' => 'The import was removed, but its temporary files could not be cleaned up.',
+                ], 200),
+                'running' => response()->json([
+                    'removed' => false,
+                    'message' => 'This series import is still shutting down. Try removing it again shortly.',
+                ], 409),
+                'process_unknown' => response()->json([
+                    'removed' => false,
+                    'message' => 'The import process state could not be verified. Try again shortly.',
+                ], 409),
+                default => response()->json([
+                    'removed' => false,
+                    'message' => 'Only active, partial, failed, cancelled, or completed imports with subtitle issues can be removed.',
+                ], 409),
+            };
+        }
+
+        return match ($result) {
             'cancelled' => back()->with('status', 'Series import canceled.'),
             'removed' => back()->with('status', 'Series import removed. Completed episodes were preserved.'),
             'running' => back()->with('error', 'This series import is still shutting down. Try removing it again shortly.'),

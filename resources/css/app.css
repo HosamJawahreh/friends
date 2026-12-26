@@ -382,6 +382,8 @@ html.smart-screen-mode .player-page { padding-inline: clamp(32px, 5vw, 88px); }
 .home-library-import-actions { display: flex; align-items: center; justify-content: flex-end; gap: 12px; }
 .home-library-import-actions .text-button { min-height: 34px; color: var(--orange-light); font-size: 9px; white-space: nowrap; }
 .home-library-import-actions--empty { justify-content: center; flex-wrap: wrap; margin-top: 8px; }
+.home-library-import-actions--results { justify-content: space-between; flex-wrap: wrap; margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
+.home-library-import-actions--results .home-library-import-hint { font-size: 10px; }
 .home-library-import-actions button:disabled { cursor: progress; opacity: .68; }
 .home-source-search-area { display: grid; gap: 14px; }
 .home-source-search-feedback, .home-download-error { margin: 0; padding: 11px 13px; border: 1px solid rgba(226,111,99,.28); border-radius: 4px; background: rgba(110,40,35,.12); color: #e7aaa1; font-size: 10px; line-height: 1.5; }

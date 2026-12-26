@@ -277,11 +277,38 @@ class SeriesImportWorkflowTest extends TestCase
             ->assertOk()
             ->assertJsonCount(1, 'imports')
             ->assertJsonPath('imports.0.status', 'failed')
+            ->assertJsonPath('imports.0.remove_url', route('admin.library.series.imports.destroy', $import))
+            ->assertJsonPath('imports.0.can_auto_remove', true)
             ->assertJsonPath('imports.0.items.0.status', 'failed');
 
         $this->assertSame('failed', $import->fresh()->status);
         $this->assertStringContainsString('did not claim', $import->fresh()->error);
         $this->assertSame('failed', $item->fresh()->status);
+    }
+
+    public static function automaticallyRemovableSeriesImportStatuses(): array
+    {
+        return [
+            'failed' => ['failed'],
+            'cancelled' => ['cancelled'],
+        ];
+    }
+
+    #[DataProvider('automaticallyRemovableSeriesImportStatuses')]
+    public function test_json_removes_terminal_series_imports(string $status): void
+    {
+        Storage::fake('local');
+        $admin = User::factory()->create(['is_admin' => true]);
+        $state = $this->completedSubtitleEpisodes($admin);
+        $state['import']->update(['status' => $status, 'process_id' => null]);
+
+        $this->actingAs($admin)
+            ->deleteJson(route('admin.library.series.imports.destroy', $state['import']))
+            ->assertOk()
+            ->assertJsonPath('removed', true);
+
+        $this->assertDatabaseMissing('series_imports', ['id' => $state['import']->id]);
+        $this->assertModelExists($state['episodes'][0]->fresh());
     }
 
     public function test_series_import_status_is_limited_to_owned_imports_that_need_attention(): void

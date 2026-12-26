@@ -12,6 +12,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class QFilmConcurrentImportTest extends TestCase
@@ -142,6 +143,9 @@ class QFilmConcurrentImportTest extends TestCase
 
         $this->assertSame(['limit' => 3, 'active' => 1, 'queued' => 1], $response->json('download_capacity'));
         $imports = collect($response->json('imports'))->keyBy('id');
+        $this->assertSame('The Equalizer (2014)', $imports[$first->id]['title']);
+        $this->assertSame(route('admin.library.movies.imports.destroy', $first), $imports[$first->id]['remove_url']);
+        $this->assertTrue($imports[$first->id]['can_auto_remove']);
         $this->assertSame(47, $imports[$first->id]['progress_percent']);
         $this->assertSame(500_000_000, $imports[$first->id]['downloaded_bytes']);
         $this->assertSame(1_000_000_000, $imports[$first->id]['total_bytes']);
@@ -188,6 +192,43 @@ class QFilmConcurrentImportTest extends TestCase
             ->assertSessionHas('status', 'Cancelled import removed.');
 
         $this->assertDatabaseMissing('movie_imports', ['id' => $cancelled->id]);
+    }
+
+    public static function automaticallyRemovableMovieImportStatuses(): array
+    {
+        return [
+            'failed' => ['failed'],
+            'cancelled' => ['cancelled'],
+        ];
+    }
+
+    #[DataProvider('automaticallyRemovableMovieImportStatuses')]
+    public function test_json_removes_terminal_movie_imports(string $status): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        $import = $this->createImport($admin, 'The Equalizer (2014)', $status);
+
+        $this->actingAs($admin)
+            ->deleteJson(route('admin.library.movies.imports.destroy', $import))
+            ->assertOk()
+            ->assertJsonPath('removed', true);
+
+        $this->assertDatabaseMissing('movie_imports', ['id' => $import->id]);
+    }
+
+    public function test_admin_status_does_not_mark_another_users_import_for_automatic_removal(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        $member = User::factory()->create(['can_add_movies' => true]);
+        $owned = $this->createImport($admin, 'Admin movie', 'failed');
+        $other = $this->createImport($member, 'Member movie', 'failed');
+
+        $response = $this->actingAs($admin)->getJson(route('admin.library.movies.imports.status'))
+            ->assertOk();
+
+        $imports = collect($response->json('imports'))->keyBy('id');
+        $this->assertTrue($imports[$owned->id]['can_auto_remove']);
+        $this->assertFalse($imports[$other->id]['can_auto_remove']);
     }
 
     public function test_status_refresh_marks_a_missing_import_process_as_failed_and_retryable(): void

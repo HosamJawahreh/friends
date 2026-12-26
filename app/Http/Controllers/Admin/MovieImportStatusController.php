@@ -34,10 +34,13 @@ class MovieImportStatusController extends Controller
                 'active' => $activeCount,
                 'queued' => $queuedCount,
             ],
-            'imports' => $imports->map(function (MovieImport $import) use ($sources): array {
+            'imports' => $imports->map(function (MovieImport $import) use ($request, $sources): array {
 
                 return [
                     'id' => $import->getKey(),
+                    'title' => $import->title,
+                    'remove_url' => route('admin.library.movies.imports.destroy', $import),
+                    'can_auto_remove' => $import->user_id === $request->user()->getKey(),
                     'status' => $import->status,
                     'phase' => $import->phase,
                     'progress_percent' => $import->progress_percent,
@@ -126,7 +129,7 @@ class MovieImportStatusController extends Controller
         }
     }
 
-    public function destroy(Request $request, MovieImport $import): RedirectResponse
+    public function destroy(Request $request, MovieImport $import): JsonResponse|RedirectResponse
     {
         abort_unless($request->user()->is_admin || $import->user_id === $request->user()->id, 404);
 
@@ -147,15 +150,29 @@ class MovieImportStatusController extends Controller
         });
 
         if ($removedStatus === null) {
+            $message = 'Only queued, running, failed, or cancelled imports can be removed.';
+
+            if ($request->expectsJson()) {
+                return response()->json(['removed' => false, 'message' => $message], 409);
+            }
+
             return redirect()->route('admin.library.movies.create')
-                ->withErrors(['import' => 'Only queued, running, failed, or cancelled imports can be removed.']);
+                ->withErrors(['import' => $message]);
         }
 
+        $removed = in_array($removedStatus, ['failed', 'cancelled'], true);
         $message = match ($removedStatus) {
             'failed' => 'Failed import removed.',
             'cancelled' => 'Cancelled import removed.',
             default => 'Import cancellation requested.',
         };
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'removed' => $removed,
+                'status' => $removed ? 'removed' : 'cancelled',
+            ], $removed ? 200 : 202);
+        }
 
         return redirect()->route('admin.library.movies.create')->with('status', $message);
     }
