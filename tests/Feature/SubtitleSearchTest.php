@@ -17,7 +17,7 @@ class SubtitleSearchTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_users_can_search_select_play_and_download_the_selected_language(): void
+    public function test_users_can_search_select_and_download_the_selected_language(): void
     {
         config(['services.subdl.api_key' => 'test-subdl-key']);
         Storage::fake('local');
@@ -108,9 +108,9 @@ class SubtitleSearchTest extends TestCase
         $this->assertTrue($findSubtitlePosition < $actionsRowPosition);
         $this->assertSame(1, substr_count($playerHtml, 'data-subtitle-download'));
         $this->assertStringContainsString('href="'.route('movies.download', $movie).'?subtitle=off"', $playerHtml);
-        $this->assertSame(1, substr_count($playerHtml, 'data-subtitle-play'));
+        $this->assertStringNotContainsString('data-subtitle-play', $playerHtml);
         $this->assertSame(1, substr_count($playerHtml, 'data-favorite-form'));
-        $this->assertSame(3, substr_count($playerHtml, 'class="media-action-button '));
+        $this->assertSame(2, substr_count($playerHtml, 'class="media-action-button '));
         $this->assertArrayNotHasKey('download_url', $selection->json('track'));
 
         $otherMovie = $this->createMovie('Another Movie');

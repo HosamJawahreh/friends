@@ -66,12 +66,6 @@
     </div>
 
     <div class="media-action-buttons" data-media-action-row>
-        <button class="media-action-button media-action-button--play"
-                type="button"
-                data-subtitle-play>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10-6.5z"/></svg>
-            {{ __('Play') }}
-        </button>
         <a class="media-action-button media-action-button--download"
            href="{{ $videoDownloadUrl }}?subtitle={{ rawurlencode($selectedSubtitleChoice) }}"
            data-subtitle-download>

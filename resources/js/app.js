@@ -166,7 +166,6 @@ if (playerPage && video) {
     const brightnessValue = document.querySelector('#brightness-value');
     const mediaActions = document.querySelector('[data-media-actions]');
     const subtitleOptions = document.querySelector('[data-subtitle-options]');
-    const subtitlePlayButton = document.querySelector('[data-subtitle-play]');
     const subtitleDownload = document.querySelector('[data-subtitle-download]');
     const subtitleSearchToggle = document.querySelector('[data-subtitle-search-toggle]');
     const subtitleSearchPanel = document.querySelector('[data-subtitle-search-panel]');
@@ -576,22 +575,6 @@ if (playerPage && video) {
         updateCaptions();
     };
 
-    const startSubtitlePlayback = () => {
-        const selectedButton = getSubtitleChoice(selectedSubtitleChoice);
-        if (selectedButton) {
-            selectSubtitleChoice(selectedButton);
-        }
-
-        if (video.paused) {
-            video.play().catch((error) => {
-                console.error(error);
-                if (status) {
-                    status.textContent = 'Playback could not start. Use the player controls to try again.';
-                }
-            });
-        }
-    };
-
     const createSubtitleChoice = (track) => {
         const option = document.createElement('option');
         option.value = `track-${track.id}`;
@@ -606,10 +589,6 @@ if (playerPage && video) {
     };
 
     updateSubtitleSelection();
-
-    subtitlePlayButton?.addEventListener('click', () => {
-        startSubtitlePlayback();
-    });
 
     const setSubtitleSearchMessage = (message, state = 'ready') => {
         if (!subtitleSearchFeedback) {

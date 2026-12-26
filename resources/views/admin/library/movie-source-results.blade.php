@@ -34,15 +34,15 @@
         @if ($error)
             <div class="library-studio-status source-results-error" role="alert" data-diagnostic-id="{{ $diagnosticId }}">
                 <div>
-                    <strong>Search temporarily unavailable</strong>
-                    <p>{{ $error }}</p>
-                    <small>Diagnostic reference: {{ $diagnosticId }}</small>
-                    @if ($technicalError)
-                        <details class="source-results-error-details" open>
-                            <summary>Provider error details</summary>
+                    <strong>We couldn’t check movie sources</strong>
+                    <p>There was a temporary problem searching for a download. Please try again in a moment or search for another title.</p>
+                    <details class="source-results-error-details">
+                        <summary>Support details</summary>
+                        <small>Reference: {{ $diagnosticId }}</small>
+                        @if ($technicalError)
                             <code>{{ \Illuminate\Support\Str::limit(strip_tags($technicalError), 1000) }}</code>
-                        </details>
-                    @endif
+                        @endif
+                    </details>
                 </div>
             </div>
             <script>
@@ -183,8 +183,8 @@
                         <a href="{{ route('admin.library.movies.create') }}">Return to Movie Studio <span aria-hidden="true">→</span></a>
                     @else
                         <div class="eyebrow">NO MATCHES FOUND</div>
-                        <h2>No matches for this title</h2>
-                        <p>Try adding the release year or searching with an alternate title.</p>
+                        <h2>No downloadable sources found</h2>
+                        <p>We couldn’t find a downloadable movie for this title. Try adding the release year or searching with an alternate title.</p>
                         <a href="{{ route('home') }}#movie-search">Search another title <span aria-hidden="true">→</span></a>
                     @endif
                 </div>

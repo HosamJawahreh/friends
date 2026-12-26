@@ -128,9 +128,18 @@
         <footer class="site-footer">
             <div class="site-footer-inner">
                 <div class="site-footer-moments" aria-hidden="true">
-                    @foreach (['city-night', 'coffee', 'duck', 'foosball', 'guitar', 'pizza', 'purple-frame'] as $moment)
+                    @foreach ([
+                        'thumbnails/city-night.webp',
+                        'thumbnails/coffee.webp',
+                        'thumbnails/duck.webp',
+                        'thumbnails/foosball.webp',
+                        'thumbnails/guitar.webp',
+                        'thumbnails/pizza.webp',
+                        'thumbnails/purple-frame.webp',
+                        'hero/friends-central-perk-cover.jpeg',
+                    ] as $moment)
                         <span class="site-footer-moment">
-                            <img src="{{ asset('images/thumbnails/'.$moment.'.webp') }}"
+                            <img src="{{ asset('images/'.$moment) }}"
                                  alt=""
                                  width="360"
                                  height="200"
