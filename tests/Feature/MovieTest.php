@@ -59,7 +59,7 @@ class MovieTest extends TestCase
             ->assertOk()
             ->assertSee('class="home-cover"', false)
             ->assertSee('class="home-continue-strip"', false)
-            ->assertSee('Continue Watching')
+            ->assertSee('class="home-continue-action" href="'.route('movies.show', $movie).'">Continue Watching', false)
             ->assertSee($movie->title)
             ->assertSee('style="width: 50%"', false)
             ->assertSee(route('movies.show', $movie), false)

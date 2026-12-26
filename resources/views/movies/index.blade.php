@@ -23,7 +23,7 @@
                                 <span class="home-continue-progress"><span style="width: {{ $continueWatching['percent'] }}%"></span></span>
                             @endif
                         </a>
-                        <a class="home-continue-action" href="{{ $continueWatching['url'] }}">Continue <span aria-hidden="true">→</span></a>
+                        <a class="home-continue-action" href="{{ $continueWatching['url'] }}">Continue Watching <span aria-hidden="true">→</span></a>
                     </section>
                 @else
                     <div class="home-cover-welcome">
